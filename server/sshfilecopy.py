@@ -24,8 +24,9 @@ Aufbau dieser Datei (von oben nach unten):
     6. Flask-API              alle Endpunkte unter /api/ (Anmeldung, Rechner, Dateien, Aufträge …)
     7. Proxmox                VMs/LXC anzeigen, starten, herunterfahren, CPU-Last
     8. Archive                anzeigen, entpacken, packen (Programme laufen auf dem Zielrechner)
-    9. Terminal               WebSocket ↔ SSH-Shell
-   10. Start                  Entwicklungsserver von Werkzeug (threaded)
+    9. Notizen / Beenden      Notizen (optional mit Passwort verschlüsselt), QUIT-Knopf
+   10. Terminal               WebSocket ↔ SSH-Shell
+   11. Start                 Entwicklungsserver von Werkzeug (threaded)
 
 Umgebungsvariablen:
     SFC_DATA    Datenordner (config.json, Schlüssel)      Standard /var/lib/sshfilecopy
@@ -236,6 +237,9 @@ EN = {
     "Datei existiert bereits": "File already exists",
     "Ziel existiert bereits": "Target already exists",
     "Datei zu groß für den Editor (max. 2 MB)": "File too large for the editor (max. 2 MB)",
+    "Passwort fehlt": "Password missing",
+    "Notiz nicht gefunden": "Note not found",
+    "python3-cryptography fehlt": "python3-cryptography missing",
     "Binärdatei – kann nicht bearbeitet werden": "Binary file – cannot be edited",
     "Nichts ausgewählt": "Nothing selected",
     "Unbekannte Aktion": "Unknown action",
@@ -1321,6 +1325,24 @@ def write_text():
     return jsonify(ok=True)
 
 
+@app.get("/api/df")
+def disk_free():
+    """Belegten/freien Platz des Dateisystems zum Pfad (df auf dem Rechner, Werte in Bytes)."""
+    c = conn(request.args["host"])
+    path = request.args.get("path") or "."
+    if path.startswith("~"):
+        path = "$HOME" + shlex.quote(path[1:]) if len(path) > 1 else "$HOME"
+    else:
+        path = shlex.quote(path)
+    code, out, err = c.run("LC_ALL=C df -Pk -- " + path + " 2>&1 | tail -n 1", timeout=15)
+    f = out.split()
+    try:
+        total, used, avail = int(f[1]) * 1024, int(f[2]) * 1024, int(f[3]) * 1024
+    except (IndexError, ValueError):
+        abort(502, "df: " + (out or err).strip()[:200])
+    return jsonify(total=total, used=used, free=avail, mount=f[5] if len(f) > 5 else "")
+
+
 @app.post("/api/jobs")
 def jobs_create():
     """Auftrag starten: copy, move oder delete."""
@@ -1958,6 +1980,130 @@ def archive_cat():
         mt = "text/plain; charset=utf-8"
     return Response(data, mimetype=mt, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                                                 "Content-Security-Policy": "sandbox"})
+
+
+# ---------------------------------------------------------------- Notizen
+# Notizen liegen in notes.json im Datenordner. Auf Wunsch wird der Text mit einem eigenen
+# Passwort verschlüsselt (PBKDF2-SHA256, 390000 Runden → Fernet-Schlüssel). Das Passwort wird
+# nirgends gespeichert – ohne Passwort ist der Text nicht wiederherstellbar. Titel und Farben
+# bleiben lesbar, damit die Liste ohne Passwort angezeigt werden kann.
+NOTES_FILE = os.path.join(DATA_DIR, "notes.json")
+_notes_lock = threading.Lock()
+NOTE_ROUNDS = 390000
+
+
+def notes_load():
+    """Alle Notizen (Liste von Dicts)."""
+    try:
+        with open(NOTES_FILE, encoding="utf-8") as f:
+            return json.load(f).get("notes", [])
+    except (OSError, ValueError):
+        return []
+
+
+def notes_save(notes):
+    """Notizen atomar schreiben (0600)."""
+    tmp = NOTES_FILE + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"notes": notes}, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, NOTES_FILE)
+
+
+def note_key(pw, salt):
+    """Fernet-Schlüssel aus Notiz-Passwort und Salz ableiten."""
+    import base64
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=NOTE_ROUNDS)
+    return Fernet(base64.urlsafe_b64encode(kdf.derive(pw.encode("utf-8"))))
+
+
+def note_public(n):
+    """Notiz für die Oberfläche (verschlüsselter Text bleibt draußen)."""
+    r = {k: n.get(k) for k in ("id", "title", "fg", "bg", "size", "mtime", "enc")}
+    if not n.get("enc"):
+        r["text"] = n.get("text", "")
+    return r
+
+
+@app.get("/api/notes")
+def notes_list():
+    """Alle Notizen, neueste zuerst."""
+    return jsonify(notes=[note_public(n) for n in sorted(notes_load(), key=lambda n: -n.get("mtime", 0))])
+
+
+@app.post("/api/notes")
+def notes_put():
+    """Notiz anlegen/speichern; encrypt=true + password → Text verschlüsselt ablegen."""
+    import base64
+    d = body()
+    note = {
+        "id": d.get("id") or uuid.uuid4().hex[:12],
+        "title": str(d.get("title") or "").strip()[:200] or time.strftime("%d.%m.%Y %H:%M"),
+        "fg": str(d.get("fg") or "#000000")[:20],
+        "bg": str(d.get("bg") or "#ffeb3b")[:20],
+        "size": max(8, min(72, int(d.get("size") or 18))),
+        "mtime": time.time(),
+        "enc": bool(d.get("encrypt")),
+    }
+    text = str(d.get("text") or "")
+    if note["enc"]:
+        pw = str(d.get("password") or "")
+        if not pw:
+            abort(400, "Passwort fehlt")
+        if Fernet is None:
+            abort(500, "python3-cryptography fehlt")
+        salt = os.urandom(16)
+        note["salt"] = base64.b64encode(salt).decode()
+        note["data"] = note_key(pw, salt).encrypt(text.encode("utf-8")).decode()
+    else:
+        note["text"] = text
+    with _notes_lock:
+        notes = [n for n in notes_load() if n.get("id") != note["id"]]
+        notes.append(note)
+        notes_save(notes)
+    return jsonify(note=note_public(note))
+
+
+@app.post("/api/notes/<nid>/unlock")
+def notes_unlock(nid):
+    """Verschlüsselte Notiz mit Passwort öffnen → Text."""
+    import base64
+    n = next((x for x in notes_load() if x.get("id") == nid), None)
+    if not n:
+        abort(404, "Notiz nicht gefunden")
+    if not n.get("enc"):
+        return jsonify(text=n.get("text", ""))
+    try:
+        text = note_key(str(body().get("password") or ""), base64.b64decode(n["salt"])).decrypt(n["data"].encode())
+    except Exception:
+        return jsonify(error=tr("Falsches Passwort")), 403
+    return jsonify(text=text.decode("utf-8"))
+
+
+@app.post("/api/notes/<nid>/delete")
+def notes_delete(nid):
+    """Notiz löschen."""
+    with _notes_lock:
+        notes_save([n for n in notes_load() if n.get("id") != nid])
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- Beenden
+@app.post("/api/quit")
+def quit_app():
+    """QUIT-Knopf: alle SSH-Verbindungen schließen und abmelden (der Dienst selbst läuft weiter)."""
+    with _conns_lock:
+        all_c = list(_conns.values())
+        _conns.clear()
+    for c in all_c:
+        try:
+            c.close()
+        except Exception:
+            pass
+    session.clear()
+    return jsonify(ok=True)
 
 
 # --- Terminal (WebSocket <-> SSH-Shell mit PTY)

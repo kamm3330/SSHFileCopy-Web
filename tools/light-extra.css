@@ -48,3 +48,11 @@ html[data-theme=light] .pv-meter i.mid { background: #e8a317; }
 html[data-theme=light] .pv-node b.mid { color: #b97c00; }
 html[data-theme=light] .pv-meter i.hi { background: #e5484d; }
 html[data-theme=light] .pv-node b.hi { color: #d6293e; }
+
+/* Statusleiste: im dunklen Design gelb, im hellen schwarz */
+html[data-theme=light] #statusbar { color: #000000; }
+/* QUIT bleibt rot */
+html[data-theme=light] #tb-quit, html[data-theme=light] #tb-quit span { color: #d32f2f; }
+html[data-theme=light] #tb-quit:hover { background: #fde4e4; }
+/* Terminal: wie xfce4-terminal „Black on White“ reinweiß */
+html[data-theme=light] .tm-body, html[data-theme=light] .tm-term .xterm-viewport { background: #ffffff !important; }

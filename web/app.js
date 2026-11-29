@@ -74,6 +74,7 @@ const P = {
   play: 'M8 5v14l11-7z',
   pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
   fullscreen: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
+  note: 'M19 3H4.99C3.89 3 3 3.9 3 5l.01 14c0 1.1.89 2 1.99 2h10l6-6V5c0-1.1-.9-2-2-2zM7 8h10v2H7V8zm5 6H7v-2h5v2zm2 5.5V14h5.5L14 19.5z',
   power: 'M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7A6.995 6.995 0 0 1 7.58 6.58L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24"><path d="${P[name]}"/></svg>`;
@@ -116,10 +117,11 @@ function fmtSize(n) {
   do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
   return n.toLocaleString(LOC, { maximumFractionDigits: n < 10 ? 1 : 0 }) + ' ' + u[i];
 }
-// Unix-Zeit → kurzes Datum.
+// Unix-Zeit → kurzes Datum mit Uhrzeit (z. B. 28.11.2026 14:05).
 function fmtDate(t) {
   if (!t) return '';
-  return new Date(t * 1000).toLocaleDateString(LOC);
+  const d = new Date(t * 1000);
+  return d.toLocaleDateString(LOC) + ' ' + d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
 }
 // Unix-Zeit → Datum und Uhrzeit.
 function fmtDateLong(t) {
@@ -176,7 +178,7 @@ const S = {
   hosts: [],
   hostState: {},           // id -> 'on' | 'err'
   reach: {},               // id -> true (erreichbar) | false (aus)
-  dual: LS.get('dual', true),
+  dual: false,   // Start immer im Ein-Fenster-Modus
   active: 0,
   panes: [],
   clip: null,              // {op:'copy'|'move', host, paths}
@@ -646,6 +648,7 @@ const TOOLS = [
   { id: 'refresh', icon: 'refresh', label: t('Aktualisieren'), title: t('Aktualisieren (Strg+R)'), need: 'host', run: () => AP().refresh() },
   { id: 'term', icon: 'term', label: t('Terminal'), title: t('SSH-Terminal zum Rechner im aktiven Fenster öffnen'), need: 'host', run: (e) => (e && e.shiftKey ? termNew(AP().host, AP().path) : termOpen()) },
   { id: 'dual', icon: 'dual', label: t('Zwei Fenster'), title: t('Zwei Fenster nebeneinander (für Kopieren von PC zu PC)'), run: () => { S.dual = !S.dual; LS.set('dual', S.dual); layoutPanes(); } },
+  { id: 'notes', icon: 'note', label: t('Notizen'), title: t('Notizen erstellen und bearbeiten (auch mit Passwort verschlüsselt)'), run: () => notesDialog() },
   { id: 'help', icon: 'help', label: t('Hilfe'), title: t('Hilfe – Beschreibung aller Funktionen (F1)'), run: () => helpDialog() },
 ];
 
@@ -671,6 +674,15 @@ function buildToolbar() {
     b.innerHTML = svg(tl.icon) + `<span>${tl.label}</span>`;
     b.onclick = (e) => tl.run(e);
     box.appendChild(b);
+  }
+  if (!$('#tb-quit')) {
+    const q = document.createElement('button');
+    q.id = 'tb-quit';
+    q.className = 'ibtn';
+    q.innerHTML = svg('power') + '<span>QUIT</span>';
+    q.title = t('SSH File Copy beenden: alle Verbindungen und Terminals schließen, abmelden');
+    q.onclick = () => quitApp();
+    $('#toolbar').appendChild(q);
   }
 }
 
@@ -704,7 +716,32 @@ function updateUI() {
     ? (n ? t('{n} ausgewählt', { n }) + `${size ? ' · ' + fmtSize(size) : ''} · ` : '') + t('{n} Einträge', { n: items.length })
     : '';
   if (!S.jobsRunning) status(p.host ? `${hostById(p.host)?.name || ''}: ${p.path}` : '');
+  diskInfo(p);
 }
+
+// Belegten/freien Speicherplatz der aktiven Verbindung in MB anzeigen (df auf dem Rechner).
+// Neu abgefragt bei Wechsel von Rechner/Ordner, sonst höchstens alle 30 s.
+const DISK = { key: '', t: 0, busy: false, timer: 0 };
+const fmtMB = (b) => Math.round(b / 1048576).toLocaleString(LOC) + ' MB';
+function diskInfo(p = AP(), force = false) {
+  const box = $('#diskinfo');
+  if (!p || !p.host || !p.path) { box.textContent = ''; DISK.key = ''; return; }
+  const key = p.host + '\n' + p.path;
+  if (!force && key === DISK.key && Date.now() - DISK.t < 30000) return;
+  if (key !== DISK.key) box.textContent = '';
+  DISK.key = key; DISK.t = Date.now();
+  clearTimeout(DISK.timer);
+  DISK.timer = setTimeout(async () => {
+    try {
+      const r = await api(`df?host=${encodeURIComponent(p.host)}&path=${encodeURIComponent(p.path)}`);
+      if (DISK.key !== key) return;
+      const pct = r.total ? Math.round(r.used * 100 / r.total) : 0;
+      box.innerHTML = `${t('Belegt')}: <b>${fmtMB(r.used)}</b> · ${t('Frei')}: <b>${fmtMB(r.free)}</b> <span>(${pct} %)</span>`;
+      box.title = `${hostById(p.host)?.name || ''} – ${r.mount}\n${t('Gesamt')}: ${fmtMB(r.total)}`;
+    } catch (e) { if (DISK.key === key) { box.textContent = ''; box.title = e.message; } }
+  }, 250);
+}
+setInterval(() => { if (!document.hidden) diskInfo(AP(), true); }, 30000);
 
 // ------------------------------------------------------------------ Dialoge
 function modal({ title, body, buttons = [], cls = '', onOpen, tabs }) {
@@ -1041,6 +1078,8 @@ function openEditor(p, e, text) {
       ${tb('find', 'search', t('Suchen & Ersetzen (Strg+F)'))}${tb('copy', 'copy', t('Kopieren (Strg+C)'))}${tb('cut', 'cut', t('Ausschneiden (Strg+X)'))}${tb('paste', 'paste', t('Einfügen (Strg+V)'))}${tb('selall', 'selall', t('Alles markieren (Strg+A)'))}
       <div class="sep"></div>
       ${tb('more', 'more', t('Weitere'))}
+      <div class="sep"></div>
+      ${tb('note', 'note', t('Notizen'))}
     </div>
     <div class="ed-find" hidden>
       <input type="text" class="f-q" placeholder="${t('Suchen')}" spellcheck="false">
@@ -1217,6 +1256,7 @@ function openEditor(p, e, text) {
   const actions = {
     close, save, find: openFind, fclose: closeFind, fnext: () => step(1), fprev: () => step(-1), frep: replaceOne, frepall: replaceAll,
     undo: () => exec('undo'), redo: () => exec('redo'),
+    note: () => notesDialog({ text: ta.value.slice(ta.selectionStart, ta.selectionEnd) }),
     copy: () => { exec('copy'); }, cut: () => { exec('cut'); }, paste, selall: () => { ta.focus(); ta.select(); updCursor(); },
     more: (ev) => menu(ev, [
       ['line', t('Gehe zu Zeile …'), gotoLine, t('Strg+G')],
@@ -1241,7 +1281,7 @@ function openEditor(p, e, text) {
 
   const onKey = (ev) => {
     if ($('#ctxmenu') && !$('#ctxmenu').hidden && ev.key === 'Escape') { hideCtx(); ev.stopPropagation(); return; }
-    if (document.querySelector('.modal-bg')) return;   // Dialog darüber (z. B. Gehe zu Zeile)
+    if (document.querySelector('.modal-bg, .nt-bg')) return;   // Dialog/Notizen darüber (z. B. Gehe zu Zeile)
     const c = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
     let handled = true;
     if (c && k === 's') save();
@@ -1572,6 +1612,175 @@ function popMenu(ev, items) {
 function hideCtx() { $('#ctxmenu').hidden = true; }
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('#ctxmenu')) hideCtx(); });
 window.addEventListener('blur', hideCtx);
+
+// ------------------------------------------------------------------ Notizen
+// Klassischer Notizzettel: schwarz auf gelb als Vorgabe, Schriftgröße und Farben je Notiz.
+// „Verschlüsselt“ = der Text wird auf dem Server mit einem eigenen Passwort verschlüsselt
+// gespeichert (das Passwort selbst wird nicht gespeichert, nur hier im Fenster gemerkt).
+const NOTE_DEF = { fg: '#000000', bg: '#ffeb3b', size: 18 };
+const NOTE_PRESETS = [['#000000', '#ffeb3b'], ['#ffeb3b', '#000000'], ['#000000', '#ffffff'], ['#ffffff', '#1e1e1e'], ['#000000', '#a5d6a7'], ['#000000', '#90caf9'], ['#000000', '#f48fb1']];
+
+async function notesDialog(opts = {}) {
+  if ($('.nt-bg')) return;
+  let notes = [];
+  let cur = null;          // aktuell bearbeitete Notiz (Kopie mit text/pw)
+  let dirty = false;
+  const bg = document.createElement('div');
+  bg.className = 'nt-bg';
+  bg.innerHTML = `<div class="nt">
+    <div class="nt-head">${svg('note').replace('<svg', '<svg style="width:22px;height:22px;fill:#ffeb3b"')}<h2>${t('Notizen')}</h2><span class="sp"></span>
+      <button class="btn" data-a="close" title="${t('Schließen (Esc)')}">✕</button></div>
+    <div class="nt-wrap">
+      <div class="nt-list"><button class="btn primary add" data-a="new">+ ${t('Neue Notiz')}</button><div class="items"></div></div>
+      <div class="nt-edit">
+        <div class="nt-tools">
+          <input class="txt n-title" placeholder="${t('Titel')}" spellcheck="false">
+          <div class="fsz" title="${t('Schriftgröße')}"><div class="fb"><button data-d="-1">−</button><b class="n-szv">18</b><button data-d="1">+</button></div></div>
+          <label title="${t('Schriftfarbe')}">${t('Schrift')} <input type="color" class="n-fg"></label>
+          <label title="${t('Hintergrundfarbe')}">${t('Hintergrund')} <input type="color" class="n-bg"></label>
+          <span class="presets">${NOTE_PRESETS.map(([f, b]) => `<button data-fg="${f}" data-bg="${b}" style="color:${f};background:${b}" title="${f} / ${b}">A</button>`).join('')}</span>
+          <label title="${t('Text mit eigenem Passwort verschlüsselt speichern')}"><input type="checkbox" class="n-enc"> ${svg('lock').replace('<svg', '<svg class="lk"')} ${t('Verschlüsselt')}</label>
+        </div>
+        <div class="nt-area">
+          <textarea spellcheck="false"></textarea>
+          <div class="nt-lock" hidden><form><div class="big">${svg('lock')}</div><div>${t('Diese Notiz ist verschlüsselt.')}</div>
+            <input type="password" class="txt n-pw" placeholder="${t('Passwort')}" autocomplete="off"><button class="btn primary" type="submit">${t('Öffnen')}</button></form></div>
+          <div class="nt-empty">${t('Noch keine Notiz – „+ Neue Notiz“ anlegen.')}</div>
+        </div>
+        <div class="nt-foot"><span class="st"></span><span class="sp"></span>
+          <button class="btn danger" data-a="del">${t('Löschen')}</button>
+          <button class="btn primary" data-a="save">${t('Speichern')} (${t('Strg+S')})</button></div>
+      </div>
+    </div></div>`;
+  $('#modalRoot').appendChild(bg);
+  const ta = $('textarea', bg), title = $('.n-title', bg), fg = $('.n-fg', bg), bgc = $('.n-bg', bg), enc = $('.n-enc', bg);
+  const lock = $('.nt-lock', bg), empty = $('.nt-empty', bg), list = $('.items', bg), st = $('.st', bg);
+
+  const setDirty = (v) => { dirty = v; st.innerHTML = v ? `<span class="dirty">● ${t('nicht gespeichert')}</span>` : (cur && cur.mtime ? t('Gespeichert {d}', { d: new Date(cur.mtime * 1000).toLocaleString(LOC) }) : ''); };
+  const applyLook = () => {
+    if (!cur) return;
+    Object.assign(ta.style, { color: cur.fg, background: cur.bg, caretColor: cur.fg, fontSize: cur.size + 'px' });
+    fg.value = cur.fg; bgc.value = cur.bg; $('.n-szv', bg).textContent = cur.size;
+  };
+  const renderList = () => {
+    list.innerHTML = notes.map((n) => `<div class="nt-item${cur && cur.id === n.id ? ' on' : ''}" data-id="${esc(n.id)}">
+      <span class="sw" style="background:${esc(n.bg)}"></span><div class="tt">${esc(n.title)}<small>${new Date(n.mtime * 1000).toLocaleString(LOC)}</small></div>${n.enc ? svg('lock').replace('<svg', '<svg class="lk"') : ''}</div>`).join('');
+    list.querySelectorAll('.nt-item').forEach((el) => (el.onclick = () => select(notes.find((n) => n.id === el.dataset.id))));
+  };
+  const show = () => {
+    const locked = cur && cur.enc && cur.text == null;
+    empty.hidden = !!cur;
+    lock.hidden = !locked;
+    ta.disabled = !cur || locked;
+    [title, fg, bgc, enc].forEach((x) => (x.disabled = !cur));
+    if (!cur) { ta.value = ''; title.value = ''; setDirty(false); renderList(); return; }
+    title.value = cur.title || '';
+    enc.checked = !!cur.enc;
+    ta.value = locked ? '' : cur.text;
+    applyLook();
+    setDirty(dirty);
+    renderList();
+    if (locked) setTimeout(() => $('.n-pw', bg).focus(), 0); else ta.focus();
+  };
+  const leaveOk = () => !dirty || window.confirm(t('Ungespeicherte Änderungen verwerfen?'));
+  const select = (n) => {
+    if (!n || (cur && cur.id === n.id) || !leaveOk()) return;
+    cur = { ...n, text: n.enc ? null : n.text };
+    dirty = false; show();
+  };
+  const newNote = (text = '') => {
+    if (!leaveOk()) return;
+    cur = { id: '', title: '', ...NOTE_DEF, enc: false, text, mtime: 0 };
+    dirty = !!text; show(); title.focus();
+  };
+  const askPw = () => modal({
+    title: t('Passwort für die Notiz'),
+    body: `<div class="msg info">${t('Ohne dieses Passwort lässt sich die Notiz nicht mehr öffnen – es wird nirgends gespeichert.')}</div>
+      <div class="field"><label>${t('Passwort')}</label><input type="password" class="txt p1" autocomplete="new-password"></div>
+      <div class="field"><label>${t('Wiederholen')}</label><input type="password" class="txt p2" autocomplete="new-password"></div>`,
+    buttons: [{ label: t('Abbrechen'), value: null }, { label: 'OK', cls: 'primary', default: true, action: (m) => {
+      const a = $('.p1', m).value, b = $('.p2', m).value;
+      if (!a) { toast(t('Bitte ein Passwort eingeben'), 'err'); return false; }
+      if (a !== b) { toast(t('Die Passwörter stimmen nicht überein'), 'err'); return false; }
+      return true;
+    }, value: (m) => $('.p1', m).value }],
+  });
+  const save = async () => {
+    if (!cur || (cur.enc && cur.text == null)) return;
+    if (enc.checked && !cur.pw) {
+      const pw = await askPw();
+      if (!pw) return;
+      cur.pw = pw;
+    }
+    if (!enc.checked) cur.pw = '';
+    try {
+      const r = await api('notes', { json: { id: cur.id, title: title.value, text: ta.value, fg: cur.fg, bg: cur.bg, size: cur.size, encrypt: enc.checked, password: cur.pw || '' } });
+      Object.assign(cur, r.note, { text: ta.value });
+      notes = [r.note, ...notes.filter((n) => n.id !== r.note.id)];
+      dirty = false; show(); toast(t('Notiz gespeichert'), 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  };
+  const del = async () => {
+    if (!cur) return;
+    if (!cur.id) { dirty = false; cur = null; show(); return; }
+    if (!(await confirm_(t('Notiz löschen'), t('„{n}“ endgültig löschen?', { n: esc(cur.title) }), t('Löschen'), true))) return;
+    try { await api(`notes/${encodeURIComponent(cur.id)}/delete`, { json: {} }); } catch (err) { toast(err.message, 'err'); return; }
+    notes = notes.filter((n) => n.id !== cur.id);
+    dirty = false; cur = null;
+    if (notes[0]) select(notes[0]); else show();
+  };
+  const close = () => {
+    if (!leaveOk()) return;
+    bg.remove();
+    document.removeEventListener('keydown', onKey, true);
+  };
+  const onKey = (ev) => {
+    if (document.querySelector('.modal-bg')) return;
+    const c = ev.ctrlKey || ev.metaKey;
+    if (c && ev.key.toLowerCase() === 's') { ev.preventDefault(); ev.stopPropagation(); save(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+
+  $('.nt-lock form', bg).onsubmit = async (ev) => {
+    ev.preventDefault();
+    const pw = $('.n-pw', bg).value;
+    try {
+      const r = await api(`notes/${encodeURIComponent(cur.id)}/unlock`, { json: { password: pw } });
+      cur.text = r.text; cur.pw = pw; $('.n-pw', bg).value = ''; show();
+    } catch (err) { toast(err.message, 'err'); $('.n-pw', bg).select(); }
+  };
+  ta.addEventListener('input', () => setDirty(true));
+  title.addEventListener('input', () => setDirty(true));
+  enc.addEventListener('change', () => { if (!enc.checked) cur.pw = ''; setDirty(true); });
+  fg.addEventListener('input', () => { cur.fg = fg.value; applyLook(); setDirty(true); });
+  bgc.addEventListener('input', () => { cur.bg = bgc.value; applyLook(); setDirty(true); });
+  $('.presets', bg).querySelectorAll('button').forEach((b) => (b.onclick = () => { if (!cur) return; cur.fg = b.dataset.fg; cur.bg = b.dataset.bg; applyLook(); setDirty(true); }));
+  $('.nt-tools .fsz', bg).querySelectorAll('button').forEach((b) => (b.onclick = () => { if (!cur) return; cur.size = Math.max(8, Math.min(72, cur.size + 2 * b.dataset.d)); applyLook(); setDirty(true); }));
+  const actions = { close, new: () => newNote(), save, del };
+  bg.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => actions[b.dataset.a]()));
+
+  try { notes = (await api('notes')).notes; } catch (err) { toast(err.message, 'err'); }
+  if (opts.text) newNote(opts.text);
+  else if (notes[0]) select(notes[0]);
+  else show();
+}
+
+// ------------------------------------------------------------------ Beenden (QUIT)
+// Schließt Terminals und alle SSH-Verbindungen auf dem Server, meldet ab und zeigt eine
+// Abschlussseite. Der Dienst selbst läuft weiter (sonst käme niemand mehr hinein).
+async function quitApp() {
+  if (!(await confirm_(t('Beenden'), t('SSH File Copy beenden? Alle Terminals und SSH-Verbindungen werden geschlossen.'), 'QUIT', true))) return;
+  try { TERM.sessions.forEach((x) => { try { x.ws && x.ws.close(); } catch { /* */ } }); } catch { /* */ }
+  try { await api('quit', { json: {} }); } catch { /* Server weg – trotzdem beenden */ }
+  // Alle Abfragen (Uhr, Ping, Proxmox, Speicherplatz …) anhalten – die Oberfläche ist weg
+  const last = setTimeout(() => {}, 0);
+  for (let i = 1; i <= last; i++) { clearTimeout(i); clearInterval(i); }
+  document.body.innerHTML = `<div style="position:fixed;inset:0;display:grid;place-items:center;background:#000;color:#ffd60a;font:20px sans-serif;text-align:center">
+    <div><div style="font-size:42px;font-weight:700;color:#e53935;margin-bottom:14px">QUIT</div>${esc(t('SSH File Copy wurde beendet. Das Fenster kann geschlossen werden.'))}
+    <div style="margin-top:24px"><button onclick="location.reload()" style="font:16px sans-serif;padding:10px 22px;border-radius:8px;border:0;background:#2b3138;color:#fff;cursor:pointer">${esc(t('Neu starten'))}</button></div></div></div>`;
+  setTimeout(() => { try { window.close(); } catch { /* nur bei per Skript geöffneten Fenstern erlaubt */ } }, 300);
+}
 
 // ------------------------------------------------------------------ Tastatur
 document.addEventListener('keydown', (e) => {
@@ -2098,7 +2307,9 @@ const HELP_TOOLS = {
   refresh: ['Liest den Ordner neu ein.', 'Reloads the folder.'],
   term: ['Öffnet ein SSH-Terminal zum Rechner im aktiven Fenster (im aktuellen Ordner). Mehrere Terminals als Reiter, Vollbild oder unten angedockt.', 'Opens an SSH terminal to the host in the active pane (in the current folder). Several terminals as tabs, full screen or docked at the bottom.'],
   dual: ['Zwei Fenster nebeneinander – links und rechts verschiedene Rechner, ideal zum Kopieren von PC zu PC. Tab wechselt das aktive Fenster.', 'Two panes side by side – different hosts left and right, ideal for copying from PC to PC. Tab switches the active pane.'],
+  notes: ['Notizzettel anlegen, bearbeiten und löschen – klassisch schwarz auf gelb, Schriftgröße und Farben je Notiz einstellbar. Mit Haken „Verschlüsselt“ wird der Text mit einem eigenen Passwort verschlüsselt gespeichert (Titel bleibt lesbar; Passwort vergessen = Text verloren). Auch im Editor oben über das Notiz-Symbol, markierter Text wird übernommen.', 'Create, edit and delete sticky notes – classic black on yellow, font size and colours per note. With “Encrypted” ticked the text is stored encrypted with its own password (the title stays readable; forgotten password = text lost). Also available in the editor via the note icon at the top; selected text is taken over.'],
   help: ['Diese Übersicht (F1).', 'This overview (F1).'],
+  quit: ['Roter Knopf ganz rechts: schließt alle Terminals und SSH-Verbindungen, meldet ab und beendet die Oberfläche. Der Dienst auf dem Server läuft weiter, „Neu starten“ lädt die Seite wieder.', 'Red button on the far right: closes all terminals and SSH connections, logs out and ends the interface. The service on the server keeps running; “Restart” reloads the page.'],
 };
 const HELP_SECTIONS = [
   ['Linke Spalte', 'Left column', [
@@ -2135,6 +2346,7 @@ const HELP_SECTIONS = [
     ['Markieren mit Klick, Strg+Klick (einzeln dazu), Umschalt+Klick (Bereich), Strg+A (alles).', 'Select with click, Ctrl+click (add single), Shift+click (range), Ctrl+A (all).'],
     ['Rechtsklick: Kontextmenü mit allen Aktionen für die Auswahl bzw. den Ordner.', 'Right-click: context menu with all actions for the selection or the folder.'],
     ['Ziehen in das andere Fenster oder auf einen Ordner = Kopieren (mit Umschalt = Verschieben).', 'Drag into the other pane or onto a folder = copy (with Shift = move).'],
+    ['Statusleiste unten: links Rechner und Ordner, in der Mitte belegter und freier Speicherplatz des Laufwerks (in MB, per df auf dem Rechner, alle 30 s neu; Maus darüber = Einhängepunkt und Gesamtgröße), rechts die Auswahl.', 'Status bar at the bottom: host and folder on the left, used and free space of the drive in the middle (in MB, via df on the host, refreshed every 30 s; hover = mount point and total size), selection on the right.'],
     ['Spaltenköpfe anklicken sortiert; im Pfadfeld kann man einen Pfad eintippen; „..“ = eine Ebene hoch.', 'Click column headers to sort; type a path into the path field; “..” = one level up.'],
   ]],
   ['Archive', 'Archives', [
@@ -2151,6 +2363,7 @@ const HELP_SECTIONS = [
     ['Textdateien bis 2 MB: Zeilennummern, Syntaxfarben, Suchen & Ersetzen (Strg+F / Strg+H), Gehe zu Zeile (Strg+G), Speichern mit Strg+S.', 'Text files up to 2 MB: line numbers, syntax colours, find & replace (Ctrl+F / Ctrl+H), go to line (Ctrl+G), save with Ctrl+S.'],
   ]],
   ['Terminal', 'Terminal', [
+    ['Farben wie xfce4-terminal in der Grundeinstellung: weiß auf schwarz mit der klassischen 16-Farben-Palette; im hellen Design schwarz auf weiß.', 'Colours as in xfce4-terminal by default: white on black with the classic 16-colour palette; black on white in the light design.'],
     ['Echte SSH-Shell im Browser. Markieren + Strg+C kopiert, Strg+V oder Rechtsklick fügt ein. „−“ blendet aus, die Sitzung läuft weiter.', 'Real SSH shell in the browser. Select + Ctrl+C copies, Ctrl+V or right-click pastes. “−” hides it, the session keeps running.'],
   ]],
   ['Aufträge', 'Jobs', [
@@ -2204,6 +2417,7 @@ function helpHtml() {
       const label = tl.special === 'font' ? t('Schrift') : tl.label;
       h += `<div class="ht"><div class="hi">${icon}</div><div><b>${esc(label)}</b><span>${L2(d[0], d[1])}</span></div></div>`;
     }
+    h += `<div class="ht"><div class="hi"><b class="hf" style="color:#e53935">QUIT</b></div><div><b>QUIT</b><span>${L2(HELP_TOOLS.quit[0], HELP_TOOLS.quit[1])}</span></div></div>`;
     h += '</div>';
   }
   h += `<h3>${L2('Programmdateien – was macht welche Datei?', 'Program files – what does each file do?')}</h3><table class="help-files">${HELP_FILES.map(([f, de, en]) => `<tr><td><code>${esc(f)}</code></td><td>${L2(de, en)}</td></tr>`).join('')}</table>`;
@@ -2642,17 +2856,19 @@ const TERM = { sessions: [], active: null, size: LS.get('tmSize', 15), mode: LS.
 window.TERM_READY = true;
 
 // Farbschemata für xterm.js – passend zum dunklen bzw. hellen Design
+// Farben wie xfce4-terminal in der Grundeinstellung: Weiß auf Schwarz mit der klassischen
+// 16-Farben-Palette (#000000;#aa0000;#00aa00;#aa5500;…). Hell = xfce-Schema „Black on White“.
+const XFCE_PALETTE = {
+  black: '#000000', red: '#aa0000', green: '#00aa00', yellow: '#aa5500', blue: '#0000aa', magenta: '#aa00aa', cyan: '#00aaaa', white: '#aaaaaa',
+  brightBlack: '#555555', brightRed: '#ff5555', brightGreen: '#55ff55', brightYellow: '#ffff55', brightBlue: '#5555ff', brightMagenta: '#ff55ff', brightCyan: '#55ffff', brightWhite: '#ffffff',
+};
 const XTERM_DARK = {
-  background: '#161616', foreground: '#e8e8e8', cursor: '#ffffff', cursorAccent: '#161616',
-  selectionBackground: '#3d5a8a', black: '#1e1e1e', brightBlack: '#6b7280',
-  red: '#ff6b7a', green: '#5fd38d', yellow: '#ffd479', blue: '#79a7ff', magenta: '#d7a6ff', cyan: '#5fd3d3', white: '#e8e8e8',
-  brightRed: '#ff8b97', brightGreen: '#8ae6ad', brightYellow: '#ffe19c', brightBlue: '#a2c2ff', brightMagenta: '#e5c4ff', brightCyan: '#8ae6e6', brightWhite: '#ffffff',
+  ...XFCE_PALETTE, background: '#000000', foreground: '#ffffff', cursor: '#ffffff', cursorAccent: '#000000',
+  selectionBackground: '#ffffff', selectionForeground: '#000000',
 };
 const XTERM_LIGHT = {
-  background: '#fbfbfc', foreground: '#1f2328', cursor: '#1f2328', cursorAccent: '#fbfbfc',
-  selectionBackground: '#b6d0f7', black: '#1f2328', brightBlack: '#6e7781',
-  red: '#c4182b', green: '#116329', yellow: '#8a5a00', blue: '#0b56c8', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',
-  brightRed: '#a40e26', brightGreen: '#1a7f37', brightYellow: '#9a6700', brightBlue: '#0550ae', brightMagenta: '#6639ba', brightCyan: '#3192aa', brightWhite: '#8c959f',
+  ...XFCE_PALETTE, background: '#ffffff', foreground: '#000000', cursor: '#000000', cursorAccent: '#ffffff',
+  selectionBackground: '#000000', selectionForeground: '#ffffff',
 };
 // xterm-Farbschema passend zum Design.
 function termTheme() { return themeResolved() === 'light' ? XTERM_LIGHT : XTERM_DARK; }

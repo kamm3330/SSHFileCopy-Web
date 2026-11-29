@@ -22,6 +22,9 @@ html[data-theme=light] .side-item .off-tag { color: #891d33; background: #fddce0
 html[data-theme=light] .side-sep { background: #d4d9e2; }
 html[data-theme=light] .ibtn { color: #232629; }
 html[data-theme=light] .ibtn:hover:not(:disabled) { background: #dbe0e9; }
+html[data-theme=light] #tb-quit { color: #bc1a27; }
+html[data-theme=light] #tb-quit span { color: #bc1a27; }
+html[data-theme=light] #tb-quit:hover { background: #fed9db; color: #aa1126; }
 html[data-theme=light] #panes.dual .pane.active { border-color: #97b9eb; }
 html[data-theme=light] .pane-host { background: #d8e7fd; }
 html[data-theme=light] .nbtn:hover:not(:disabled) { background: #dbe0e9; }
@@ -58,6 +61,7 @@ html[data-theme=light] .row .size { color: #2e3136; }
 html[data-theme=light] .row .perm { color: #2e3136; }
 html[data-theme=light] .row .date { color: #2e3136; }
 html[data-theme=light] .search-banner { background: #d1e1fa; color: #1c283f; }
+html[data-theme=light] #statusbar { color: #372c00; }
 html[data-theme=light] #jobs { background: #e3e8f1; border: 1px solid #c5ccda; box-shadow: 0 10px 30px #0008; }
 html[data-theme=light] .job { border-bottom: 1px solid #d5dbe4; }
 html[data-theme=light] .job .bar { background: #d0d7e1; }
@@ -73,7 +77,7 @@ html[data-theme=light] .btn.primary { background: #6699f3; border-color: #4c83e2
 html[data-theme=light] .btn.primary:hover { background: #558ae5; }
 html[data-theme=light] .btn.danger { color: #5d202b; }
 html[data-theme=light] .btn.danger:hover { background: #fdc7cd; }
-html[data-theme=light] .field input, html[data-theme=light] .field select, html[data-theme=light] .field textarea, html[data-theme=light] .modal input.txt { background: #f8faff; border: 1px solid #c4cbd7; }
+html[data-theme=light] .field input, html[data-theme=light] .field select, html[data-theme=light] .field textarea, html[data-theme=light] .modal input.txt, html[data-theme=light] .nt input.txt { background: #f8faff; border: 1px solid #c4cbd7; }
 html[data-theme=light] .radio-row label { background: #f8faff; border: 1px solid #c4cbd7; }
 html[data-theme=light] .radio-row label:has(input:checked) { background: #d8e7fd; }
 html[data-theme=light] .msg.ok { background: #b9e0c8; color: #03301b; }
@@ -141,7 +145,8 @@ html[data-theme=light] .tm-tab .ip { color: #2950a0; background: #d7e6ff; border
 html[data-theme=light] .tm-tab button:hover { background: #bbc3cf; color: #111111; }
 html[data-theme=light] .tm-add, html[data-theme=light] .tm-btn { color: #32363c; }
 html[data-theme=light] .tm-add:hover, html[data-theme=light] .tm-btn:hover { background: #c0c8d4; color: #111111; }
-html[data-theme=light] .tm-term .xterm-viewport { background: #fcfcfc !important; }
+html[data-theme=light] .tm-body { background: #fdfdfd; }
+html[data-theme=light] .tm-term .xterm-viewport { background: #fdfdfd !important; }
 html[data-theme=light] .tm-foot { background: #d0d8e1; color: #545c65; }
 html[data-theme=light] .tm-info { color: #2e3136; }
 html[data-theme=light] #pvebar { background: #fdfdff; }
@@ -190,6 +195,26 @@ html[data-theme=light] .help-keys td { color: #32363c; }
 html[data-theme=light] .help-keys kbd { background: #dbe0e9; border: 1px solid #bcc4d1; color: #202224; }
 html[data-theme=light] .help-files td { color: #32363c; border-bottom: 1px solid #dfe4ee; }
 html[data-theme=light] .help-files code { color: #162e49; }
+html[data-theme=light] .nt-bg { background: #000b; }
+html[data-theme=light] .nt { background: #edf1f7; border: 1px solid #c5ccda; box-shadow: 0 20px 60px #fdfdfd; }
+html[data-theme=light] .nt-head { background: #d0d8e1; }
+html[data-theme=light] .nt-head h2 { color: #1b1c1d; }
+html[data-theme=light] .nt-list { border-right: 1px solid #d8dce3; background: #f6f9fe; }
+html[data-theme=light] .nt-item { border-bottom: 1px solid #e3e7ee; color: #232629; }
+html[data-theme=light] .nt-item:hover { background: #e0e6ee; }
+html[data-theme=light] .nt-item.on { background: #b9ccea; }
+html[data-theme=light] .nt-item .sw { border: 1px solid #0006; }
+html[data-theme=light] .nt-item small { color: #656b75; }
+html[data-theme=light] .nt-item .lk { fill: #372c00; }
+html[data-theme=light] .nt-lock .big svg { fill: #372c00; }
+html[data-theme=light] .nt-tools { border-bottom: 1px solid #d8dce3; color: #32363c; }
+html[data-theme=light] .nt-tools input[type=color] { border: 1px solid #bfc5cf; }
+html[data-theme=light] .nt-tools .presets button { border: 1px solid #aaaaaa; }
+html[data-theme=light] .nt-lock { background: #f6f9fe; }
+html[data-theme=light] .nt-lock form { color: #232629; }
+html[data-theme=light] .nt-empty { color: #656b75; background: #f6f9fe; }
+html[data-theme=light] .nt-foot { border-top: 1px solid #d8dce3; color: #545c65; }
+html[data-theme=light] .nt-foot .dirty { color: #553404; }
 
 /* ---- aus tools/light-extra.css ---- */
 /* SPDX-License-Identifier: GPL-3.0-or-later
@@ -242,4 +267,12 @@ html[data-theme=light] .pv-meter i.mid { background: #e8a317; }
 html[data-theme=light] .pv-node b.mid { color: #b97c00; }
 html[data-theme=light] .pv-meter i.hi { background: #e5484d; }
 html[data-theme=light] .pv-node b.hi { color: #d6293e; }
+
+/* Statusleiste: im dunklen Design gelb, im hellen schwarz */
+html[data-theme=light] #statusbar { color: #000000; }
+/* QUIT bleibt rot */
+html[data-theme=light] #tb-quit, html[data-theme=light] #tb-quit span { color: #d32f2f; }
+html[data-theme=light] #tb-quit:hover { background: #fde4e4; }
+/* Terminal: wie xfce4-terminal „Black on White“ reinweiß */
+html[data-theme=light] .tm-body, html[data-theme=light] .tm-term .xterm-viewport { background: #ffffff !important; }
 
