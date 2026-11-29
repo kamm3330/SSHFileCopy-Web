@@ -1,0 +1,59 @@
+<!doctype html>
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  SSH File Copy – Copyright (C) 2026 kamm3330 and contributors (siehe LICENSE)
+  Grundgerüst der Oberfläche; alles Weitere erzeugt web/app.js.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSH File Copy</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2379a7ff' d='M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/xterm.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme-light.css">
+<script>
+  /* Design sofort setzen, bevor die Seite gezeichnet wird (verhindert kurzes Aufblitzen) */
+  try {
+    var p = JSON.parse(localStorage.getItem('sfc.theme')) || 'dark';
+    if (p === 'auto') p = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.documentElement.dataset.theme = p;
+  } catch (e) { /* localStorage gesperrt – dunkel bleibt */ }
+</script>
+</head>
+<body>
+<aside id="sidebar">
+  <div class="brand"><span>SSH File Copy</span><span id="clockTime">--:--:--</span></div>
+  <nav id="hostlist"></nav>
+  <nav id="linklist"></nav>
+  <div class="side-bottom">
+    <button id="btnConfig" class="side-item">Config</button>
+  </div>
+</aside>
+
+<main id="main">
+  <div id="pvebar" hidden></div>
+  <header id="toolbar">
+    <div class="tb-group" id="tbActions"></div>
+  </header>
+  <div id="panes"></div>
+  <footer id="statusbar"><span id="status"></span><span id="selinfo"></span></footer>
+</main>
+
+<div id="jobs" hidden></div>
+<div id="ctxmenu" hidden></div>
+<div id="termRoot"></div>
+<div id="modalRoot"></div>
+<div id="toasts"></div>
+<input type="file" id="fileInput" multiple hidden>
+<input type="file" id="dirInput" webkitdirectory multiple hidden>
+
+<script src="vendor/xterm.min.js"></script>
+<script src="vendor/addon-fit.min.js"></script>
+<script src="vendor/addon-unicode11.min.js"></script>
+<script src="vendor/addon-web-links.min.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

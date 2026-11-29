@@ -1,0 +1,170 @@
+# SSH File Copy – Dateimanager für mehrere Linux-PCs im Browser / Web file manager for several Linux PCs
+
+![SSH File Copy – dunkles Design](docs/screenshot-dark.png)
+
+**[Deutsch](#deutsch)** · **[English](#english)**
+
+---
+
+## Deutsch
+
+SSH File Copy ist ein Dateimanager im Browser für beliebig viele Linux-Rechner. Er braucht
+auf den Rechnern **nur einen normalen SSH-Server** – alles läuft über SSH/SFTP. Zwei Fenster
+nebeneinander, Kopieren von PC zu PC, Terminal, Editor, Archive, Diaschau und eine
+Proxmox-Leiste zum Starten und Herunterfahren von VMs.
+
+### Funktionen
+
+- **Zwei Fenster** nebeneinander, jedes mit eigenem Rechner – Kopieren/Verschieben per Knopf,
+  Drag & Drop oder Strg+C / Strg+V, auch zwischen verschiedenen PCs (Datenstrom direkt von
+  Rechner zu Rechner, Rechte und Zeitstempel bleiben erhalten)
+- **Linke Spalte**: oben die Rechner mit Statuspunkt (Klick auf den **grünen Punkt** öffnet
+  ein SSH-Terminal, ausgeschaltete PCs werden durchgestrichen), unten eigene **Links**
+- **Dateien von außen ins Browserfenster ziehen** = hochladen (mit Nachfrage vor dem Überschreiben),
+  Ordner werden mit Unterordnern übertragen
+- **Archive**: zip, tar, tar.gz/xz/bz2/zst, 7z, rar, iso, .gz öffnen, Inhalt durchsuchen,
+  Dateien darin ansehen, ganz oder teilweise **entpacken**; Auswahl **packen** als
+  tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst oder tar
+- **Diaschau** im Vollbild: 5 / 10 / 20 / 30 s, Reihenfolge A–Z, neueste zuerst oder zufällig
+- **Editor** mit Zeilennummern, Syntaxfarben, Suchen & Ersetzen
+- **SSH-Terminal** (xterm.js) mit Reitern, Vollbild oder angedockt
+- **Proxmox VE**: ausgewählte VMs/LXC oben in der Leiste mit grünem/rotem Punkt, Klick =
+  Starten bzw. Herunterfahren; optional CPU-Last des Servers
+- Rekursive Suche, Rechte ändern (auch rekursiv), Liste/Kacheln, Schriftgröße, versteckte Dateien
+- **Deutsch / Englisch**, **helles / dunkles / automatisches Design**
+- Eingebaute **Hilfe** (F1) mit Beschreibung aller Funktionen
+
+| Hell | Archiv | Hilfe |
+|---|---|---|
+| ![hell](docs/screenshot-light.png) | ![Archiv](docs/screenshot-archiv.png) | ![Hilfe](docs/screenshot-hilfe.png) |
+
+### Installation (Debian / Ubuntu)
+
+```bash
+git clone https://github.com/kamm3330/sshfilecopy.git
+cd sshfilecopy
+sudo sh deploy/install.sh
+```
+
+Danach im Browser öffnen: **http://&lt;IP-des-Servers&gt;:7788/**. Beim ersten Aufruf wird
+gefragt, ob die Oberfläche **mit Login** (Passwort) oder **ohne Login** benutzt werden soll.
+Rechner werden unter **Config** eingetragen. `install.sh` funktioniert auch für Updates.
+
+Installiert werden `python3-flask`, `python3-paramiko`, `python3-simple-websocket`, `nginx`.
+Der Dienst läuft als eigener, abgeschotteter systemd-Benutzer (`DynamicUser`), die Daten
+liegen in `/var/lib/sshfilecopy`.
+
+### Docker
+
+```bash
+docker build -t sshfilecopy .
+docker compose -f docker/docker-compose.yml up -d     # Port 7788, Daten im Volume /data
+```
+`deploy/docker-build.sh` erzeugt zusätzlich ein Image-Archiv in `dist/` für andere Rechner.
+
+### Voraussetzungen auf den verwalteten Rechnern
+
+- SSH-Server (`openssh-server`) mit SFTP – Standard bei jeder Linux-Installation
+- Für Packen/Entpacken: `tar`, `gzip`; optional `zip`/`unzip`, `xz-utils`, `bzip2`, `zstd`,
+  `7zip` bzw. `p7zip-full`, `unrar`. Fehlende Formate werden in der Oberfläche ausgegraut.
+
+### Sicherheit
+
+- SSH-Passwörter, private Schlüssel und das Proxmox-Passwort werden in `config.json`
+  **verschlüsselt** gespeichert (Fernet/AES, Schlüssel getrennt in `store.key`, Rechte 0600)
+  und nie an den Browser zurückgegeben. **`store.key` mit sichern** – ohne ihn sind die
+  gespeicherten Passwörter verloren.
+- Das Zugangspasswort der Oberfläche wird nur als PBKDF2-Hash gespeichert.
+- Jede ändernde Anfrage braucht die Kopfzeile `X-SFC: 1` (CSRF-Schutz).
+- Wer die Oberfläche öffnen kann, hat Zugriff auf alle eingetragenen Rechner – im Netz
+  daher **mit Login** betreiben und nicht ungeschützt ins Internet stellen.
+
+### Aufbau
+
+| Datei | Aufgabe |
+|---|---|
+| `server/sshfilecopy.py` | Backend (Flask + Paramiko): API, SSH/SFTP, Aufträge, Terminal, Proxmox, Archive |
+| `web/index.html` | Grundgerüst der Seite |
+| `web/app.js` | gesamte Oberfläche (reines JavaScript, kein Build-Schritt) |
+| `web/i18n.js` | englische Übersetzungen – Texte im Code stehen auf Deutsch in `t('…')` |
+| `web/style.css` | Aussehen (dunkles Design) |
+| `web/theme-light.css` | helles Design – **erzeugt** von `tools/make_light_theme.py` |
+| `web/vendor/` | xterm.js (MIT-Lizenz) |
+| `tools/` | Generator für das helle Design + Handkorrekturen (`light-extra.css`) |
+| `deploy/` | Installationsskript, systemd-Dienst, nginx-Konfiguration, Docker-Export |
+| `Dockerfile`, `docker/` | Container-Betrieb |
+
+Entwickeln: `SFC_DATA=/tmp/sfc SFC_PORT=8096 python3 server/sshfilecopy.py` startet das
+Backend samt Oberfläche ohne nginx unter http://localhost:8096/. Nach Farbänderungen in
+`style.css`: `python3 tools/make_light_theme.py`.
+
+### Lizenz
+
+SSH File Copy ist freie Software unter der **GNU General Public License v3.0 oder neuer**
+(siehe [LICENSE](LICENSE)). Du darfst es nutzen, weitergeben und verändern; veränderte
+Versionen müssen wieder unter der GPL veröffentlicht werden. Ohne jede Gewährleistung.
+xterm.js in `web/vendor/` steht unter der MIT-Lizenz ([LICENSE-xterm.txt](web/vendor/LICENSE-xterm.txt)).
+
+---
+
+## English
+
+SSH File Copy is a browser-based file manager for any number of Linux machines. The machines
+only need a **regular SSH server** – everything runs over SSH/SFTP. Two panes side by side,
+copying from PC to PC, terminal, editor, archives, slideshow and a Proxmox bar to start and
+shut down VMs.
+
+### Features
+
+- **Two panes**, each with its own host – copy/move via button, drag & drop or Ctrl+C / Ctrl+V,
+  also between different PCs (streamed directly, permissions and timestamps are kept)
+- **Left column**: hosts with status dot (a click on the **green dot** opens an SSH terminal,
+  switched-off PCs are struck through) and your own **links** below
+- **Drag files from your desktop into the browser window** to upload them (asks before
+  overwriting), folders including subfolders
+- **Archives**: open zip, tar, tar.gz/xz/bz2/zst, 7z, rar, iso, .gz, browse and view files,
+  **extract** all or selected entries; **pack** a selection as tar.gz, zip, 7z, tar.xz,
+  tar.bz2, tar.zst or tar
+- Full-screen **slideshow**: 5 / 10 / 20 / 30 s, order A–Z, newest first or random
+- **Editor** with line numbers, syntax colours, find & replace
+- **SSH terminal** (xterm.js) with tabs, full screen or docked
+- **Proxmox VE**: selected VMs/LXC in the top bar with green/red dot, click = start or
+  shut down; optional CPU load of the server
+- Recursive search, permissions (also recursive), list/tiles, font size, hidden files
+- **German / English**, **light / dark / automatic theme**
+- Built-in **help** (F1) describing every function
+
+### Installation (Debian / Ubuntu)
+
+```bash
+git clone https://github.com/kamm3330/sshfilecopy.git
+cd sshfilecopy
+sudo sh deploy/install.sh
+```
+
+Then open **http://&lt;server-ip&gt;:7788/**. On first start you choose whether to use the
+interface **with login** (password) or **without login**. Add hosts under **Config**.
+Run `install.sh` again to update.
+
+Docker: `docker build -t sshfilecopy .` and `docker compose -f docker/docker-compose.yml up -d`
+(port 7788, data in the `/data` volume).
+
+### Security
+
+SSH passwords, private keys and the Proxmox password are stored **encrypted** in
+`config.json` (Fernet/AES, key in `store.key`, mode 0600) and are never sent to the browser –
+**back up `store.key`** together with the config. The access password is stored as a PBKDF2
+hash. Anyone who can open the interface can access all configured hosts, so use a login on
+shared networks and do not expose it to the internet.
+
+### Development
+
+All UI code is plain JavaScript in `web/app.js` (no build step); UI texts are written in German
+inside `t('…')`, English translations live in `web/i18n.js`. The light theme
+`web/theme-light.css` is generated from `web/style.css` by `tools/make_light_theme.py`.
+Run the backend without nginx: `SFC_DATA=/tmp/sfc SFC_PORT=8096 python3 server/sshfilecopy.py`.
+
+### License
+
+SSH File Copy is free software licensed under the **GNU General Public License v3.0 or later**
+(see [LICENSE](LICENSE)). xterm.js in `web/vendor/` is MIT licensed.

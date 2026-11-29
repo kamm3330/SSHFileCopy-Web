@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SSH File Copy – Copyright (C) 2026 kamm3330 and contributors (siehe LICENSE)
+# SSH File Copy – Start mit:  docker compose up -d
+# Aufruf danach:  http://<IP-der-VM>:7788/
+services:
+  sshfilecopy:
+    image: sshfilecopy:latest
+    container_name: sshfilecopy
+    restart: unless-stopped
+    ports:
+      - "7788:7788"
+    environment:
+      - TZ=Europe/Berlin
+    volumes:
+      - sshfilecopy-data:/data    # Rechner, Passwörter, App-Schlüssel, Links
+
+volumes:
+  sshfilecopy-data:

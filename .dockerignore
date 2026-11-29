@@ -1,0 +1,5 @@
+dist
+docs
+.git
+__pycache__
+*.png

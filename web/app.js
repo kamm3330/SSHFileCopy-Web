@@ -1,0 +1,2886 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * SSH File Copy – Web-Dateimanager für mehrere Linux-PCs über SSH/SFTP
+ * Copyright (C) 2026 kamm3330 and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY.
+ * See the file LICENSE or <https://www.gnu.org/licenses/>.
+ *
+ * web/app.js – die komplette Oberfläche (reines JavaScript, kein Framework, kein Build-Schritt).
+ *
+ * Aufbau (Abschnitte sind mit „// ----- Titel“ markiert):
+ *   Symbole · Hilfen (api(), toast(), LS = localStorage) · Design (Hell/Dunkel) · Zustand S
+ *   class Pane          ein Datei-Fenster (Liste, Navigation, Auswahl, Drag & Drop)
+ *   Aufbau              Seitenleiste, Links, Werkzeugleiste (TOOLS), updateUI()
+ *   Dialoge / Aktionen  modal(), Kopieren/Verschieben, Löschen, Umbenennen, Rechte, Zwischenablage
+ *   Editor              openEditor()
+ *   Drag & Drop / Hochladen / Aufträge / Kontextmenü / Tastatur
+ *   Konfiguration       configDialog() mit Tabs Rechner, Links, Proxmox, Sicherheit, Allgemein, Hilfe
+ *   Ersteinrichtung     setupDialog()
+ *   Proxmox-Leiste      pvePoll(), renderPve(), pveAction()
+ *   Hilfe · Diaschau · Archive · Anmeldung · Terminal (xterm.js) · Start (init)
+ *
+ * Texte: immer über t('Deutscher Text') ausgeben – die englische Fassung steht in i18n.js.
+ * Farben: nur in style.css; das helle Design wird mit tools/make_light_theme.py erzeugt.
+ * Server-API: siehe server/sshfilecopy.py; ändernde Anfragen brauchen die Kopfzeile X-SFC: 1 (macht api()).
+ */
+'use strict';
+
+// ------------------------------------------------------------------ Symbole
+const P = {
+  back: 'M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z',
+  fwd: 'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
+  up: 'M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z',
+  home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
+  search: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
+  grid: 'M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z',
+  list: 'M3 4h18v3H3zm0 6.5h18v3H3zM3 17h18v3H3z',
+  refresh: 'M17.65 6.35A7.958 7.958 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+  copy: 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',
+  move: 'M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6 12v-3h-4v-4h4V8l5 5-5 5z',
+  del: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+  rename: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  newfolder: 'M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z',
+  newfile: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zm-3-7V3.5L18.5 9H13z',
+  upload: 'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',
+  download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+  folder: 'M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z',
+  file: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13z',
+  dual: 'M3 4h8v16H3zm10 0h8v16h-8z',
+  eye: 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z',
+  lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+  paste: 'M19 2h-4.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z',
+  cut: 'M9.64 7.64c.23-.5.36-1.05.36-1.64 0-2.21-1.79-4-4-4S2 3.79 2 6s1.79 4 4 4c.59 0 1.14-.13 1.64-.36L10 12l-2.36 2.36C7.14 14.13 6.59 14 6 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4c0-.59-.13-1.14-.36-1.64L12 14l7 7h3v-1L9.64 7.64zM6 8a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm0 12a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm6-7.5a.5.5 0 1 1 0-1 .5.5 0 0 1 0 1zM19 3l-6 6 2 2 7-7V3z',
+  open: 'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
+  plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+  minus: 'M19 13H5v-2h14v2z',
+  save: 'M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z',
+  undo: 'M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z',
+  redo: 'M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16a8.002 8.002 0 0 1 7.6-5.5c1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z',
+  selall: 'M3 5h2V3c-1.1 0-2 .9-2 2zm0 8h2v-2H3v2zm4 8h2v-2H7v2zM3 9h2V7H3v2zm10-6h-2v2h2V3zm6 0v2h2c0-1.1-.9-2-2-2zM5 21v-2H3c0 1.1.9 2 2 2zm-2-4h2v-2H3v2zM9 3H7v2h2V3zm2 18h2v-2h-2v2zm8-8h2v-2h-2v2zm0 8c1.1 0 2-.9 2-2h-2v2zm0-12h2V7h-2v2zm0 8h2v-2h-2v2zm-4 4h2v-2h-2v2zm0-16h2V3h-2v2zM7 17h10V7H7v10zm2-8h6v6H9V9z',
+  more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+  vmore: 'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+  close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+  ext: 'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
+  line: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
+  term: 'M20 4H4c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zM7.5 17l-1.41-1.41L8.67 13l-2.59-2.59L7.5 9l4 4-4 4z',
+  swap: 'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z',
+  pack: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5 6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z',
+  unpack: 'M20.55 5.22l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.15.55L3.46 5.22C3.17 5.57 3 6.01 3 6.5V19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.49-.17-.93-.45-1.28zM12 9.5l5.5 5.5H14v2h-4v-2H6.5L12 9.5zM5.12 5l.82-1h12l.93 1H5.12z',
+  slides: 'M10 8v8l5-4-5-4zm9-5H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z',
+  help: 'M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z',
+  play: 'M8 5v14l11-7z',
+  pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
+  fullscreen: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
+  power: 'M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7A6.995 6.995 0 0 1 7.58 6.58L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z',
+};
+const svg = (name) => `<svg viewBox="0 0 24 24"><path d="${P[name]}"/></svg>`;
+
+// ------------------------------------------------------------------ Hilfen
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const join = (dir, name) => (dir.endsWith('/') ? dir : dir + '/') + name;
+const dirname = (p) => { const i = p.replace(/\/+$/, '').lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); };
+const basename = (p) => p.replace(/\/+$/, '').split('/').pop() || '/';
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('sfc.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { localStorage.setItem('sfc.' + k, JSON.stringify(v)); },
+};
+
+// ------------------------------------------------------------------ Design (Hell / Dunkel / Automatisch)
+// Die Farben stehen in style.css (dunkel). theme-light.css enthält die hellen Gegenstücke
+// und greift, sobald <html data-theme="light"> gesetzt ist. Die Einstellung liegt in
+// config.json (für alle Browser gleich) und zusätzlich in localStorage, damit index.html
+// sie schon vor dem ersten Zeichnen setzen kann (kein Aufblitzen des falschen Designs).
+const THEME = { pref: LS.get('theme', 'dark') };
+const mqLight = window.matchMedia('(prefers-color-scheme: light)');
+// Tatsächliches Design ("dark"/"light"); bei "auto" entscheidet das Betriebssystem.
+function themeResolved() { return THEME.pref === 'auto' ? (mqLight.matches ? 'light' : 'dark') : THEME.pref; }
+// Design setzen (und merken); passt auch offene Terminals an.
+function applyTheme(pref) {
+  if (pref) { THEME.pref = pref; LS.set('theme', pref); }
+  document.documentElement.dataset.theme = themeResolved();
+  // Offene Terminals mitnehmen (TERM existiert erst nach dem Laden des Skripts)
+  if (window.TERM_READY) TERM.sessions.forEach((x) => { x.term.options.theme = termTheme(); });
+}
+mqLight.addEventListener('change', () => { if (THEME.pref === 'auto') applyTheme(); });
+
+// Bytes lesbar formatieren (KB, MB, GB …) im Zahlenformat der Sprache.
+function fmtSize(n) {
+  if (n == null) return '';
+  if (n < 1024) return n + ' Bytes';
+  const u = ['KB', 'MB', 'GB', 'TB'];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return n.toLocaleString(LOC, { maximumFractionDigits: n < 10 ? 1 : 0 }) + ' ' + u[i];
+}
+// Unix-Zeit → kurzes Datum.
+function fmtDate(t) {
+  if (!t) return '';
+  return new Date(t * 1000).toLocaleDateString(LOC);
+}
+// Unix-Zeit → Datum und Uhrzeit.
+function fmtDateLong(t) {
+  return t ? new Date(t * 1000).toLocaleString(LOC) : '';
+}
+
+// Aufruf der Server-API. Mit {json: …} wird ein POST mit JSON-Rumpf gesendet.
+// Wirft bei HTTP-Fehlern einen Error mit der Meldung des Servers (e.status = HTTP-Status);
+// 401 mit login:true öffnet die Anmeldung.
+async function api(path, opts = {}) {
+  const o = { headers: { 'X-SFC': '1' }, ...opts };
+  if (o.json !== undefined) {
+    o.method = o.method || 'POST';
+    o.headers['Content-Type'] = 'application/json';
+    o.body = JSON.stringify(o.json);
+    delete o.json;
+  }
+  const r = await fetch('api/' + path, o);
+  let data = null;
+  try { data = await r.json(); } catch { /* leer */ }
+  if (!r.ok) {
+    if (r.status === 401 && data && data.login) { showLogin(); }
+    const e = new Error((data && data.error) || t('Fehler {n}', { n: r.status }));
+    e.status = r.status;
+    throw e;
+  }
+  return data;
+}
+const qs = (o) => new URLSearchParams(o).toString();
+
+// Kurze Meldung unten in der Mitte (kind: "", "ok" oder "err").
+function toast(msg, kind = '') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), kind === 'err' ? 6000 : 3000);
+}
+// Text links in der Statusleiste.
+function status(msg) { $('#status').textContent = msg || ''; }
+
+// ------------------------------------------------------------------ Uhr
+function tickClock() {
+  const d = new Date();
+  const c = $('#clockTime');
+  c.textContent = d.toLocaleTimeString(LOC);
+  c.title = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+// ------------------------------------------------------------------ Zustand
+const S = {
+  hosts: [],
+  hostState: {},           // id -> 'on' | 'err'
+  reach: {},               // id -> true (erreichbar) | false (aus)
+  dual: LS.get('dual', true),
+  active: 0,
+  panes: [],
+  clip: null,              // {op:'copy'|'move', host, paths}
+  fontSize: LS.get('fs', 15),
+  links: [],
+};
+// Schriftgröße der Dateiliste anwenden (CSS-Variable --name-size) und merken.
+function applyFont() {
+  S.fontSize = Math.max(9, Math.min(32, S.fontSize));
+  document.documentElement.style.setProperty('--name-size', S.fontSize + 'px');
+  LS.set('fs', S.fontSize);
+  const v = $('#fszVal');
+  if (v) v.textContent = S.fontSize;
+}
+applyFont();
+const hostById = (id) => S.hosts.find((h) => h.id === id);
+
+// ------------------------------------------------------------------ Datei-Fenster
+class Pane {
+  // Fenster anlegen; Rechner, Pfad, Sortierung und Ansicht kommen aus localStorage.
+  constructor(idx) {
+    this.idx = idx;
+    const saved = LS.get('pane' + idx, {});
+    this.host = saved.host || null;
+    this.path = saved.path || '';
+    this.entries = [];
+    this.sel = new Set();
+    this.anchor = null;
+    this.focus = null;
+    this.hist = [];
+    this.hpos = -1;
+    this.sort = saved.sort || { key: 'name', dir: 1 };
+    this.view = saved.view || 'list';
+    this.hidden = saved.hidden ?? false;
+    this.filter = '';
+    this.search = null;      // {q, results}
+    this.loading = false;
+    this.build();
+  }
+
+  // Zustand des Fensters in localStorage merken.
+  persist() {
+    LS.set('pane' + this.idx, { host: this.host, path: this.path, sort: this.sort, view: this.view, hidden: this.hidden });
+  }
+
+  // DOM des Fensters aufbauen und alle Ereignisse (Navigation, Sortierung, Drag & Drop) verbinden.
+  build() {
+    const el = this.el = document.createElement('section');
+    el.className = 'pane';
+    el.innerHTML = `
+      <div class="pane-head">
+        <div class="pane-host" title="${t('Rechner wechseln: links in der Leiste auswählen')}">–</div>
+        <button class="nbtn b-back" title="${t('Zurück (Alt+←)')}">${svg('back')}</button>
+        <button class="nbtn b-fwd" title="${t('Vor (Alt+→)')}">${svg('fwd')}</button>
+        <button class="nbtn b-up" title="${t('Übergeordneter Ordner (Backspace)')}">${svg('up')}</button>
+        <button class="nbtn b-home" title="${t('Persönlicher Ordner')}">${svg('home')}</button>
+        <input class="pathbox" spellcheck="false" placeholder="/">
+        <input class="filterbox" hidden placeholder="${t('Filtern – Enter = rekursiv suchen')}">
+      </div>
+      <div class="cols">
+        <div data-k="name">${t('Name')}</div><div class="r" data-k="size">${t('Größe')}</div>
+        <div class="c perm-h" data-k="perms">${t('Berechtigungen')}</div><div class="r" data-k="mtime">${t('Geändert')}</div>
+      </div>
+      <div class="list" tabindex="0"></div>`;
+    this.list = $('.list', el);
+    this.pathbox = $('.pathbox', el);
+    this.filterbox = $('.filterbox', el);
+    el.addEventListener('mousedown', () => setActive(this.idx));
+    $('.b-back', el).onclick = () => this.go(-1);
+    $('.b-fwd', el).onclick = () => this.go(1);
+    $('.b-up', el).onclick = () => this.up();
+    $('.b-home', el).onclick = () => this.host && this.open('~');
+    $('.pane-host', el).onclick = () => { setActive(this.idx); };
+    this.pathbox.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { this.open(this.pathbox.value.trim() || '/'); this.list.focus(); }
+      if (e.key === 'Escape') { this.pathbox.value = this.path; this.list.focus(); }
+    });
+    this.filterbox.addEventListener('input', () => { this.filter = this.filterbox.value; this.search = null; this.render(); });
+    this.filterbox.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.doSearch(this.filterbox.value);
+      if (e.key === 'Escape') this.toggleFilter(false);
+      e.stopPropagation();
+    });
+    el.querySelectorAll('.cols div').forEach((d) => {
+      d.onclick = () => {
+        const k = d.dataset.k;
+        this.sort = { key: k, dir: this.sort.key === k ? -this.sort.dir : 1 };
+        this.persist();
+        this.render();
+      };
+    });
+    this.list.addEventListener('mousedown', (e) => {
+      if (e.target === this.list && e.button === 0) { this.sel.clear(); this.paintSel(); updateUI(); }
+    });
+    this.list.addEventListener('contextmenu', (e) => {
+      if (e.target === this.list || e.target.classList.contains('empty')) {
+        e.preventDefault(); this.sel.clear(); this.render(); updateUI(); ctxMenu(e, this, null);
+      }
+    });
+    // Drag & Drop (Dateien vom Desktop oder aus dem anderen Fenster)
+    this.list.addEventListener('dragover', (e) => {
+      if (!this.host) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = e.dataTransfer.types.includes('application/x-sfc') ? (e.shiftKey ? 'move' : 'copy') : 'copy';
+      this.list.classList.add('drop');
+    });
+    this.list.addEventListener('dragleave', (e) => { if (e.target === this.list) this.list.classList.remove('drop'); });
+    this.list.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropOverlay(false);
+      this.list.classList.remove('drop');
+      const row = e.target.closest('.row');
+      let targetDir = this.path;
+      if (row && row.dataset.key === '..') targetDir = dirname(this.path);
+      else if (row) { const en = this.entryByKey(row.dataset.key); if (en && en.dir) targetDir = en.full; }
+      handleDrop(e, this, targetDir);
+    });
+  }
+
+  get visible() {
+    let arr;
+    if (this.search) arr = this.search.results;
+    else {
+      arr = this.entries.filter((e) => this.hidden || !e.name.startsWith('.'));
+      if (this.filter) { const f = this.filter.toLowerCase(); arr = arr.filter((e) => e.name.toLowerCase().includes(f)); }
+    }
+    const { key, dir } = this.sort;
+    return arr.slice().sort((a, b) => {
+      if (a.dir !== b.dir) return a.dir ? -1 : 1;
+      let r;
+      if (key === 'name') r = a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' });
+      else if (key === 'perms') r = a.perms.localeCompare(b.perms);
+      else r = (a[key] || 0) - (b[key] || 0);
+      return r * dir || a.name.localeCompare(b.name);
+    });
+  }
+  entryByKey(k) { return (this.search ? this.search.results : this.entries).find((e) => e.full === k); }
+  selected() { return this.visible.filter((e) => this.sel.has(e.full)); }
+
+  // Ordner laden und anzeigen. push=false: nicht in den Verlauf; keepSel: Auswahl behalten (Aktualisieren).
+  async open(path, { push = true, keepSel = false } = {}) {
+    if (!this.host) return;
+    const reqId = (this._req = (this._req || 0) + 1);
+    this.loading = true;
+    if (!keepSel) this.list.innerHTML = `<div class="loading">${t('Lade …')}</div>`;
+    try {
+      const d = await api('ls?' + qs({ host: this.host, path }));
+      if (reqId !== this._req) return;
+      S.hostState[this.host] = 'on';
+      const changed = d.path !== this.path;
+      this.path = d.path;
+      this.home = d.home;
+      this.entries = d.entries.map((e) => ({ ...e, full: join(d.path, e.name) }));
+      this.search = null;
+      if (changed) {
+        this.filter = ''; this.filterbox.value = '';
+        if (!keepSel) { this.sel.clear(); this.focus = null; }
+        if (push) { this.hist = this.hist.slice(0, this.hpos + 1); this.hist.push(d.path); this.hpos = this.hist.length - 1; }
+      } else {
+        const names = new Set(this.entries.map((e) => e.full));
+        this.sel.forEach((k) => { if (!names.has(k)) this.sel.delete(k); });
+      }
+      this.error = null;
+      this.persist();
+    } catch (e) {
+      if (reqId !== this._req) return;
+      if (e.status === 502 || e.status === 404 && /Host/.test(e.message)) S.hostState[this.host] = 'err';
+      this.error = e.message;
+      this.entries = [];
+    } finally {
+      if (reqId === this._req) { this.loading = false; this.render(); renderSidebar(); updateUI(); }
+    }
+  }
+  refresh() { return this.open(this.path, { push: false, keepSel: true }); }
+  up() { if (this.path && this.path !== '/') this.open(dirname(this.path)); }
+  // Im Verlauf zurück (-1) oder vor (+1).
+  go(delta) {
+    const n = this.hpos + delta;
+    if (n < 0 || n >= this.hist.length) return;
+    this.hpos = n;
+    this.open(this.hist[n], { push: false });
+  }
+  // Anderen Rechner in diesem Fenster öffnen (im Startordner oder `path`).
+  setHost(hid, path) {
+    this.host = hid;
+    this.hist = []; this.hpos = -1; this.path = '';
+    this.sel.clear();
+    this.open(path || hostById(hid)?.start || '~');
+  }
+
+  // Filterfeld ein-/ausblenden.
+  toggleFilter(on) {
+    const show = on ?? this.filterbox.hidden;
+    this.filterbox.hidden = !show;
+    if (show) this.filterbox.focus();
+    else { this.filter = ''; this.filterbox.value = ''; this.search = null; this.render(); this.list.focus(); }
+  }
+
+  // Rekursive Suche auf dem Rechner; Ergebnis ersetzt vorübergehend die Liste.
+  async doSearch(q) {
+    if (!q.trim() || !this.host) return;
+    this.list.innerHTML = `<div class="loading">${t('Suche „{q}“ in {p} …', { q: esc(q), p: esc(this.path) })}</div>`;
+    try {
+      const d = await api('find?' + qs({ host: this.host, path: this.path, q }));
+      this.search = { q, results: d.results.map((r) => ({ ...r, full: r.path, sub: dirname(r.path) })) };
+      this.sel.clear();
+    } catch (e) { toast(e.message, 'err'); }
+    this.render(); updateUI();
+  }
+
+  // Liste komplett neu zeichnen (Kopf, Spalten, Zeilen); Auswahl/Scroll bleiben erhalten.
+  render() {
+    const h = hostById(this.host);
+    $('.pane-host', this.el).textContent = h ? h.name : t('kein Rechner');
+    this.el.classList.toggle('grid', this.view === 'grid');
+    this.el.classList.toggle('active', S.active === this.idx);
+    if (document.activeElement !== this.pathbox && this.pathbox.value !== this.path) { this.pathbox.value = this.path; this.pathbox.scrollLeft = this.pathbox.scrollWidth; }
+    $('.b-back', this.el).disabled = this.hpos <= 0;
+    $('.b-fwd', this.el).disabled = this.hpos >= this.hist.length - 1;
+    $('.b-up', this.el).disabled = !this.path || this.path === '/';
+    this.el.querySelectorAll('.cols div').forEach((d) => {
+      const base = d.textContent.replace(/[▲▼]/g, '').trim();
+      d.innerHTML = esc(base) + (this.sort.key === d.dataset.k ? `<span class="sort-ind">${this.sort.dir > 0 ? '▲' : '▼'}</span>` : '');
+    });
+
+    if (!this.host) {
+      this.list.innerHTML = `<div class="empty">${S.hosts.length ? t('Links einen Rechner auswählen.') : t('Noch kein Rechner eingerichtet – unten links auf <b>Config</b> klicken.')}</div>`;
+      return;
+    }
+    if (this.error) { this.list.innerHTML = `<div class="err">${esc(this.error)}</div>`; return; }
+    const items = this.visible;
+    const parts = [];
+    if (this.search) {
+      parts.push(`<div class="search-banner">${svg('search').replace('<svg', '<svg width="18" height="18" fill="currentColor"')} ${t('{n} Treffer für „{q}“', { n: items.length, q: esc(this.search.q) })}${items.length >= 1000 ? t(' (gekürzt)') : ''}<button class="btn" data-act="endsearch">${t('Suche beenden')}</button></div>`);
+    }
+    const cut = S.clip && S.clip.op === 'move' && S.clip.host === this.host ? new Set(S.clip.paths) : null;
+    if (!this.search && this.path && this.path !== '/') {
+      parts.push(`<div class="row parent" data-key=".." title="${t('Übergeordneter Ordner')}: ${esc(dirname(this.path))}">
+        <div class="name"><div class="ficon dir">${svg('folder')}</div><span>..</span></div><div></div><div></div><div></div></div>`);
+    }
+    for (const e of items) {
+      const cls = ['row'];
+      if (this.sel.has(e.full)) cls.push('sel');
+      if (cut && cut.has(e.full)) cls.push('cut');
+      const icCls = e.dir ? 'dir' : 'file ' + extClass(e.name, e.perms);
+      if (!e.dir && isArchive(e.name)) cls.push('is-arch');
+      if (e.dir) cls.push('is-dir');
+      parts.push(`<div class="${cls.join(' ')}" data-key="${esc(e.full)}">
+        <div class="name"><div class="ficon ${icCls}${e.type === 'link' ? ' link' : ''}">${svg(e.dir ? 'folder' : 'file')}</div>
+          <span class="${e.name.startsWith('.') ? 'hidden-file ' : ''}${e.dir ? '' : icCls.slice(5)}" title="${esc(e.full)}${e.link ? ' → ' + esc(e.link) : ''}">${esc(e.name)}</span>
+          ${e.sub ? `<span class="sub">${esc(e.sub)}</span>` : e.link ? `<span class="lt">→ ${esc(e.link)}</span>` : ''}</div>
+        <div class="size r">${e.dir ? '' : fmtSize(e.size)}</div>
+        <div class="perm c">${esc(e.perms)}</div>
+        <div class="date" title="${esc(fmtDateLong(e.mtime))}">${fmtDate(e.mtime)}</div>
+      </div>`);
+    }
+    if (!items.length && !this.search) parts.push(`<div class="empty">${this.filter || this.search ? t('Keine Treffer.') : t('Dieser Ordner ist leer.')}</div>`);
+    const st = this.list.scrollTop;
+    this.list.innerHTML = parts.join('');
+    this.list.scrollTop = st;
+    const eb = this.list.querySelector('[data-act=endsearch]');
+    if (eb) eb.onclick = () => { this.search = null; this.render(); };
+    this.list.querySelectorAll('.row').forEach((r) => this.bindRow(r));
+  }
+
+  // Nur die Markierung neu setzen (schneller als render()).
+  paintSel() {
+    this.list.querySelectorAll('.row').forEach((r) => r.classList.toggle('sel', this.sel.has(r.dataset.key)));
+  }
+
+  // Maus-Ereignisse einer Zeile: Auswahl (Strg/Umschalt), Doppelklick, Kontextmenü, Ziehen.
+  bindRow(r) {
+    const key = r.dataset.key;
+    if (key === '..') {
+      r.addEventListener('mousedown', (e) => { if (e.button === 0) { this.sel.clear(); this.paintSel(); updateUI(); } });
+      r.addEventListener('dblclick', () => this.up());
+      r.addEventListener('contextmenu', (e) => { e.preventDefault(); this.sel.clear(); this.paintSel(); updateUI(); ctxMenu(e, this, null); });
+      return;
+    }
+    r.draggable = true;
+    r.addEventListener('mousedown', (e) => {
+      if (e.button === 2) { if (!this.sel.has(key)) { this.sel.clear(); this.sel.add(key); this.anchor = key; this.paintSel(); updateUI(); } return; }
+      if (e.button !== 0) return;
+      if (e.ctrlKey || e.metaKey) { this.sel.has(key) ? this.sel.delete(key) : this.sel.add(key); this.anchor = key; }
+      else if (e.shiftKey && this.anchor) {
+        const keys = this.visible.map((x) => x.full);
+        const a = keys.indexOf(this.anchor), b = keys.indexOf(key);
+        this.sel.clear();
+        keys.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((k) => this.sel.add(k));
+      } else if (!this.sel.has(key)) { this.sel.clear(); this.sel.add(key); this.anchor = key; }
+      this.focus = key;
+      this._clickKey = key;
+      this.paintSel(); updateUI();
+    });
+    r.addEventListener('click', (e) => {
+      if (!e.ctrlKey && !e.shiftKey && !e.metaKey && this.sel.size > 1 && this._clickKey === key && !this._dragged) {
+        this.sel.clear(); this.sel.add(key); this.anchor = key; this.paintSel(); updateUI();
+      }
+      this._dragged = false;
+    });
+    r.addEventListener('dblclick', () => this.activate(this.entryByKey(key)));
+    r.addEventListener('contextmenu', (e) => { e.preventDefault(); ctxMenu(e, this, this.entryByKey(key)); });
+    r.addEventListener('dragstart', (e) => {
+      this._dragged = true;
+      const paths = this.sel.has(key) ? [...this.sel] : [key];
+      e.dataTransfer.setData('application/x-sfc', JSON.stringify({ pane: this.idx, host: this.host, paths }));
+      e.dataTransfer.effectAllowed = 'copyMove';
+    });
+  }
+
+  // Eintrag öffnen: Ordner betreten, sonst openFile().
+  activate(e) {
+    if (!e) return;
+    if (e.dir) { this.open(e.full); return; }
+    openFile(this, e);
+  }
+
+  // Tastatur-Navigation; extend = Auswahl erweitern (Umschalt).
+  moveFocus(delta, extend) {
+    const items = this.visible;
+    if (!items.length) return;
+    let i = items.findIndex((x) => x.full === this.focus);
+    if (this.view === 'grid' && Math.abs(delta) === 1 && arguments[2] === 'v') {
+      const cols = Math.max(1, Math.floor(this.list.clientWidth / 140));
+      delta *= cols;
+    }
+    i = i < 0 ? 0 : Math.max(0, Math.min(items.length - 1, i + delta));
+    this.focus = items[i].full;
+    if (!extend) { this.sel.clear(); this.anchor = this.focus; }
+    this.sel.add(this.focus);
+    this.paintSel(); updateUI();
+    const row = this.list.querySelector(`.row[data-key="${CSS.escape(this.focus)}"]`);
+    row && row.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+// ------------------------------------------------------------------ Aufbau
+function setActive(i) {
+  if (S.active === i) return;
+  S.active = i;
+  S.panes.forEach((p) => p.el.classList.toggle('active', p.idx === i));
+  renderSidebar(); updateUI();
+}
+const AP = () => S.panes[S.active];
+const otherPane = () => (S.dual ? S.panes[1 - S.active] : null);
+
+// Ein oder zwei Fenster anzeigen.
+function layoutPanes() {
+  const box = $('#panes');
+  box.classList.toggle('dual', S.dual);
+  box.innerHTML = '';
+  box.appendChild(S.panes[0].el);
+  if (S.dual) box.appendChild(S.panes[1].el);
+  else if (S.active === 1) S.active = 0;
+  S.panes.forEach((p) => p.render());
+  renderSidebar(); updateUI();
+}
+
+// Farbklasse nach Dateiendung
+const EXT_CLS = {
+  img: 'png jpg jpeg gif bmp webp svg ico tif tiff heic xcf psd',
+  vid: 'mp4 mkv avi mov webm ts m4v mpg mpeg flv wmv',
+  aud: 'mp3 flac ogg wav m4a aac opus wma mod xm s3m it',
+  arc: 'zip tar gz tgz bz2 xz zst 7z rar deb rpm iso img apk jar',
+  code: 'py js ts c h cpp hpp cc rs go java bas bi sh bash php rb lua pl html htm css json xml yml yaml toml ini conf cfg sql mk',
+  doc: 'txt md pdf doc docx odt xls xlsx ods ppt pptx odp rtf csv log',
+};
+const EXT_MAP = {};
+for (const [k, v] of Object.entries(EXT_CLS)) v.split(' ').forEach((e) => { EXT_MAP[e] = k; });
+// CSS-Klasse für die Farbe einer Datei nach Endung (ft-img, ft-code …).
+function extClass(name, perms) {
+  const i = name.lastIndexOf('.');
+  const ext = i > 0 ? name.slice(i + 1).toLowerCase() : '';
+  if (EXT_MAP[ext]) return 'ft-' + EXT_MAP[ext];
+  if (perms && /x/.test(perms.slice(0, 3))) return 'ft-exe';
+  return '';
+}
+
+// Rechnerliste der linken Spalte zeichnen (Status-Punkt, L/R-Markierung, Drag & Drop).
+function renderSidebar() {
+  const nav = $('#hostlist');
+  if (!S.hosts.length) { nav.innerHTML = `<div class="side-empty">${t('Noch keine Rechner.<br>Über „Config“ hinzufügen.')}</div>`; return; }
+  nav.innerHTML = '';
+  S.hosts.forEach((h, i) => {
+    if (i > 0 && i % 7 === 0) nav.appendChild(Object.assign(document.createElement('div'), { className: 'side-sep' }));
+    const b = document.createElement('button');
+    const off = S.reach[h.id] === false;
+    b.className = 'side-item' + (AP() && AP().host === h.id ? ' active' : '') + (off ? ' offline' : '');
+    let tags = '';
+    if (S.dual) S.panes.forEach((p) => { if (p.host === h.id) tags += `<span class="pane-tag">${p.idx === 0 ? 'L' : 'R'}</span>`; });
+    const dc = off ? 'off' : S.hostState[h.id] || (S.reach[h.id] ? 'up' : '');
+    const green = dc === 'on' || dc === 'up';
+    b.innerHTML = `<span class="hn">${esc(h.name)}</span>${off ? `<span class="off-tag">${t('aus')}</span>` : ''}${tags}<span class="dot ${dc}${green ? ' term-dot' : ''}"${green ? ` title="${t('SSH-Terminal öffnen')}"` : ''}></span>`;
+    b.title = `${h.user}@${h.host}:${h.port}` + (off ? t(' – nicht erreichbar (ausgeschaltet?)') : S.reach[h.id] ? t(' – erreichbar') : '');
+    b.onclick = (ev) => {
+      if (ev.target.classList.contains('term-dot')) {
+        ev.stopPropagation();
+        const p = S.panes.find((x) => x.host === h.id);
+        termNew(h.id, p ? p.path : '');
+        return;
+      }
+      AP().setHost(h.id);
+    };
+    b.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('application/x-sfc') || e.dataTransfer.types.includes('Files')) { e.preventDefault(); b.classList.add('active'); } });
+    b.addEventListener('dragleave', () => b.classList.toggle('active', AP().host === h.id));
+    b.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropOverlay(false);
+      const d = e.dataTransfer.getData('application/x-sfc');
+      if (d) { const src = JSON.parse(d); transferDialog(e.shiftKey ? 'move' : 'copy', { host: src.host, paths: src.paths }, { host: h.id, dir: '' }); return; }
+      const p = S.panes.find((x) => x.host === h.id);
+      const files = await collectDropped(e);
+      if (files.files.length || files.dirs.length) uploadFiles(h.id, p ? p.path : (h.start || '~'), files.files, files.dirs);
+    });
+    nav.appendChild(b);
+  });
+}
+
+// Erreichbarkeit der Rechner regelmäßig prüfen
+async function pingHosts() {
+  try {
+    const r = await api('ping');
+    S.reach = r.state || {};
+    for (const [id, up] of Object.entries(S.reach)) if (!up && S.hostState[id] === 'on') delete S.hostState[id];
+    renderSidebar();
+  } catch { /* egal */ }
+}
+setInterval(() => { if (!document.hidden) pingHosts(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pingHosts(); });
+
+// Links-Bereich der linken Spalte zeichnen.
+function renderLinks() {
+  const nav = $('#linklist');
+  nav.innerHTML = `<div class="side-head">${t('Links')}</div>` + (S.links.length
+    ? S.links.map((l) => `<a class="side-item" href="${esc(l.url)}" target="_blank" rel="noopener" title="${esc(l.url)}"><span class="hn">${esc(l.name)}</span><svg class="ext" viewBox="0 0 24 24"><path d="${P.ext}"/></svg></a>`).join('')
+    : `<div class="side-empty">${t('Noch keine Links – in „Config“ → „Links“ anlegen.')}</div>`);
+}
+// Links vom Server holen und anzeigen.
+async function reloadLinks() {
+  try { S.links = (await api('links')).links; } catch { S.links = []; }
+  renderLinks();
+}
+
+// Werkzeugleiste
+const TOOLS = [
+  { id: 'copy', icon: 'copy', label: t('Kopieren'), title: t('Kopieren nach … (F5)'), need: 'sel', run: () => transferFromPane('copy') },
+  { id: 'move', icon: 'move', label: t('Verschieben'), title: t('Verschieben nach … (F6)'), need: 'sel', run: () => transferFromPane('move') },
+  { id: 'paste', icon: 'paste', label: t('Einfügen'), title: t('Einfügen (Strg+V)'), need: 'clip', run: () => pasteClip() },
+  { id: 'del', icon: 'del', label: t('Löschen'), title: t('Löschen (Entf)'), need: 'sel', cls: 'danger', run: () => deleteSel() },
+  { id: 'rename', icon: 'rename', label: t('Umbenennen'), title: t('Umbenennen (F2)'), need: 'one', run: () => renameSel() },
+  { id: 'chmod', icon: 'lock', label: t('Rechte'), title: t('Berechtigungen ändern'), need: 'sel', run: () => chmodDialog() },
+  '|',
+  { id: 'mkdir', icon: 'newfolder', label: t('Neuer Ordner'), title: t('Neuer Ordner (F7)'), need: 'host', run: () => newItem(true) },
+  { id: 'touch', icon: 'newfile', label: t('Neue Datei'), title: t('Neue Datei'), need: 'host', run: () => newItem(false) },
+  { id: 'upload', icon: 'upload', label: t('Hochladen'), title: t('Dateien vom eigenen PC hochladen (Umschalt = Ordner) – oder einfach ins Fenster ziehen'), need: 'host', run: (e) => (e && e.shiftKey ? $('#dirInput') : $('#fileInput')).click() },
+  { id: 'download', icon: 'download', label: t('Herunterladen'), title: t('Auf den eigenen PC herunterladen (Ordner als .tar.gz)'), need: 'sel', run: () => downloadSel() },
+  { id: 'pack', icon: 'pack', label: t('Packen'), title: t('Archiv erstellen (tar, tar.gz, zip, 7z …) aus der Auswahl'), need: 'sel', run: () => packDialog() },
+  { id: 'unpack', icon: 'unpack', label: t('Entpacken'), title: t('Archiv öffnen / entpacken (zip, tar, 7z, rar …)'), need: 'arch', run: () => { const p = AP(); const [e] = p.selected(); openArchive(p, e); } },
+  '|',
+  { id: 'search', icon: 'search', label: t('Suchen'), title: t('Filtern / Suchen (Strg+F)'), need: 'host', run: () => AP().toggleFilter() },
+  { id: 'font', special: 'font' },
+  { id: 'view', icon: 'grid', label: t('Ansicht'), title: t('Liste / Kacheln'), run: () => { const p = AP(); p.view = p.view === 'grid' ? 'list' : 'grid'; p.persist(); p.render(); updateUI(); } },
+  { id: 'hidden', icon: 'eye', label: t('Versteckte'), title: t('Versteckte Dateien anzeigen (Strg+H)'), run: () => { const p = AP(); p.hidden = !p.hidden; p.persist(); p.render(); updateUI(); } },
+  { id: 'slides', icon: 'slides', label: t('Diaschau'), title: t('Diaschau der Bilder in diesem Ordner (Vollbild)'), need: 'imgs', run: () => slideshowPane(AP()) },
+  { id: 'refresh', icon: 'refresh', label: t('Aktualisieren'), title: t('Aktualisieren (Strg+R)'), need: 'host', run: () => AP().refresh() },
+  { id: 'term', icon: 'term', label: t('Terminal'), title: t('SSH-Terminal zum Rechner im aktiven Fenster öffnen'), need: 'host', run: (e) => (e && e.shiftKey ? termNew(AP().host, AP().path) : termOpen()) },
+  { id: 'dual', icon: 'dual', label: t('Zwei Fenster'), title: t('Zwei Fenster nebeneinander (für Kopieren von PC zu PC)'), run: () => { S.dual = !S.dual; LS.set('dual', S.dual); layoutPanes(); } },
+  { id: 'help', icon: 'help', label: t('Hilfe'), title: t('Hilfe – Beschreibung aller Funktionen (F1)'), run: () => helpDialog() },
+];
+
+// Werkzeugleiste aus TOOLS erzeugen.
+function buildToolbar() {
+  const box = $('#tbActions');
+  box.innerHTML = '';
+  for (const tl of TOOLS) {
+    if (tl === '|') { const s = document.createElement('div'); s.className = 'tb-sep'; box.appendChild(s); continue; }
+    if (tl.special === 'font') {
+      const f = document.createElement('div');
+      f.className = 'fsz';
+      f.title = t('Schriftgröße der Dateiliste (Strg + / Strg −)');
+      f.innerHTML = `<div class="fb"><button data-d="-1" title="${t('Kleiner')}">−</button><b id="fszVal">${S.fontSize}</b><button data-d="1" title="${t('Größer')}">+</button></div><span>${t('Schrift')}</span>`;
+      f.querySelectorAll('button').forEach((b) => (b.onclick = () => { S.fontSize += +b.dataset.d; applyFont(); }));
+      box.appendChild(f);
+      continue;
+    }
+    const b = document.createElement('button');
+    b.className = 'ibtn ' + (tl.cls || '');
+    b.id = 'tb-' + tl.id;
+    b.title = tl.title;
+    b.innerHTML = svg(tl.icon) + `<span>${tl.label}</span>`;
+    b.onclick = (e) => tl.run(e);
+    box.appendChild(b);
+  }
+}
+
+// Knöpfe aktivieren/deaktivieren je nach Auswahl; Statusleiste aktualisieren.
+function updateUI() {
+  const p = AP();
+  if (!p) return;
+  const n = p.sel.size;
+  for (const tl of TOOLS) {
+    if (tl === '|' || tl.special) continue;
+    const b = $('#tb-' + tl.id);
+    let ok = true;
+    if (tl.need === 'host') ok = !!p.host;
+    if (tl.need === 'sel') ok = !!p.host && n > 0;
+    if (tl.need === 'one') ok = !!p.host && n === 1;
+    if (tl.need === 'clip') ok = !!p.host && !!S.clip;
+    if (tl.need === 'imgs') ok = !!p.host && p.visible.some((x) => !x.dir && IMG_RX.test(x.name));
+    if (tl.need === 'arch') { const s1 = n === 1 ? p.selected()[0] : null; ok = !!(p.host && s1 && !s1.dir && isArchive(s1.name)); }
+    b.disabled = !ok;
+  }
+  $('#tb-view').innerHTML = svg(p.view === 'grid' ? 'list' : 'grid') + `<span>${p.view === 'grid' ? t('Liste') : t('Kacheln')}</span>`;
+  $('#tb-hidden').classList.toggle('on', p.hidden);
+  $('#tb-dual').classList.toggle('on', S.dual);
+  $('#tb-term').classList.toggle('on', !!(TERM.el && !TERM.el.hidden));
+  if (TERM.sessions.length) $('#tb-term').disabled = false;
+  $('#tb-search').classList.toggle('on', !p.filterbox.hidden);
+  const items = p.visible;
+  const sel = p.selected();
+  const size = sel.reduce((a, e) => a + (e.dir ? 0 : e.size), 0);
+  $('#selinfo').textContent = p.host
+    ? (n ? t('{n} ausgewählt', { n }) + `${size ? ' · ' + fmtSize(size) : ''} · ` : '') + t('{n} Einträge', { n: items.length })
+    : '';
+  if (!S.jobsRunning) status(p.host ? `${hostById(p.host)?.name || ''}: ${p.path}` : '');
+}
+
+// ------------------------------------------------------------------ Dialoge
+function modal({ title, body, buttons = [], cls = '', onOpen, tabs }) {
+  return new Promise((resolve) => {
+    const bg = document.createElement('div');
+    bg.className = 'modal-bg';
+    bg.innerHTML = `<div class="modal ${cls}"><h2>${esc(title)}</h2>${tabs || ''}<div class="mb">${body}</div><div class="mf"></div></div>`;
+    const m = $('.modal', bg);
+    const foot = $('.mf', m);
+    const close = (v) => { bg.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
+    for (const b of buttons) {
+      const el = document.createElement('button');
+      el.className = 'btn ' + (b.cls || '');
+      el.textContent = b.label;
+      el.onclick = async () => {
+        if (b.action) {
+          const r = await b.action(m, close);
+          if (r === false) return;
+        }
+        if (b.value !== undefined) close(typeof b.value === 'function' ? b.value(m) : b.value);
+      };
+      if (b.left) { let l = $('.left', foot); if (!l) { l = document.createElement('div'); l.className = 'left'; foot.prepend(l); } l.appendChild(el); }
+      else foot.appendChild(el);
+      if (b.default) m._default = el;
+    }
+    if (!buttons.length) foot.remove();
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(null); }
+      if (e.key === 'Enter' && m._default && !(e.target.tagName === 'TEXTAREA') && !e.target.closest('.picker')) { e.preventDefault(); e.stopPropagation(); m._default.click(); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    bg.addEventListener('mousedown', (e) => { if (e.target === bg) bg._down = true; });
+    bg.addEventListener('mouseup', (e) => { if (e.target === bg && bg._down) close(null); bg._down = false; });
+    $('#modalRoot').appendChild(bg);
+    onOpen && onOpen(m, close);
+    const f = m.querySelector('[autofocus]') || m.querySelector('input:not([type=radio]):not([type=checkbox]), textarea');
+    if (f) { f.focus(); if (f.select && f.dataset.selbase !== undefined) { const v = f.value; const i = v.lastIndexOf('.'); f.setSelectionRange(0, i > 0 ? i : v.length); } else if (f.select) f.select(); }
+  });
+}
+
+// Eingabedialog; liefert den Text oder null bei Abbruch.
+async function prompt_(title, label, value = '', selBase = false) {
+  return modal({
+    title,
+    body: `<div class="field"><label>${esc(label)}</label><input class="txt" value="${esc(value)}" ${selBase ? 'data-selbase' : ''} spellcheck="false"></div>`,
+    buttons: [{ label: t('Abbrechen'), value: null }, { label: 'OK', cls: 'primary', default: true, value: (m) => $('input', m).value }],
+  });
+}
+// Ja/Nein-Dialog; liefert true/false.
+async function confirm_(title, html, okLabel = 'OK', danger = false) {
+  return modal({ title, body: html, buttons: [{ label: t('Abbrechen'), value: false }, { label: okLabel, cls: danger ? 'primary danger' : 'primary', default: true, value: true }] });
+}
+
+// ------------------------------------------------------------------ Aktionen
+function selPaths(p = AP()) { return p.selected().map((e) => e.full); }
+
+// Kopieren/Verschieben der Auswahl starten (Ziel vorbelegt mit dem anderen Fenster).
+function transferFromPane(op) {
+  const p = AP();
+  const paths = selPaths(p);
+  if (!paths.length) return;
+  const o = otherPane();
+  const target = o && o.host ? { host: o.host, dir: o.path } : { host: p.host, dir: p.path };
+  transferDialog(op, { host: p.host, paths }, target);
+}
+
+// Dialog „Kopieren/Verschieben nach …“ mit Ziel-Rechner, Ordnerauswahl und Konfliktverhalten.
+async function transferDialog(op, src, target) {
+  const verb = op === 'copy' ? t('Kopieren') : t('Verschieben');
+  const srcHost = hostById(src.host);
+  const names = src.paths.map(basename);
+  const what = names.length === 1 ? `„${esc(names[0])}“` : t('{n} Elemente', { n: names.length });
+  const hostOpts = S.hosts.map((h) => `<option value="${h.id}" ${h.id === target.host ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('');
+  const res = await modal({
+    title: `${verb}: ${names.length === 1 ? names[0] : t('{n} Elemente', { n: names.length })}`,
+    body: `
+      <div class="msg info">${t('{what} von <b>{host}</b>: {dir}', { what, host: esc(srcHost?.name), dir: esc(dirname(src.paths[0])) })}</div>
+      <div class="frow">
+        <div class="field" style="flex:0 0 42%"><label>${t('Ziel-Rechner')}</label><select class="t-host">${hostOpts}</select></div>
+        <div class="field"><label>${t('Ziel-Ordner')}</label><input class="t-dir" spellcheck="false" value="${esc(target.dir || '')}" placeholder="${t('~ (persönlicher Ordner)')}"></div>
+      </div>
+      <div class="flabel">${t('Ordner wählen (Doppelklick öffnet):')}</div>
+      <div class="picker"></div>
+      <div class="field"><label>${t('Wenn das Ziel schon existiert')}</label>
+        <div class="radio-row">
+          <label><input type="radio" name="cf" value="rename" checked> ${t('Umbenennen (Kopie)')}</label>
+          <label><input type="radio" name="cf" value="overwrite"> ${t('Überschreiben')}</label>
+          <label><input type="radio" name="cf" value="skip"> ${t('Überspringen')}</label>
+        </div></div>`,
+    buttons: [
+      { label: t('Abbrechen'), value: null },
+      { label: verb, cls: 'primary', default: true, value: (m) => ({ host: $('.t-host', m).value, dir: $('.t-dir', m).value.trim() || '~', conflict: $('input[name=cf]:checked', m).value }) },
+    ],
+    onOpen: (m) => {
+      const hostSel = $('.t-host', m), dirIn = $('.t-dir', m), pk = $('.picker', m);
+      const load = async (path) => {
+        pk.innerHTML = `<div>${t('Lade …')}</div>`;
+        try {
+          const d = await api('ls?' + qs({ host: hostSel.value, path: path || '~' }));
+          dirIn.value = d.path;
+          const dirs = d.entries.filter((e) => e.dir && !e.name.startsWith('.')).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+          pk.innerHTML = (d.path !== '/' ? `<div data-p="${esc(dirname(d.path))}">${svg('up')} ..</div>` : '') +
+            dirs.map((e) => `<div data-p="${esc(join(d.path, e.name))}">${svg('folder')} ${esc(e.name)}</div>`).join('');
+          pk.querySelectorAll('div[data-p]').forEach((el) => {
+            el.ondblclick = () => load(el.dataset.p);
+            el.onclick = () => { pk.querySelectorAll('div').forEach((x) => x.classList.remove('on')); el.classList.add('on'); dirIn.value = el.dataset.p; };
+          });
+        } catch (e) { pk.innerHTML = `<div style="color:var(--danger)">${esc(e.message)}</div>`; }
+      };
+      hostSel.onchange = () => load(hostSel.value === target.host && target.dir ? target.dir : '');
+      dirIn.addEventListener('keydown', (e) => { if (e.key === 'Tab' || (e.key === 'Enter' && e.ctrlKey)) { e.preventDefault(); load(dirIn.value); } });
+      dirIn.addEventListener('change', () => load(dirIn.value));
+      load(target.dir);
+    },
+  });
+  if (!res) return;
+  await startJob({ op, src_host: src.host, items: src.paths, dst_host: res.host, dst_dir: res.dir, conflict: res.conflict });
+  if (op === 'move' && S.clip && S.clip.op === 'move') S.clip = null;
+}
+
+// Auftrag auf dem Server starten und die Fortschrittsanzeige aktualisieren.
+async function startJob(body) {
+  try {
+    await api('jobs', { json: body });
+    pollJobs();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// Auswahl nach Rückfrage löschen.
+async function deleteSel() {
+  const p = AP();
+  const sel = p.selected();
+  if (!sel.length) return;
+  const list = sel.slice(0, 8).map((e) => `<li>${esc(e.name)}${e.dir ? '/' : ''}</li>`).join('') + (sel.length > 8 ? `<li>${t('… und {n} weitere', { n: sel.length - 8 })}</li>` : '');
+  const ok = await confirm_(t('Löschen'), `<p>${t('Auf <b>{host}</b> endgültig löschen (inkl. Inhalt von Ordnern)?', { host: esc(hostById(p.host)?.name) })}</p><ul>${list}</ul><p class="hint">${t('Das kann nicht rückgängig gemacht werden.')}</p>`, t('Löschen'), true);
+  if (!ok) return;
+  await startJob({ op: 'delete', src_host: p.host, items: sel.map((e) => e.full) });
+  p.sel.clear();
+}
+
+// Ein Element umbenennen.
+async function renameSel() {
+  const p = AP();
+  const [e] = p.selected();
+  if (!e) return;
+  const name = await prompt_(t('Umbenennen'), t('Neuer Name'), e.name, !e.dir);
+  if (!name || name === e.name) return;
+  if (name.includes('/')) return toast(t('Der Name darf kein „/“ enthalten'), 'err');
+  try {
+    const dst = join(dirname(e.full), name);
+    await api('rename', { json: { host: p.host, src: e.full, dst } });
+    p.sel.clear(); p.sel.add(dst); p.focus = dst;
+    await p.refresh();
+    refreshOthers(p, p.host, p.path);
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+// Neuen Ordner (isDir) oder neue leere Datei anlegen.
+async function newItem(isDir) {
+  const p = AP();
+  const name = await prompt_(isDir ? t('Neuer Ordner') : t('Neue Datei'), t('Name'), isDir ? t('Neuer Ordner') : t('neue-datei.txt'), !isDir);
+  if (!name) return;
+  if (name.includes('/')) return toast(t('Der Name darf kein „/“ enthalten'), 'err');
+  const path = join(p.path, name);
+  try {
+    await api(isDir ? 'mkdir' : 'touch', { json: { host: p.host, path } });
+    p.sel.clear(); p.sel.add(path); p.focus = path;
+    await p.refresh();
+    refreshOthers(p, p.host, p.path);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// Auswahl herunterladen (mehrere Dateien zeitversetzt, damit der Browser nicht blockiert).
+function downloadSel() {
+  const p = AP();
+  const sel = p.selected();
+  sel.forEach((e, i) => setTimeout(() => {
+    const a = document.createElement('a');
+    a.href = 'api/download?' + qs({ host: p.host, path: e.full });
+    a.download = '';
+    document.body.appendChild(a); a.click(); a.remove();
+  }, i * 400));
+}
+
+// Dialog für Berechtigungen (Haken ↔ Oktalwert).
+async function chmodDialog() {
+  const p = AP();
+  const sel = p.selected();
+  if (!sel.length) return;
+  const m0 = sel[0].mode & 0o777;
+  const who = [t('Besitzer'), t('Gruppe'), t('Andere')], what = [t('Lesen'), t('Schreiben'), t('Ausführen')];
+  let grid = '<table style="border-collapse:collapse;margin:8px 0"><tr><td></td>' + what.map((w) => `<td style="padding:4px 12px;color:var(--muted)">${w}</td>`).join('') + '</tr>';
+  who.forEach((w, wi) => {
+    grid += `<tr><td style="padding:4px 12px 4px 0">${w}</td>`;
+    what.forEach((_, bi) => {
+      const bit = 1 << (8 - (wi * 3 + bi));
+      grid += `<td style="text-align:center"><input type="checkbox" data-bit="${bit}" ${m0 & bit ? 'checked' : ''}></td>`;
+    });
+    grid += '</tr>';
+  });
+  grid += '</table>';
+  const res = await modal({
+    title: t('Berechtigungen'),
+    body: `<p>${sel.length === 1 ? esc(sel[0].name) : t('{n} Elemente', { n: sel.length })}</p>${grid}
+      <div class="frow"><div class="field"><label>${t('Oktal')}</label><input class="oct" value="${m0.toString(8).padStart(3, '0')}"></div></div>
+      ${sel.some((e) => e.dir) ? `<label><input type="checkbox" class="rec"> ${t('Rekursiv (auch Inhalt der Ordner)')}</label>` : ''}`,
+    buttons: [{ label: t('Abbrechen'), value: null }, { label: t('Übernehmen'), cls: 'primary', default: true, value: (m) => ({ mode: $('.oct', m).value, recursive: !!$('.rec', m)?.checked }) }],
+    onOpen: (m) => {
+      const oct = $('.oct', m);
+      const sync = () => { let v = 0; m.querySelectorAll('[data-bit]').forEach((c) => { if (c.checked) v |= +c.dataset.bit; }); oct.value = v.toString(8).padStart(3, '0'); };
+      m.querySelectorAll('[data-bit]').forEach((c) => (c.onchange = sync));
+      oct.oninput = () => { const v = parseInt(oct.value, 8) || 0; m.querySelectorAll('[data-bit]').forEach((c) => (c.checked = !!(v & +c.dataset.bit))); };
+    },
+  });
+  if (!res) return;
+  if (!/^[0-7]{3,4}$/.test(res.mode)) return toast(t('Ungültiger Oktalwert'), 'err');
+  try { await api('chmod', { json: { host: p.host, paths: sel.map((e) => e.full), mode: res.mode, recursive: res.recursive } }); p.refresh(); }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+// Zwischenablage (Strg+C / Strg+X / Strg+V) – auch zwischen Rechnern
+function clipSet(op) {
+  const p = AP();
+  const paths = selPaths(p);
+  if (!paths.length) return;
+  S.clip = { op, host: p.host, paths };
+  toast(t(op === 'copy' ? '{n} Element(e) kopiert – im Ziel Strg+V / „Einfügen“' : '{n} Element(e) ausgeschnitten – im Ziel Strg+V / „Einfügen“', { n: paths.length }));
+  S.panes.forEach((x) => x.render()); updateUI();
+}
+// Zwischenablage (Strg+C/X) in den aktuellen Ordner oder `dir` einfügen.
+async function pasteClip(dir) {
+  const p = AP();
+  if (!S.clip || !p.host) return;
+  const c = S.clip;
+  await startJob({ op: c.op, src_host: c.host, items: c.paths, dst_host: p.host, dst_dir: dir || p.path, conflict: 'rename' });
+  if (c.op === 'move') S.clip = null;
+  S.panes.forEach((x) => x.render()); updateUI();
+}
+
+// Datei öffnen: Text -> Editor, Bild/Video/PDF -> Vorschau, sonst Download
+const PREVIEW = /\.(png|jpe?g|gif|webp|svg|bmp|ico|mp4|webm|ogv|mp3|ogg|wav|flac|pdf)$/i;
+// Datei öffnen: Archiv → Archivansicht, Bild/Video/Audio/PDF → Vorschau, sonst Editor.
+async function openFile(p, e) {
+  if (isArchive(e.name)) { openArchive(p, e); return; }
+  if (PREVIEW.test(e.name)) {
+    const url = 'api/download?' + qs({ host: p.host, path: e.full, inline: 1 });
+    const n = e.name.toLowerCase();
+    let inner;
+    if (/\.(mp4|webm|ogv)$/.test(n)) inner = `<video src="${url}" controls autoplay></video>`;
+    else if (/\.(mp3|ogg|wav|flac)$/.test(n)) inner = `<audio src="${url}" controls autoplay></audio>`;
+    else if (n.endsWith('.pdf')) inner = `<iframe src="${url}" style="width:100%;height:72vh;border:0;background:#fff"></iframe>`;
+    else inner = `<img src="${url}" alt="">`;
+    const btns = [{ label: t('Herunterladen'), left: true, action: () => { p.sel.clear(); p.sel.add(e.full); downloadSel(); return false; } }];
+    if (IMG_RX.test(e.name)) btns.push({ label: t('Diaschau'), left: true, action: (m, close) => { close(null); slideshowPane(p, e.full); return false; } });
+    btns.push({ label: t('Schließen'), cls: 'primary', default: true, value: null });
+    modal({ title: e.name, cls: 'wide', body: `<div class="preview">${inner}</div>`, buttons: btns });
+    return;
+  }
+  let d;
+  try { d = await api('read?' + qs({ host: p.host, path: e.full })); }
+  catch (err) {
+    if (err.status === 415 || err.status === 413) {
+      if (await confirm_(e.name, `<p>${esc(err.message)}.</p><p>${t('Auf den eigenen PC herunterladen?')}</p>`, t('Herunterladen'))) { p.sel.clear(); p.sel.add(e.full); downloadSel(); }
+    } else toast(err.message, 'err');
+    return;
+  }
+  openEditor(p, e, d.text);
+}
+
+// ------------------------------------------------------------------ Editor
+const KW = {
+  sh: 'if then else elif fi for while until do done case esac in function return exit local export source alias unset readonly shift break continue select time echo printf read cd test set declare eval exec trap wait',
+  py: 'def class return if elif else for while in not and or is None True False import from as with try except finally raise pass break continue lambda yield global nonlocal async await del assert print self',
+  js: 'function return if else for while do switch case break continue var let const new class extends this null undefined true false typeof instanceof in of try catch finally throw async await import export from default yield delete void static get set',
+  c: 'int char void float double long short unsigned signed struct union enum typedef static extern const return if else for while do switch case break continue sizeof goto include define ifdef ifndef endif NULL true false bool auto',
+  conf: 'true false yes no on off null',
+};
+// Sprache für die Syntaxfarben anhand des Dateinamens.
+function langOf(name) {
+  const n = name.toLowerCase();
+  if (/\.(sh|bash|zsh|profile|bashrc)$|^\.?(bashrc|profile|bash_aliases)$/.test(n)) return 'sh';
+  if (/\.py$/.test(n)) return 'py';
+  if (/\.(js|mjs|cjs|ts|json|java|php|go|rs|css|scss)$/.test(n)) return 'js';
+  if (/\.(c|h|cpp|hpp|cc|bas|bi|ino)$/.test(n)) return 'c';
+  return 'conf';
+}
+// Einfache Syntaxfärbung per regulärem Ausdruck (Kommentare, Strings, Variablen, Zahlen, Schlüsselwörter).
+function highlight(text, lang) {
+  const kws = new Set((KW[lang] || '').split(' '));
+  const slashCom = lang === 'js' || lang === 'c';
+  const re = new RegExp([
+    slashCom ? '(\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/)' : '((?:^|(?<=\\s))#[^\\n]*)',
+    '("(?:[^"\\\\\\n]|\\\\.)*"|\'(?:[^\'\\\\\\n]|\\\\.)*\')',
+    '(\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?|\\$[0-9#?@*$!])',
+    '(\\b(?:0x[0-9a-fA-F]+|\\d+(?:\\.\\d+)?)\\b)',
+    '([A-Za-z_][A-Za-z0-9_]*)',
+  ].join('|'), 'gm');
+  let out = '', last = 0, m;
+  while ((m = re.exec(text))) {
+    out += esc(text.slice(last, m.index));
+    const [t, com, str, vr, num, word] = m;
+    if (com) out += `<span class="tk-com">${esc(com)}</span>`;
+    else if (str) out += `<span class="tk-str">${esc(str)}</span>`;
+    else if (vr) out += lang === 'sh' || lang === 'conf' ? `<span class="tk-var">${esc(vr)}</span>` : esc(vr);
+    else if (num) out += `<span class="tk-num">${num}</span>`;
+    else if (word) out += kws.has(word) ? `<span class="tk-kw">${word}</span>` : word;
+    else out += esc(t);
+    last = m.index + t.length;
+    if (t.length === 0) re.lastIndex++;
+  }
+  return out + esc(text.slice(last));
+}
+
+// Text-Editor: eine durchsichtige <textarea> liegt über einer gefärbten <pre>-Ebene,
+// die beim Tippen und Scrollen synchron gehalten wird.
+function openEditor(p, e, text) {
+  const host = hostById(p.host);
+  const lang = langOf(e.name);
+  let size = LS.get('edSize', 19);
+  let dirty = false;
+  let findHits = [], findIdx = -1;
+  const bg = document.createElement('div');
+  bg.className = 'ed-bg';
+  const tb = (id, icon, title) => `<button data-a="${id}" title="${title}">${svg(icon)}</button>`;
+  bg.innerHTML = `<div class="ed">
+    <div class="ed-head">
+      <button class="eb" data-a="close" title="${t('Schließen (Esc)')}">${svg('close')}</button>
+      <div class="ed-title"><span class="nm">${esc(e.name)}</span><small>${esc(host?.name)}: ${esc(e.full)}</small></div>
+      <button class="eb" data-a="menu" title="${t('Menü')}">${svg('vmore')}</button>
+    </div>
+    <div class="ed-tools">
+      ${tb('save', 'save', t('Speichern (Strg+S)'))}${tb('undo', 'undo', t('Rückgängig (Strg+Z)'))}${tb('redo', 'redo', t('Wiederholen (Strg+Y)'))}
+      <div class="sep"></div>
+      ${tb('find', 'search', t('Suchen & Ersetzen (Strg+F)'))}${tb('copy', 'copy', t('Kopieren (Strg+C)'))}${tb('cut', 'cut', t('Ausschneiden (Strg+X)'))}${tb('paste', 'paste', t('Einfügen (Strg+V)'))}${tb('selall', 'selall', t('Alles markieren (Strg+A)'))}
+      <div class="sep"></div>
+      ${tb('more', 'more', t('Weitere'))}
+    </div>
+    <div class="ed-find" hidden>
+      <input type="text" class="f-q" placeholder="${t('Suchen')}" spellcheck="false">
+      <button class="btn" data-a="fprev" title="${t('Vorheriger (Umschalt+Enter)')}">▲</button><button class="btn" data-a="fnext" title="${t('Nächster (Enter)')}">▼</button>
+      <span class="cnt"></span>
+      <input type="text" class="f-r" placeholder="${t('Ersetzen durch')}" spellcheck="false">
+      <button class="btn" data-a="frep">${t('Ersetzen')}</button><button class="btn" data-a="frepall">${t('Alle ersetzen')}</button>
+      <label><input type="checkbox" class="f-case"> ${t('Groß/klein')}</label>
+      <button class="btn" data-a="fclose" title="${t('Schließen')}">✕</button>
+    </div>
+    <div class="ed-body">
+      <div class="ed-gutter"><div class="gi"></div></div>
+      <div class="ed-main">
+        <div class="ed-layer"><div class="li"><div class="ed-curline"></div><pre class="ed-hl"></pre></div></div>
+        <textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      </div>
+    </div>
+    <div class="ed-foot"><span class="lines"></span><span class="mut pos"></span><span class="mut">${lang === 'conf' ? t('Text') : lang.toUpperCase()}</span><span class="sp"></span>
+      <span class="mut">${t('Größe')}</span><input type="range" min="10" max="32" value="${size}"><span class="szv">${size}px</span></div>
+  </div>`;
+  $('#modalRoot').appendChild(bg);
+  const ed = $('.ed', bg), ta = $('textarea', bg), hl = $('.ed-hl', bg), li = $('.li', bg), cur = $('.ed-curline', bg);
+  const gut = $('.ed-gutter', bg), gi = $('.gi', bg), findBar = $('.ed-find', bg), fq = $('.f-q', bg), fr = $('.f-r', bg);
+  ta.value = text;
+  const big = text.length > 300000;
+
+  const lineH = () => Math.round(size * 1.9);
+  const applySize = () => {
+    const lh = lineH();
+    [hl, ta].forEach((x) => { x.style.fontSize = size + 'px'; x.style.lineHeight = lh + 'px'; });
+    gi.style.fontSize = size + 'px'; gi.style.lineHeight = lh + 'px';
+    cur.style.height = lh + 'px';
+    $('.szv', bg).textContent = size + 'px';
+    LS.set('edSize', size);
+    renderAll();
+  };
+  let lastLines = -1;
+  const renderGutter = (n, curLine) => {
+    if (n !== lastLines) {
+      gi.innerHTML = Array.from({ length: n }, (_, i) => `<div>${i + 1}</div>`).join('');
+      gut.style.width = (String(n).length * size * 0.62 + 30) + 'px';
+      lastLines = n;
+    }
+    gi.querySelector('.cur')?.classList.remove('cur');
+    gi.children[curLine]?.classList.add('cur');
+  };
+  const curLineNo = () => ta.value.slice(0, ta.selectionStart).split('\n').length - 1;
+  const renderHL = () => {
+    const v = ta.value;
+    let html = big ? esc(v) : highlight(v, lang);
+    if (findHits.length && !big) html = markFind(v);
+    hl.innerHTML = html + '\n ';
+  };
+  const markFind = (v) => {
+    // Treffer markieren (Syntaxfarben dafür aus)
+    let out = '', last = 0;
+    findHits.forEach(([a, b], i) => { out += esc(v.slice(last, a)) + `<mark class="tk-find${i === findIdx ? ' on' : ''}">${esc(v.slice(a, b))}</mark>`; last = b; });
+    return out + esc(v.slice(last));
+  };
+  const updCursor = () => {
+    const ln = curLineNo();
+    cur.style.top = ln * lineH() + 'px';
+    const n = ta.value.split('\n').length;
+    renderGutter(n, ln);
+    $('.lines', bg).textContent = t('{n} Zeilen', { n });
+    const col = ta.selectionStart - ta.value.lastIndexOf('\n', ta.selectionStart - 1);
+    $('.pos', bg).textContent = t('Zeile {l}, Spalte {c}', { l: ln + 1, c: col });
+  };
+  const sync = () => {
+    li.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
+    gi.style.transform = `translateY(${-ta.scrollTop}px)`;
+  };
+  const renderAll = () => { renderHL(); updCursor(); sync(); };
+  const setDirty = (v) => { dirty = v; $('.nm', bg).innerHTML = esc(e.name) + (v ? ' <span class="dirty">●</span>' : ''); };
+
+  let hlTimer;
+  ta.addEventListener('input', () => {
+    setDirty(true);
+    if (findHits.length) runFind(false);
+    clearTimeout(hlTimer);
+    if (big) hlTimer = setTimeout(renderHL, 150); else renderHL();
+    updCursor(); sync();
+  });
+  ta.addEventListener('scroll', sync);
+  ['keyup', 'click', 'select', 'focus'].forEach((ev) => ta.addEventListener(ev, updCursor));
+  document.addEventListener('selectionchange', () => { if (document.activeElement === ta) updCursor(); });
+
+  const exec = (cmd, val) => { ta.focus(); return document.execCommand(cmd, false, val); };
+  const save = async () => {
+    try { await api('write', { json: { host: p.host, path: e.full, text: ta.value } }); setDirty(false); toast(t('Gespeichert'), 'ok'); p.refresh(); }
+    catch (err) { toast(err.message, 'err'); }
+  };
+  const close = () => {
+    if (dirty && !window.confirm(t('Ungespeicherte Änderungen verwerfen?'))) return;
+    bg.remove();
+    document.removeEventListener('keydown', onKey, true);
+  };
+  const paste = async () => {
+    try { const tx = await navigator.clipboard.readText(); exec('insertText', tx); }
+    catch { ta.focus(); toast(t('Zum Einfügen bitte Strg+V drücken (Browser erlaubt den Zugriff nur über die Tastatur)')); }
+  };
+  const gotoLine = async () => {
+    const v = await prompt_(t('Gehe zu Zeile'), t('Zeilennummer'), String(curLineNo() + 1));
+    const n = parseInt(v, 10);
+    if (!n) return;
+    const lines = ta.value.split('\n');
+    const pos = lines.slice(0, Math.min(n, lines.length) - 1).reduce((a, l) => a + l.length + 1, 0);
+    ta.focus(); ta.setSelectionRange(pos, pos);
+    ta.scrollTop = Math.max(0, (n - 5) * lineH());
+    updCursor();
+  };
+
+  // Suchen / Ersetzen
+  const runFind = (jump = true) => {
+    const q = fq.value;
+    findHits = [];
+    if (q) {
+      const cs = $('.f-case', bg).checked;
+      const hay = cs ? ta.value : ta.value.toLowerCase(), nd = cs ? q : q.toLowerCase();
+      let i = hay.indexOf(nd);
+      while (i >= 0 && findHits.length < 10000) { findHits.push([i, i + q.length]); i = hay.indexOf(nd, i + q.length); }
+    }
+    if (jump) {
+      findIdx = findHits.findIndex(([a]) => a >= ta.selectionStart);
+      if (findIdx < 0) findIdx = findHits.length ? 0 : -1;
+    } else if (findIdx >= findHits.length) findIdx = findHits.length - 1;
+    $('.cnt', bg).textContent = q ? (findHits.length ? t('{a} von {b}', { a: findIdx + 1, b: findHits.length }) : t('keine Treffer')) : '';
+    renderHL();
+    if (jump) showHit();
+  };
+  const showHit = () => {
+    const h = findHits[findIdx];
+    if (!h) return;
+    ta.setSelectionRange(h[0], h[1]);
+    const ln = ta.value.slice(0, h[0]).split('\n').length - 1;
+    const top = ln * lineH();
+    if (top < ta.scrollTop || top > ta.scrollTop + ta.clientHeight - lineH() * 2) ta.scrollTop = top - ta.clientHeight / 3;
+    $('.cnt', bg).textContent = t('{a} von {b}', { a: findIdx + 1, b: findHits.length });
+    renderHL(); updCursor(); sync();
+  };
+  const step = (d) => { if (!findHits.length) return runFind(); findIdx = (findIdx + d + findHits.length) % findHits.length; showHit(); };
+  const openFind = () => {
+    findBar.hidden = false;
+    const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+    if (sel && !sel.includes('\n')) fq.value = sel;
+    fq.focus(); fq.select();
+    runFind();
+  };
+  const closeFind = () => { findBar.hidden = true; findHits = []; findIdx = -1; renderHL(); ta.focus(); };
+  const replaceOne = () => {
+    const h = findHits[findIdx];
+    if (!h) return runFind();
+    ta.focus(); ta.setSelectionRange(h[0], h[1]);
+    document.execCommand('insertText', false, fr.value);
+    runFind();
+    fq.focus();
+  };
+  const replaceAll = () => {
+    if (!findHits.length) return;
+    const v = ta.value;
+    let out = '', last = 0;
+    findHits.forEach(([a, b]) => { out += v.slice(last, a) + fr.value; last = b; });
+    out += v.slice(last);
+    const n = findHits.length;
+    ta.focus(); ta.select();
+    document.execCommand('insertText', false, out);
+    runFind(false);
+    toast(t('{n} ersetzt', { n }));
+  };
+  fq.addEventListener('input', () => runFind());
+  $('.f-case', bg).onchange = () => runFind();
+
+  const menu = (ev, items) => popMenu(ev, items);
+  const actions = {
+    close, save, find: openFind, fclose: closeFind, fnext: () => step(1), fprev: () => step(-1), frep: replaceOne, frepall: replaceAll,
+    undo: () => exec('undo'), redo: () => exec('redo'),
+    copy: () => { exec('copy'); }, cut: () => { exec('cut'); }, paste, selall: () => { ta.focus(); ta.select(); updCursor(); },
+    more: (ev) => menu(ev, [
+      ['line', t('Gehe zu Zeile …'), gotoLine, t('Strg+G')],
+      ['search', t('Suchen & Ersetzen'), openFind, t('Strg+F')],
+      ['plus', t('Schrift größer'), () => { size = Math.min(32, size + 1); $('input[type=range]', bg).value = size; applySize(); }],
+      ['minus', t('Schrift kleiner'), () => { size = Math.max(10, size - 1); $('input[type=range]', bg).value = size; applySize(); }],
+    ]),
+    menu: (ev) => menu(ev, [
+      ['save', t('Speichern'), save, t('Strg+S')],
+      ['refresh', t('Neu laden (Änderungen verwerfen)'), async () => {
+        if (dirty && !window.confirm(t('Ungespeicherte Änderungen verwerfen?'))) return;
+        try { const d = await api('read?' + qs({ host: p.host, path: e.full })); ta.focus(); ta.select(); document.execCommand('insertText', false, d.text); setDirty(false); } catch (err) { toast(err.message, 'err'); }
+      }],
+      ['download', t('Herunterladen'), () => { p.sel.clear(); p.sel.add(e.full); downloadSel(); }],
+      '-',
+      ['close', t('Schließen'), close, 'Esc'],
+    ]),
+  };
+  bg.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', (ev) => actions[b.dataset.a](ev)));
+  bg.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('mousedown', (ev) => { if (b.closest('.ed-tools')) ev.preventDefault(); }));
+  $('input[type=range]', bg).oninput = (ev) => { size = +ev.target.value; applySize(); };
+
+  const onKey = (ev) => {
+    if ($('#ctxmenu') && !$('#ctxmenu').hidden && ev.key === 'Escape') { hideCtx(); ev.stopPropagation(); return; }
+    if (document.querySelector('.modal-bg')) return;   // Dialog darüber (z. B. Gehe zu Zeile)
+    const c = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+    let handled = true;
+    if (c && k === 's') save();
+    else if (c && k === 'f') openFind();
+    else if (c && k === 'h') { openFind(); fr.focus(); }
+    else if (c && k === 'g') gotoLine();
+    else if (c && k === 'y') exec('redo');
+    else if (ev.key === 'Escape') { if (!findBar.hidden) closeFind(); else close(); }
+    else if (ev.key === 'Enter' && ev.target === fq) step(ev.shiftKey ? -1 : 1);
+    else if (ev.key === 'Enter' && ev.target === fr) replaceOne();
+    else if (ev.key === 'F3') step(ev.shiftKey ? -1 : 1);
+    else handled = false;
+    if (handled) { ev.preventDefault(); ev.stopPropagation(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+
+  ta.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Tab') {
+      ev.preventDefault();
+      const s0 = ta.selectionStart, s1 = ta.selectionEnd;
+      if (s0 !== s1 && ta.value.slice(s0, s1).includes('\n')) {
+        // Block ein-/ausrücken
+        const ls = ta.value.lastIndexOf('\n', s0 - 1) + 1;
+        const block = ta.value.slice(ls, s1);
+        const nb = ev.shiftKey ? block.replace(/^(\t| {1,4})/gm, '') : block.replace(/^/gm, '\t');
+        ta.setSelectionRange(ls, s1);
+        document.execCommand('insertText', false, nb);
+        ta.setSelectionRange(ls, ls + nb.length);
+      } else if (!ev.shiftKey) document.execCommand('insertText', false, '\t');
+    } else if (ev.key === 'Enter' && !ev.ctrlKey) {
+      // Einrückung der aktuellen Zeile übernehmen
+      const ls = ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+      const ind = ta.value.slice(ls).match(/^[\t ]*/)[0];
+      ev.preventDefault();
+      document.execCommand('insertText', false, '\n' + ind);
+    }
+  });
+
+  bg.addEventListener('mousedown', (ev) => { if (ev.target === bg) bg._down = true; });
+  bg.addEventListener('mouseup', (ev) => { if (ev.target === bg && bg._down) close(); bg._down = false; });
+  applySize();
+  setDirty(false);
+  ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
+  updCursor();
+}
+
+// Drag & Drop
+async function collectDropped(e) {
+  // Einträge sofort holen – nach dem ersten await ist dataTransfer leer
+  const files = [], dirs = [];
+  const items = [...(e.dataTransfer.items || [])].filter((i) => i.kind === 'file').map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (items.length) {
+    const walk = async (entry, prefix) => {
+      if (entry.isFile) {
+        const f = await new Promise((res, rej) => entry.file(res, rej));
+        files.push({ file: f, rel: prefix + f.name });
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        let batch, n = 0;
+        do {
+          batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+          n += batch.length;
+          for (const c of batch) await walk(c, prefix + entry.name + '/');
+        } while (batch.length);
+        if (!n) dirs.push(prefix + entry.name);
+      }
+    };
+    for (const it of items) await walk(it, '');
+  } else {
+    [...(e.dataTransfer.files || [])].forEach((f) => files.push({ file: f, rel: f.name }));
+  }
+  return { files, dirs };
+}
+
+// Etwas wurde in ein Fenster gezogen: Dateien aus einem anderen Fenster → Kopieren-Dialog,
+// Dateien vom eigenen PC → hochladen.
+async function handleDrop(e, pane, targetDir) {
+  const d = e.dataTransfer.getData('application/x-sfc');
+  if (d) {
+    const src = JSON.parse(d);
+    if (src.host === pane.host && src.paths.every((x) => dirname(x) === targetDir)) return;
+    transferDialog(e.shiftKey ? 'move' : 'copy', { host: src.host, paths: src.paths }, { host: pane.host, dir: targetDir });
+    return;
+  }
+  // Dateien/Ordner vom eigenen PC (Explorer, Desktop, Dateimanager)
+  const { files, dirs } = await collectDropped(e);
+  if (files.length || dirs.length) uploadFiles(pane.host, targetDir, files, dirs);
+}
+
+// Dateien irgendwo ins Browserfenster ziehen → in das aktive Fenster einfügen
+let dragDepth = 0;
+// Hinweis-Fläche „Hier ablegen“ beim Ziehen von Dateien über das Browserfenster.
+function dropOverlay(on) {
+  let o = $('#dropOverlay');
+  if (!on) { dragDepth = 0; if (o) o.hidden = true; return; }
+  if (!o) { o = document.createElement('div'); o.id = 'dropOverlay'; document.body.appendChild(o); }
+  const p = AP();
+  const h = p && hostById(p.host);
+  o.innerHTML = h
+    ? `<div>${svg('upload')}<b>${t('Hier ablegen zum Einfügen')}</b><span>${esc(h.name)}: ${esc(p.path)}</span></div>`
+    : `<div>${svg('upload')}<b>${t('Zuerst links einen Rechner öffnen')}</b></div>`;
+  o.classList.toggle('bad', !h);
+  o.hidden = false;
+}
+const isFileDrag = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files') && ![...e.dataTransfer.types].includes('application/x-sfc');
+document.addEventListener('dragenter', (e) => { if (!isFileDrag(e)) return; dragDepth++; if (!e.target.closest || !e.target.closest('.list, .side-item')) dropOverlay(true); else { const o = $('#dropOverlay'); if (o) o.hidden = true; } });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) dropOverlay(false); });
+document.addEventListener('dragover', (e) => { if (isFileDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = AP()?.host ? 'copy' : 'none'; } });
+document.addEventListener('drop', (e) => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  dropOverlay(false);
+  const p = AP();
+  if (!p || !p.host) { toast(t('Zuerst links einen Rechner öffnen'), 'err'); return; }
+  if ($('#modalRoot').children.length) return;
+  handleDrop(e, p, p.path);
+});
+document.addEventListener('dragend', () => dropOverlay(false));
+
+// ------------------------------------------------------------------ Hochladen
+const uploads = [];   // clientseitige Aufträge
+// Dateien hochladen. Fragt vorher nach, wenn Namen im Ziel schon existieren.
+// files: [{file: File, rel: "unter/ordner/name"}], dirs: leere Ordner (relativ).
+async function uploadFiles(host, dir, files, dirs = []) {
+  if (!host) return;
+  const top = [...new Set([...files.map((f) => f.rel.split('/')[0]), ...dirs.map((d) => d.split('/')[0])])];
+  let ex;
+  try { ex = await api('exists', { json: { host, dir, names: top } }); }
+  catch (err) { toast(err.message, 'err'); return; }
+  dir = ex.dir;
+  const existing = ex.existing;
+  let overwrite = false;
+  if (existing.length) {
+    const r = await modal({
+      title: t('Bereits vorhanden'),
+      body: `<p>${t('Im Ziel <b>{dir}</b> existiert bereits:', { dir: esc(dir) })}</p><ul>${existing.slice(0, 12).map((n) => `<li>${esc(n)}</li>`).join('')}${existing.length > 12 ? `<li>${t('… und {n} weitere', { n: existing.length - 12 })}</li>` : ''}</ul>
+        <p class="hint">${t('Überschreiben: gleichnamige Dateien werden ersetzt, Ordner zusammengeführt.')}</p>`,
+      buttons: [{ label: t('Abbrechen'), value: null }, { label: t('Überspringen'), value: 'skip' }, { label: t('Überschreiben'), cls: 'primary danger', default: true, value: 'over' }],
+    });
+    if (!r) return;
+    overwrite = r === 'over';
+    if (!overwrite) {
+      files = files.filter((f) => !existing.includes(f.rel.split('/')[0]));
+      dirs = dirs.filter((d) => !existing.includes(d.split('/')[0]));
+    }
+  }
+  if (!files.length && !dirs.length) return;
+  for (const d of dirs) {
+    try { await api('mkdir', { json: { host, path: join(dir, d), parents: true } }); } catch (err) { toast(err.message, 'err'); }
+  }
+  const total = files.reduce((a, f) => a + f.file.size, 0);
+  const job = { id: 'up' + Date.now(), label: `${t('Hochladen')}: ${files.length === 1 ? files[0].rel : t('{n} Dateien', { n: files.length })} → ${hostById(host)?.name}`, state: 'running', total, done: 0, files: 0, errors: [], current: '', client: true };
+  uploads.push(job);
+  renderJobs();
+  let base = 0;
+  for (const f of files) {
+    if (job.cancel) break;
+    job.current = f.rel;
+    try {
+      await new Promise((res, rej) => {
+        const x = new XMLHttpRequest();
+        job.xhr = x;
+        x.open('PUT', 'api/upload?' + qs({ host, dir, name: f.rel, overwrite: overwrite ? 1 : 0 }));
+        x.setRequestHeader('X-SFC', '1');
+        x.upload.onprogress = (ev) => { job.done = base + ev.loaded; renderJobs(); };
+        x.onload = () => { if (x.status < 300) res(); else { let m = t('Fehler {n}', { n: x.status }); try { m = JSON.parse(x.responseText).error || m; } catch { /* */ } rej(new Error(m)); } };
+        x.onerror = () => rej(new Error(t('Netzwerkfehler')));
+        x.onabort = () => rej(new Error(t('abgebrochen')));
+        x.send(f.file);
+      });
+      job.files++;
+    } catch (err) { if (!job.cancel) job.errors.push(`${f.rel}: ${err.message}`); }
+    base += f.file.size;
+    job.done = base;
+    renderJobs();
+  }
+  job.state = job.cancel ? 'cancelled' : job.errors.length ? 'error' : 'done';
+  job.error = job.errors.length ? t('{n} Fehler', { n: job.errors.length }) : null;
+  job.current = '';
+  job.finished = Date.now() / 1000;
+  renderJobs();
+  if (job.state === 'done') toast(t('Hochladen fertig'), 'ok');
+  S.panes.forEach((p) => { if (p.host === host && (p.path === dir || dirname(p.path) === dir)) p.refresh(); });
+}
+$('#fileInput').onchange = (e) => { const p = AP(); uploadFiles(p.host, p.path, [...e.target.files].map((f) => ({ file: f, rel: f.name }))); e.target.value = ''; };
+$('#dirInput').onchange = (e) => { const p = AP(); uploadFiles(p.host, p.path, [...e.target.files].map((f) => ({ file: f, rel: f.webkitRelativePath || f.name }))); e.target.value = ''; };
+
+// ------------------------------------------------------------------ Aufträge anzeigen
+let serverJobs = [];
+let pollTimer = null;
+const seenDone = new Set();
+// Aufträge vom Server abfragen; solange einer läuft, alle 0,6 s.
+async function pollJobs() {
+  clearTimeout(pollTimer);
+  try {
+    const d = await api('jobs');
+    serverJobs = d.jobs;
+  } catch { /* still */ }
+  for (const j of serverJobs) {
+    if (j.state !== 'running' && !seenDone.has(j.id)) {
+      seenDone.add(j.id);
+      afterJob(j);
+    }
+  }
+  renderJobs();
+  const running = serverJobs.some((j) => j.state === 'running');
+  S.jobsRunning = running;
+  if (running) pollTimer = setTimeout(pollJobs, 600);
+}
+// Nach Ende eines Auftrags betroffene Fenster aktualisieren und Meldung zeigen.
+function afterJob(j) {
+  if (j.started && Date.now() / 1000 - (j.finished || 0) > 30) return;  // alte Aufträge beim Laden nicht melden
+  S.panes.forEach((p) => {
+    if (!p.host) return;
+    if ((p.host === j.src_host && p.path === j.src_dir) || (p.host === j.dst_host && p.path === j.dst_dir) ||
+        (p.host === j.src_host && (j.refresh_dirs || []).includes(p.path))) p.refresh();
+  });
+  if (j.state === 'done') toast(t('{x} fertig', { x: j.label.split(':')[0] }), 'ok');
+  else if (j.state === 'error') toast(j.label + ' – ' + (j.error || t('Fehler')), 'err');
+}
+// Andere Fenster, die denselben Ordner zeigen, aktualisieren.
+function refreshOthers(src, host, path) {
+  S.panes.forEach((p) => { if (p !== src && p.host === host && p.path === path) p.refresh(); });
+}
+
+// Auftragsliste unten rechts zeichnen.
+function renderJobs() {
+  const all = [...serverJobs, ...uploads];
+  const box = $('#jobs');
+  if (!all.length || S.jobsHidden) { box.hidden = true; return; }
+  box.hidden = false;
+  const running = all.filter((j) => j.state === 'running').length;
+  let html = `<div class="jh">${running ? t('{n} Auftrag/Aufträge laufen', { n: running }) : t('Aufträge')}<button class="btn" data-a="clear">${t('Fertige entfernen')}</button><button class="nbtn" data-a="hide" title="${t('Ausblenden')}">✕</button></div>`;
+  for (const j of all.slice().reverse()) {
+    const pct = j.total ? Math.min(100, (j.done / j.total) * 100) : 0;
+    const ind = j.state === 'running' && (j.indeterminate || !j.total);
+    let info = '';
+    if (j.state === 'running') info = j.total ? t('{a} von {b}', { a: fmtSize(j.done), b: fmtSize(j.total) }) + ` (${pct.toFixed(0)} %)` : t('{n} erledigt', { n: j.files });
+    else if (j.state === 'done') info = t('Fertig') + (j.total ? ' – ' + fmtSize(j.total) : '');
+    else if (j.state === 'cancelled') info = t('Abgebrochen');
+    else info = t('Fehler') + ': ' + (j.error || '');
+    html += `<div class="job ${j.state}">
+      <div class="jt"><div class="jl" title="${esc(j.label)}">${esc(j.label)}</div>${j.state === 'running' ? `<button class="btn" data-cancel="${j.id}">${t('Abbrechen')}</button>` : ''}</div>
+      <div class="js">${esc(info)}${j.current ? ' · ' + esc(j.current) : ''}</div>
+      <div class="bar ${ind ? 'ind' : ''}"><i style="width:${j.state === 'running' ? pct : 100}%"></i></div>
+      ${j.errors && j.errors.length ? `<div class="errs">${esc(j.errors.slice(0, 50).join('\n'))}</div>` : ''}
+    </div>`;
+  }
+  box.innerHTML = html;
+  box.querySelector('[data-a=clear]').onclick = async () => {
+    await api('jobs/clear', { json: {} }).catch(() => {});
+    for (let i = uploads.length - 1; i >= 0; i--) if (uploads[i].state !== 'running') uploads.splice(i, 1);
+    pollJobs();
+  };
+  box.querySelector('[data-a=hide]').onclick = () => { S.jobsHidden = true; renderJobs(); };
+  box.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
+    const id = b.dataset.cancel;
+    const u = uploads.find((x) => x.id === id);
+    if (u) { u.cancel = true; u.xhr && u.xhr.abort(); return; }
+    api(`jobs/${id}/cancel`, { json: {} }).then(() => pollJobs());
+  }));
+  if (running) S.jobsHidden = false;
+}
+
+// ------------------------------------------------------------------ Kontextmenü
+function ctxMenu(ev, pane, entry) {
+  setActive(pane.idx);
+  const n = pane.sel.size;
+  const items = [];
+  if (entry) {
+    const arch = !entry.dir && n === 1 && isArchive(entry.name);
+    items.push(['open', entry.dir ? t('Öffnen') : arch ? t('Archiv öffnen (Inhalt anzeigen)') : t('Öffnen / Bearbeiten'), () => pane.activate(entry), 'Enter']);
+    if (arch) {
+      items.push(['unpack', t('Hier entpacken'), () => quickExtract(pane, entry, 'here')]);
+      items.push(['unpack', t('Entpacken in „{d}“', { d: archBase(entry.name) }), () => quickExtract(pane, entry, 'sub')]);
+      items.push(['unpack', t('Entpacken nach …'), () => extractDialog(pane, entry, [])]);
+    }
+    if (pane.search) items.push(['folder', t('Ordner anzeigen'), () => pane.open(dirname(entry.full))]);
+    items.push('-');
+    items.push(['copy', t('Kopieren nach …'), () => transferFromPane('copy'), 'F5']);
+    items.push(['move', t('Verschieben nach …'), () => transferFromPane('move'), 'F6']);
+    items.push(['copy', t('In Zwischenablage kopieren'), () => clipSet('copy'), t('Strg+C')]);
+    items.push(['cut', t('Ausschneiden'), () => clipSet('move'), t('Strg+X')]);
+    if (S.clip && entry.dir && n === 1) items.push(['paste', t('In diesen Ordner einfügen'), () => pasteClip(entry.full)]);
+    items.push('-');
+    if (n === 1) items.push(['rename', t('Umbenennen'), renameSel, 'F2']);
+    if (entry.dir && n === 1) items.push(['term', t('Terminal in diesem Ordner'), () => termNew(pane.host, entry.full)]);
+    if (entry.dir && n === 1) items.push(['slides', t('Diaschau dieses Ordners'), () => slideshowDir(pane.host, entry.full)]);
+    if (!entry.dir && IMG_RX.test(entry.name)) items.push(['slides', t('Diaschau ab diesem Bild'), () => slideshowPane(pane, entry.full)]);
+    items.push(['lock', t('Berechtigungen …'), chmodDialog]);
+    items.push(['pack', t('Packen (Archiv erstellen) …'), packDialog]);
+    items.push(['download', entry.dir && n === 1 ? t('Herunterladen (.tar.gz)') : t('Herunterladen'), downloadSel]);
+    items.push('-');
+    items.push(['del', t('Löschen'), deleteSel, t('Entf'), 'danger']);
+  } else {
+    if (S.clip) items.push(['paste', t('Einfügen'), () => pasteClip(), t('Strg+V')]);
+    items.push(['newfolder', t('Neuer Ordner'), () => newItem(true), 'F7']);
+    items.push(['newfile', t('Neue Datei'), () => newItem(false)]);
+    items.push(['upload', t('Dateien hochladen …'), () => $('#fileInput').click()]);
+    items.push(['upload', t('Ordner hochladen …'), () => $('#dirInput').click()]);
+    items.push('-');
+    items.push(['refresh', t('Aktualisieren'), () => pane.refresh(), t('Strg+R')]);
+    items.push(['term', t('Terminal hier öffnen'), () => termNew(pane.host, pane.path)]);
+    if (pane.visible.some((x) => !x.dir && IMG_RX.test(x.name))) items.push(['slides', t('Diaschau'), () => slideshowPane(pane)]);
+    if (otherPane()) items.push(['swap', t('Gleichen Ordner im anderen Fenster'), () => { const o = otherPane(); if (o.host !== pane.host) o.setHost(pane.host, pane.path); else o.open(pane.path); }]);
+  }
+  popMenu(ev, items);
+}
+// Menü an der Mausposition. items: [icon, text, funktion, tastenkürzel?, css-klasse?] oder "-".
+function popMenu(ev, items) {
+  const m = $('#ctxmenu');
+  m.innerHTML = '';
+  for (const it of items) {
+    if (it === '-') { m.appendChild(document.createElement('hr')); continue; }
+    const [ic, label, fn, kbd, cls] = it;
+    const b = document.createElement('button');
+    if (cls) b.className = cls;
+    b.innerHTML = `${svg(ic)}<span>${esc(label)}</span>${kbd ? `<kbd>${kbd}</kbd>` : ''}`;
+    b.onclick = () => { hideCtx(); fn(); };
+    m.appendChild(b);
+  }
+  m.hidden = false;
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(ev.clientX, innerWidth - r.width - 6) + 'px';
+  m.style.top = Math.min(ev.clientY, innerHeight - r.height - 6) + 'px';
+}
+// Kontextmenü schließen.
+function hideCtx() { $('#ctxmenu').hidden = true; }
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#ctxmenu')) hideCtx(); });
+window.addEventListener('blur', hideCtx);
+
+// ------------------------------------------------------------------ Tastatur
+document.addEventListener('keydown', (e) => {
+  if ($('#modalRoot').children.length || $('.login')) return;
+  if (TERM.el && !TERM.el.hidden && (TERM.mode === 'max' || e.target.closest('.tm-bg'))) return;
+  const t = e.target;
+  if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
+  const p = AP();
+  if (!p) return;
+  const k = e.key, c = e.ctrlKey || e.metaKey;
+  const map = () => {
+    if (k === 'ArrowDown') return p.moveFocus(1, e.shiftKey, 'v');
+    if (k === 'ArrowUp') return p.moveFocus(-1, e.shiftKey, 'v');
+    if (k === 'ArrowRight' && p.view === 'grid' && !e.altKey) return p.moveFocus(1, e.shiftKey);
+    if (k === 'ArrowLeft' && p.view === 'grid' && !e.altKey) return p.moveFocus(-1, e.shiftKey);
+    if (k === 'Home') return p.moveFocus(-1e9, e.shiftKey);
+    if (k === 'End') return p.moveFocus(1e9, e.shiftKey);
+    if (k === 'PageDown') return p.moveFocus(10, e.shiftKey);
+    if (k === 'PageUp') return p.moveFocus(-10, e.shiftKey);
+    if (k === 'Enter') return p.activate(p.entryByKey(p.focus) || p.selected()[0]);
+    if (k === 'Backspace' || (e.altKey && k === 'ArrowUp')) return p.up();
+    if (e.altKey && k === 'ArrowLeft') return p.go(-1);
+    if (e.altKey && k === 'ArrowRight') return p.go(1);
+    if (k === 'Delete') return deleteSel();
+    if (k === 'F2') return renameSel();
+    if (k === 'F5') return transferFromPane('copy');
+    if (k === 'F6') return transferFromPane('move');
+    if (k === 'F7') return newItem(true);
+    if (k === 'F1') return helpDialog();
+    if (k === 'Tab' && S.dual) return setActive(1 - S.active);
+    if (k === 'Escape') { p.sel.clear(); p.paintSel(); updateUI(); return; }
+    if (c && k.toLowerCase() === 'a') { p.visible.forEach((x) => p.sel.add(x.full)); p.paintSel(); updateUI(); return; }
+    if (c && (k === '+' || k === '=')) { S.fontSize++; applyFont(); return; }
+    if (c && k === '-') { S.fontSize--; applyFont(); return; }
+    if (c && k.toLowerCase() === 'c') return clipSet('copy');
+    if (c && k.toLowerCase() === 'x') return clipSet('move');
+    if (c && k.toLowerCase() === 'v') return pasteClip();
+    if (c && k.toLowerCase() === 'f') return p.toggleFilter(true);
+    if (c && k.toLowerCase() === 'r') return p.refresh();
+    if (c && k.toLowerCase() === 'h') { p.hidden = !p.hidden; p.persist(); p.render(); updateUI(); return; }
+    return 'pass';
+  };
+  if (map() !== 'pass') e.preventDefault();
+});
+
+// ------------------------------------------------------------------ Konfiguration
+async function configDialog(selectId, startTab) {
+  let hosts = (await api('hosts')).hosts;
+  let cur = selectId || (hosts[0] && hosts[0].id) || null;
+  let tab = startTab || 'hosts';
+  let pub = '';
+  let authState = await api('auth/state');
+  api('pubkey').then((d) => { pub = d.key; const el = document.querySelector('.pubkey'); if (el) el.textContent = pub; });
+  const TABS = [['hosts', t('Rechner (SSH-Verbindungen)')], ['links', t('Links')], ['pve', 'Proxmox'], ['sec', t('Sicherheit & Schlüssel')], ['gen', t('Allgemein')], ['help', t('Hilfe')]];
+
+  await modal({
+    title: t('Konfiguration'),
+    cls: 'wide',
+    tabs: `<div class="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`,
+    body: '<div class="cfg"></div>',
+    buttons: [{ label: t('Schließen'), cls: 'primary', value: true }],
+    onOpen: (m) => {
+      m.querySelector('.mb').style.padding = '0';
+      const root = $('.cfg', m);
+      m.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => {
+        tab = b.dataset.t;
+        m.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+        draw();
+      }));
+
+      const draw = () => {
+        if (tab === 'hosts') drawHosts();
+        else if (tab === 'sec') drawSec();
+        else if (tab === 'links') drawLinks();
+        else if (tab === 'pve') drawPve();
+        else if (tab === 'gen') drawGen();
+        else drawHelp();
+      };
+
+      const drawHosts = () => {
+        const h = hosts.find((x) => x.id === cur) || (cur === 'new' ? { id: '', name: '', host: '', port: 22, user: 'root', auth: 'password', start: '' } : null);
+        root.innerHTML = `
+          <div class="cfg-list">
+            <div class="items">${hosts.map((x) => `<div class="it ${x.id === cur ? 'sel' : ''}" data-id="${x.id}"><b>${esc(x.name)}</b><small>${esc(x.user)}@${esc(x.host)}${x.port != 22 ? ':' + x.port : ''}</small></div>`).join('') || `<div class="hint" style="padding:10px">${t('Noch keine Rechner.')}</div>`}</div>
+            <div class="acts"><button class="btn primary" data-a="add">${t('+ Neuer Rechner')}</button><button class="btn" data-a="upr" title="${t('Nach oben')}">▲</button><button class="btn" data-a="dnr" title="${t('Nach unten')}">▼</button></div>
+          </div>
+          <div class="cfg-form">${h ? hostForm(h) : `<p class="hint" style="margin-top:30px">${t('Links einen Rechner wählen oder einen neuen anlegen.')}</p>`}</div>`;
+        root.querySelectorAll('.it').forEach((el) => (el.onclick = () => { cur = el.dataset.id; drawHosts(); }));
+        $('[data-a=add]', root).onclick = () => { cur = 'new'; drawHosts(); $('[name=name]', root).focus(); };
+        const reorder = async (d) => {
+          const i = hosts.findIndex((x) => x.id === cur);
+          if (i < 0 || i + d < 0 || i + d >= hosts.length) return;
+          [hosts[i], hosts[i + d]] = [hosts[i + d], hosts[i]];
+          await api('hosts/order', { json: { order: hosts.map((x) => x.id) } });
+          drawHosts(); reloadHosts();
+        };
+        $('[data-a=upr]', root).onclick = () => reorder(-1);
+        $('[data-a=dnr]', root).onclick = () => reorder(1);
+        if (h) bindForm(h);
+      };
+
+      const hostForm = (h) => `
+        <h3>${h.id ? t('Rechner bearbeiten') : t('Neuer Rechner')}</h3>
+        <div class="frow">
+          <div class="field"><label>${t('Anzeigename (links in der Leiste)')}</label><input name="name" value="${esc(h.name)}" placeholder="${t('z. B. NAS')}"></div>
+        </div>
+        <div class="frow">
+          <div class="field" style="flex:3"><label>${t('Rechner (IP-Adresse oder Hostname)')}</label><input name="host" value="${esc(h.host)}" placeholder="192.168.0.10"></div>
+          <div class="field" style="flex:1"><label>${t('SSH-Port')}</label><input name="port" type="number" value="${esc(h.port || 22)}"></div>
+        </div>
+        <div class="frow">
+          <div class="field"><label>${t('Benutzer')}</label><input name="user" value="${esc(h.user)}" autocomplete="off"></div>
+          <div class="field"><label>${t('Startordner (leer = persönlicher Ordner)')}</label><input name="start" value="${esc(h.start || '')}" placeholder="/"></div>
+        </div>
+        <div class="field"><label>${t('Anmeldung')}</label>
+          <div class="radio-row">
+            <label><input type="radio" name="auth" value="password" ${h.auth === 'password' ? 'checked' : ''}> ${t('Passwort')}</label>
+            <label><input type="radio" name="auth" value="appkey" ${h.auth === 'appkey' ? 'checked' : ''}> ${t('App-Schlüssel')}</label>
+            <label><input type="radio" name="auth" value="key" ${h.auth === 'key' ? 'checked' : ''}> ${t('Eigener privater Schlüssel')}</label>
+          </div></div>
+        <div class="field a-password"><label>${t('Passwort')} ${h.has_password ? t('(gespeichert – leer lassen = unverändert)') : ''}</label><input name="password" type="password" autocomplete="new-password" placeholder="${h.has_password ? '••••••••' : ''}"></div>
+        <div class="field a-key"><label>${t('Privater Schlüssel (OpenSSH-Format, ohne Passphrase)')} ${h.has_key ? t('– gespeichert, leer = unverändert') : ''}</label><textarea name="key" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></div>
+        <div class="hint a-appkey">${t('Der App-Schlüssel wird mit „Schlüssel übertragen“ einmalig per Passwort in <code>~/.ssh/authorized_keys</code> des Rechners eingetragen. Danach wird kein Passwort mehr benötigt.')}</div>
+        <div class="hint" style="margin-top:8px">🔒 ${t('Passwörter und Schlüssel werden verschlüsselt gespeichert und nie an den Browser zurückgegeben.')}</div>
+        <div class="out"></div>
+        <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+          <button class="btn primary" data-a="save">${t('Speichern')}</button>
+          ${h.id ? `<button class="btn" data-a="test">${t('Verbindung testen')}</button><button class="btn" data-a="inst">${t('Schlüssel übertragen')}</button><button class="btn" data-a="open">${t('Öffnen')}</button><span style="flex:1"></span><button class="btn danger" data-a="del">${t('Löschen')}</button>` : ''}
+        </div>`;
+
+      const bindForm = (h) => {
+        const f = root.querySelector('.cfg-form');
+        const out = $('.out', f);
+        const show = (cls, msg) => (out.innerHTML = `<div class="msg ${cls}">${esc(msg)}</div>`);
+        const upd = () => {
+          const a = $('input[name=auth]:checked', f).value;
+          $('.a-password', f).style.display = a === 'password' ? '' : 'none';
+          $('.a-key', f).style.display = a === 'key' ? '' : 'none';
+          $('.a-appkey', f).style.display = a === 'appkey' ? '' : 'none';
+        };
+        f.querySelectorAll('input[name=auth]').forEach((r) => (r.onchange = upd));
+        upd();
+        const val = (n) => { const el = f.querySelector(`[name=${n}]`); return el ? el.value : ''; };
+        const save = async () => {
+          const d = { id: h.id || undefined, name: val('name'), host: val('host'), port: +val('port') || 22, user: val('user'), start: val('start'), auth: $('input[name=auth]:checked', f).value };
+          if (val('password')) d.password = val('password');
+          if (val('key').trim()) d.key = val('key');
+          const r = await api('hosts', { json: d });
+          cur = r.host.id;
+          hosts = (await api('hosts')).hosts;
+          reloadHosts();
+          return r.host;
+        };
+        $('[data-a=save]', f).onclick = async () => {
+          try { await save(); drawHosts(); $('.cfg-form .out', root).innerHTML = `<div class="msg ok">${t('Gespeichert.')}</div>`; }
+          catch (e) { show('err', e.message); }
+        };
+        const tb = $('[data-a=test]', f);
+        if (tb) tb.onclick = async () => {
+          show('info', t('Verbinde …'));
+          try {
+            await save();
+            const r = await api(`hosts/${cur}/test`, { json: {} });
+            S.hostState[cur] = 'on'; renderSidebar();
+            show('ok', `${t('Verbindung erfolgreich ({ms} ms)', { ms: r.ms })}\n${r.os || ''}\n${r.uname}\n${t('Host-Schlüssel')}: ${r.fingerprint}`);
+          } catch (e) { S.hostState[cur] = 'err'; renderSidebar(); show('err', e.message); }
+        };
+        const ib = $('[data-a=inst]', f);
+        if (ib) ib.onclick = async () => {
+          const pw = val('password') || (h.has_password ? '' : await prompt_(t('Schlüssel übertragen'), t('Passwort für {u}', { u: `${h.user}@${h.host}` })));
+          if (pw === null) return;
+          show('info', t('Übertrage Schlüssel …'));
+          try {
+            await api(`hosts/${cur}/installkey`, { json: { password: pw || undefined, forget_password: false } });
+            hosts = (await api('hosts')).hosts;
+            drawHosts();
+            $('.cfg-form .out', root).innerHTML = `<div class="msg ok">${t('App-Schlüssel eingetragen – Anmeldung auf „App-Schlüssel“ umgestellt.')}</div>`;
+          } catch (e) { show('err', e.message); }
+        };
+        const ob = $('[data-a=open]', f);
+        if (ob) ob.onclick = () => { AP().setHost(cur); document.querySelector('.modal-bg .mf .btn').click(); };
+        const db = $('[data-a=del]', f);
+        if (db) db.onclick = async () => {
+          if (!window.confirm(t('Rechner „{n}“ aus der Liste entfernen?', { n: h.name }))) return;
+          await api('hosts/' + h.id, { method: 'DELETE' });
+          hosts = (await api('hosts')).hosts;
+          cur = hosts[0]?.id || null;
+          S.panes.forEach((p) => { if (p.host === h.id) { p.host = null; p.entries = []; p.persist(); p.render(); } });
+          reloadHosts(); drawHosts();
+        };
+      };
+
+      let links = S.links.map((l) => ({ ...l }));
+      const drawLinks = () => {
+        root.innerHTML = `<div class="cfg-form">
+          <h3>${t('Links in der linken Leiste')}</h3>
+          <p class="hint">${t('Eigene Verknüpfungen (z. B. Proxmox-Weboberfläche, Router, NAS). Sie erscheinen links unter den Rechnern und öffnen sich in einem neuen Tab.')}</p>
+          <div class="lnk-list">${links.map((l, i) => `<div class="lnk-row" data-i="${i}">
+            <input class="ln" placeholder="${t('Name')}" value="${esc(l.name)}"><input class="lu" placeholder="http://192.168.0.10:8006" value="${esc(l.url)}">
+            <button class="btn" data-a="u" title="${t('Nach oben')}">▲</button><button class="btn" data-a="d" title="${t('Nach unten')}">▼</button><button class="btn danger" data-a="x" title="${t('Entfernen')}">✕</button></div>`).join('') || `<p class="hint">${t('Noch keine Links.')}</p>`}</div>
+          <div style="display:flex;gap:10px;margin-top:14px"><button class="btn" data-a="add">${t('+ Link hinzufügen')}</button><button class="btn primary" data-a="save">${t('Speichern')}</button></div>
+          <div class="out"></div></div>`;
+        const collect = () => root.querySelectorAll('.lnk-row').forEach((r) => { const l = links[+r.dataset.i]; l.name = $('.ln', r).value; l.url = $('.lu', r).value; });
+        root.querySelectorAll('.lnk-row').forEach((r) => {
+          const i = +r.dataset.i;
+          r.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
+            collect();
+            const a = b.dataset.a;
+            if (a === 'x') links.splice(i, 1);
+            if (a === 'u' && i > 0) [links[i - 1], links[i]] = [links[i], links[i - 1]];
+            if (a === 'd' && i < links.length - 1) [links[i + 1], links[i]] = [links[i], links[i + 1]];
+            drawLinks();
+          }));
+        });
+        $('[data-a=add]', root).onclick = () => { collect(); links.push({ name: '', url: '' }); drawLinks(); const r = root.querySelectorAll('.lnk-row'); $('.ln', r[r.length - 1]).focus(); };
+        $('[data-a=save]', root).onclick = async () => {
+          collect();
+          try {
+            const r = await api('links', { json: { links } });
+            S.links = r.links; links = r.links.map((l) => ({ ...l })); renderLinks(); drawLinks();
+            $('.out', root).innerHTML = `<div class="msg ok">${t('Links gespeichert.')}</div>`;
+          } catch (e) { $('.out', root).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+        };
+      };
+
+      // --- Proxmox
+      let pveCfg = null, pveList = null, pveShow = {};
+      const drawPve = async () => {
+        if (!pveCfg) {
+          root.innerHTML = `<div class="cfg-form"><p class="hint">${t('Lade …')}</p></div>`;
+          try { pveCfg = await api('pve/config'); pveShow = { ...pveCfg.show }; } catch (e) { root.innerHTML = `<div class="cfg-form"><div class="msg err">${esc(e.message)}</div></div>`; return; }
+        }
+        const c = pveCfg;
+        root.innerHTML = `<div class="cfg-form">
+          <h3>${t('Proxmox VE – VMs und Container')}</h3>
+          <p class="hint">${t('Die angehakten VMs/LXC erscheinen oben in der Leiste mit grünem (läuft) bzw. rotem (aus) Punkt. Ein Klick startet bzw. fährt sie herunter.')}</p>
+          <div class="frow">
+            <div class="field" style="flex:3"><label>${t('Proxmox-Server (IP oder Hostname)')}</label><input name="phost" value="${esc(c.host)}" placeholder="192.168.0.10"></div>
+            <div class="field" style="flex:1"><label>${t('Port')}</label><input name="pport" type="number" value="${esc(c.port || 8006)}"></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label>${t('Benutzer (z. B. root@pam)')}</label><input name="puser" value="${esc(c.user || 'root@pam')}" autocomplete="off"></div>
+            <div class="field"><label>${t('Passwort')} ${c.has_password ? t('(gespeichert – leer lassen = unverändert)') : ''}</label><input name="ppw" type="password" autocomplete="new-password" placeholder="${c.has_password ? '••••••••' : ''}"></div>
+          </div>
+          <p class="hint">${t('Alternativ API-Token: Benutzer „root@pam!tokenname“, Passwort = Token-Secret.')}</p>
+          <div class="field"><label>${t('Anzeige in der Leiste')}</label>
+            <div class="radio-row">
+              <label><input type="radio" name="plabel" value="name" ${c.label !== 'id' ? 'checked' : ''}> ${t('Name (max. 10 Zeichen)')}</label>
+              <label><input type="radio" name="plabel" value="id" ${c.label === 'id' ? 'checked' : ''}> ${t('Nur die Nummer (VMID)')}</label>
+            </div></div>
+          <label class="chk"><input type="checkbox" name="pcpu" ${c.cpu ? 'checked' : ''}> ${t('CPU-Last des Proxmox-Servers oben neben „PVE“ anzeigen')}</label>
+          <label class="chk"><input type="checkbox" name="pverify" ${c.verify ? 'checked' : ''}> ${t('TLS-Zertifikat prüfen (aus lassen bei selbst signiertem Proxmox-Zertifikat)')}</label>
+          <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+            <button class="btn primary" data-a="psave">${t('Speichern & VMs laden')}</button>
+            ${c.enabled ? `<button class="btn danger" data-a="poff">${t('Proxmox entfernen')}</button>` : ''}
+          </div>
+          <div class="out"></div>
+          <div class="pve-list"></div>
+        </div>`;
+        const out = $('.out', root);
+        const listBox = $('.pve-list', root);
+        $('[name=pcpu]', root).onchange = async (ev) => {
+          if (!c.enabled) return;
+          try { pveCfg = await api('pve/config', { json: { cpu: ev.target.checked } }); pvePoll(); } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+        };
+        const renderList = () => {
+          if (!pveList) { listBox.innerHTML = ''; return; }
+          if (!pveList.length) { listBox.innerHTML = `<p class="hint">${t('Keine VMs/Container gefunden.')}</p>`; return; }
+          listBox.innerHTML = `<h3>${t('Welche Maschinen sollen oben angezeigt werden?')}</h3>
+            <div style="display:flex;gap:8px;margin:6px 0 8px"><button class="btn" data-a="pall">${t('Alle')}</button><button class="btn" data-a="pnone">${t('Keine')}</button><span style="flex:1"></span><button class="btn primary" data-a="pshow">${t('Auswahl speichern')}</button></div>
+            <table class="pve-tab"><tr><th>${t('Anzeigen')}</th><th>${t('Typ')}</th><th>ID</th><th>${t('Name')}</th><th>Node</th><th>${t('Status')}</th></tr>
+            ${pveList.map((g) => `<tr${g.template ? ' class="tpl"' : ''}><td><input type="checkbox" data-id="${g.vmid}" ${pveShow[g.vmid] ? 'checked' : ''}></td>
+              <td>${g.type === 'lxc' ? 'LXC' : 'VM'}</td><td>${g.vmid}</td><td>${esc(g.name)}${g.template ? ` <small>(${t('Vorlage')})</small>` : ''}</td><td>${esc(g.node)}</td>
+              <td><span class="pv-dot ${g.status === 'running' ? 'run' : 'stop'}"></span> ${g.status === 'running' ? t('läuft') : t('aus')}</td></tr>`).join('')}</table>`;
+          listBox.querySelectorAll('input[data-id]').forEach((cb) => (cb.onchange = () => { pveShow[cb.dataset.id] = cb.checked; if (!cb.checked) delete pveShow[cb.dataset.id]; }));
+          $('[data-a=pall]', listBox).onclick = () => { pveList.forEach((g) => { if (!g.template) pveShow[g.vmid] = true; }); renderList(); };
+          $('[data-a=pnone]', listBox).onclick = () => { pveShow = {}; renderList(); };
+          $('[data-a=pshow]', listBox).onclick = async () => {
+            try { pveCfg = await api('pve/config', { json: { show: pveShow } }); out.innerHTML = `<div class="msg ok">${t('Auswahl gespeichert.')}</div>`; pvePoll(); }
+            catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+          };
+        };
+        const val = (n) => $(`[name=${n}]`, root).value;
+        $('[data-a=psave]', root).onclick = async () => {
+          const d = { host: val('phost'), port: +val('pport') || 8006, user: val('puser'), verify: $('[name=pverify]', root).checked, cpu: $('[name=pcpu]', root).checked, label: $('input[name=plabel]:checked', root).value, show: pveShow };
+          if (val('ppw')) d.password = val('ppw');
+          out.innerHTML = `<div class="msg info">${t('Verbinde …')}</div>`;
+          try {
+            pveCfg = await api('pve/config', { json: d });
+            $('[name=ppw]', root).value = '';
+            const r = await api('pve/all');
+            pveList = r.guests;
+            out.innerHTML = `<div class="msg ok">${t('Verbunden – {n} VMs/Container gefunden.', { n: pveList.length })}</div>`;
+            renderList();
+            pvePoll();
+          } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+        };
+        const off = $('[data-a=poff]', root);
+        if (off) off.onclick = async () => {
+          if (!window.confirm(t('Proxmox-Anbindung entfernen?'))) return;
+          pveCfg = await api('pve/config', { json: { host: '', clear_password: true, show: {} } });
+          pveList = null; pveShow = {};
+          drawPve(); pvePoll();
+        };
+        if (c.enabled && !pveList) {
+          api('pve/all').then((r) => { pveList = r.guests; if (tab === 'pve') renderList(); })
+            .catch((e) => { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; });
+        } else renderList();
+      };
+
+      const drawSec = () => {
+        root.innerHTML = `<div class="cfg-form">
+          <h3>${t('Zugangsschutz für diese Web-Oberfläche')}</h3>
+          <p class="hint">${t('Wer die Seite öffnen kann, hat Zugriff auf alle eingetragenen Rechner. Mit einem Passwort wird beim Öffnen eine Anmeldung verlangt.')}</p>
+          <p>${t('Status')}: <b>${authState.protected ? t('Mit Login (Passwort aktiv)') : t('Ohne Login (kein Passwort gesetzt)')}</b></p>
+          <div class="frow"><div class="field"><label>${t('Neues Passwort (leer = Schutz aufheben)')}</label><input type="password" name="apw" autocomplete="new-password"></div>
+          <div class="field"><label>${t('Wiederholen')}</label><input type="password" name="apw2" autocomplete="new-password"></div></div>
+          <button class="btn primary" data-a="setpw">${t('Übernehmen')}</button> ${authState.protected ? `<button class="btn" data-a="logout">${t('Abmelden')}</button>` : ''}
+          <div class="out"></div>
+          <h3 style="margin-top:28px">${t('Gespeicherte Zugangsdaten')}</h3>
+          <p class="hint">${t('SSH-Passwörter, private Schlüssel und das Proxmox-Passwort werden auf dem Server verschlüsselt (AES, Schlüsseldatei getrennt, nur für den Dienst lesbar) abgelegt. Die Web-Oberfläche zeigt nur „gespeichert“ an – auslesen lassen sie sich darüber nicht. Das Zugangspasswort selbst wird nur als PBKDF2-Hash gespeichert.')}</p>
+          <h3 style="margin-top:28px">${t('Öffentlicher App-Schlüssel')}</h3>
+          <p class="hint">${t('Diesen Schlüssel kann man auch von Hand in <code>~/.ssh/authorized_keys</code> eines Rechners eintragen und dort „App-Schlüssel“ als Anmeldung wählen.')}</p>
+          <div class="pubkey">${esc(pub || t('lade …'))}</div>
+          <button class="btn" data-a="cp" style="margin-top:8px">${t('Kopieren')}</button>
+        </div>`;
+        $('[data-a=setpw]', root).onclick = async () => {
+          const a = $('[name=apw]', root).value, b = $('[name=apw2]', root).value;
+          const out = $('.out', root);
+          if (a !== b) { out.innerHTML = `<div class="msg err">${t('Die Passwörter stimmen nicht überein.')}</div>`; return; }
+          try { const r = await api('auth/password', { json: { password: a } }); authState.protected = r.protected; drawSec(); $('.out', root).innerHTML = `<div class="msg ok">${r.protected ? t('Passwortschutz aktiv.') : t('Passwortschutz aufgehoben.')}</div>`; }
+          catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+        };
+        const lo = $('[data-a=logout]', root);
+        if (lo) lo.onclick = async () => { await api('auth/logout', { json: {} }); location.reload(); };
+        $('[data-a=cp]', root).onclick = () => { navigator.clipboard?.writeText(pub).then(() => toast(t('Kopiert'), 'ok'), () => toast(t('Bitte markieren und kopieren'))); };
+      };
+
+      const drawGen = () => {
+        root.innerHTML = `<div class="cfg-form">
+          <h3>${t('Sprache')} / Language</h3>
+          <div class="radio-row" style="margin-top:8px">
+            <label><input type="radio" name="lang" value="de" ${LANG === 'de' ? 'checked' : ''}> Deutsch</label>
+            <label><input type="radio" name="lang" value="en" ${LANG === 'en' ? 'checked' : ''}> English</label>
+          </div>
+          <p class="hint">${t('Die Seite wird nach dem Umschalten neu geladen.')}</p>
+          <h3 style="margin-top:26px">${t('Design')}</h3>
+          <div class="radio-row" style="margin-top:8px">
+            <label><input type="radio" name="theme" value="dark" ${THEME.pref === 'dark' ? 'checked' : ''}> ${t('Dunkel')}</label>
+            <label><input type="radio" name="theme" value="light" ${THEME.pref === 'light' ? 'checked' : ''}> ${t('Hell')}</label>
+            <label><input type="radio" name="theme" value="auto" ${THEME.pref === 'auto' ? 'checked' : ''}> ${t('Automatisch (wie das Betriebssystem)')}</label>
+          </div>
+          <p class="hint">${t('Gilt sofort und für alle Browser, die diese Oberfläche öffnen.')}</p>
+        </div>`;
+        root.querySelectorAll('input[name=lang]').forEach((r) => (r.onchange = async () => {
+          try { await api('settings', { json: { lang: r.value } }); LS.set('lang', r.value); location.reload(); }
+          catch (e) { toast(e.message, 'err'); }
+        }));
+        root.querySelectorAll('input[name=theme]').forEach((r) => (r.onchange = async () => {
+          applyTheme(r.value);
+          try { await api('settings', { json: { theme: r.value } }); } catch (e) { toast(e.message, 'err'); }
+        }));
+      };
+
+      const drawHelp = () => { root.innerHTML = `<div class="cfg-form help-body">${helpHtml()}</div>`; };
+      draw();
+    },
+  });
+}
+
+// ------------------------------------------------------------------ Ersteinrichtung
+function setupDialog() {
+  return new Promise((resolve) => {
+    const d = document.createElement('div');
+    d.className = 'login setup';
+    let lang = LANG, mode = 'login';
+    const draw = () => {
+      const T = (x, v) => tLang(lang, x, v);
+      d.innerHTML = `<form>
+        <h1>SSH File Copy</h1>
+        <div class="radio-row" style="margin-bottom:14px">
+          <label><input type="radio" name="lang" value="de" ${lang === 'de' ? 'checked' : ''}> Deutsch</label>
+          <label><input type="radio" name="lang" value="en" ${lang === 'en' ? 'checked' : ''}> English</label>
+        </div>
+        <p>${T('Willkommen! Wie soll SSH File Copy dauerhaft verwendet werden?')}</p>
+        <label class="choice ${mode === 'login' ? 'on' : ''}"><input type="radio" name="mode" value="login" ${mode === 'login' ? 'checked' : ''}>
+          <b>${T('Mit Login')}</b><span>${T('Beim Öffnen wird ein Passwort verlangt. Empfohlen, wenn andere im Netz die Seite erreichen können.')}</span></label>
+        <label class="choice ${mode === 'open' ? 'on' : ''}"><input type="radio" name="mode" value="open" ${mode === 'open' ? 'checked' : ''}>
+          <b>${T('Ohne Login')}</b><span>${T('Jeder, der die Seite öffnen kann, hat sofort Zugriff auf alle eingetragenen Rechner.')}</span></label>
+        <div class="pw" ${mode === 'login' ? '' : 'hidden'}>
+          <div class="field"><label>${T('Passwort')}</label><input type="password" name="p1" autocomplete="new-password"></div>
+          <div class="field"><label>${T('Wiederholen')}</label><input type="password" name="p2" autocomplete="new-password"></div>
+        </div>
+        <p class="hint">${T('Später jederzeit änderbar unter Config → Sicherheit.')}</p>
+        <div class="out"></div>
+        <button class="btn primary" style="width:100%;margin-top:8px">${T('Weiter')}</button>
+      </form>`;
+      d.querySelectorAll('input[name=lang]').forEach((r) => (r.onchange = () => { lang = r.value; draw(); }));
+      d.querySelectorAll('input[name=mode]').forEach((r) => (r.onchange = () => { mode = r.value; draw(); }));
+      const p1 = $('[name=p1]', d);
+      if (p1) p1.focus();
+      $('form', d).onsubmit = async (e) => {
+        e.preventDefault();
+        const out = $('.out', d);
+        const body = { lang, mode };
+        if (mode === 'login') {
+          const a = $('[name=p1]', d).value, b = $('[name=p2]', d).value;
+          if (!a) { out.innerHTML = `<div class="msg err">${T('Bitte ein Passwort angeben')}</div>`; return; }
+          if (a !== b) { out.innerHTML = `<div class="msg err">${T('Die Passwörter stimmen nicht überein.')}</div>`; return; }
+          body.password = a;
+        }
+        try {
+          await api('auth/setup', { json: body });
+          LS.set('lang', lang);
+          location.reload();
+          resolve();
+        } catch (err) { out.innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+      };
+    };
+    draw();
+    document.body.appendChild(d);
+  });
+}
+
+// ------------------------------------------------------------------ Proxmox-Leiste
+const PVE = { enabled: false, guests: [], nodes: [], cpu: false, label: 'name', busy: {}, timer: null, error: null };
+// Proxmox-Status regelmäßig holen (15 s, mit CPU-Anzeige 5 s, während Schaltvorgängen 3 s).
+async function pvePoll() {
+  clearTimeout(PVE.timer);
+  if (document.hidden) { PVE.timer = setTimeout(pvePoll, 15000); return; }
+  try {
+    const r = await api('pve');
+    PVE.enabled = r.enabled; PVE.guests = r.guests || []; PVE.nodes = r.nodes || []; PVE.cpu = !!r.cpu; PVE.label = r.label || 'name'; PVE.error = r.error || null;
+  } catch (e) { PVE.error = e.status === 401 ? null : e.message; }
+  for (const g of PVE.guests) {
+    const b = PVE.busy[g.vmid];
+    if (b && (Date.now() - b.t > 180000 || g.status === b.want)) delete PVE.busy[g.vmid];
+  }
+  renderPve();
+  PVE.timer = setTimeout(pvePoll, Object.keys(PVE.busy).length ? 3000 : PVE.cpu ? 5000 : 15000);
+}
+// Sekunden → „2d 3h 5min“.
+function fmtUptime(s) {
+  if (!s) return '';
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return (d ? d + 'd ' : '') + (h ? h + 'h ' : '') + m + 'min';
+}
+// Proxmox-Leiste zeichnen: CPU-Last je Knoten und ein Knopf je VM/LXC.
+function renderPve() {
+  const bar = $('#pvebar');
+  const show = PVE.enabled && (PVE.guests.length || PVE.error || (PVE.cpu && PVE.nodes.length));
+  bar.hidden = !show;
+  if (!show) return;
+  const chips = PVE.guests.map((g) => {
+    const busy = PVE.busy[g.vmid];
+    const run = g.status === 'running';
+    const label = PVE.label === 'id' ? String(g.vmid) : (g.name || String(g.vmid)).slice(0, 10);
+    const tip = `${g.type === 'lxc' ? 'LXC' : 'VM'} ${g.vmid} – ${g.name}\nNode: ${g.node}\n${t('Status')}: ${run ? t('läuft') : t('aus')}` +
+      (run ? `\n${t('Laufzeit')}: ${fmtUptime(g.uptime)}\nCPU: ${(g.cpu * 100).toFixed(0)} % · RAM: ${fmtSize(g.mem)} / ${fmtSize(g.maxmem)}` : '') +
+      `\n\n${run ? t('Klick = Herunterfahren …') : t('Klick = Starten …')}`;
+    return `<button class="pv-chip ${busy ? 'busy' : run ? 'run' : 'stop'}" data-id="${g.vmid}" title="${esc(tip)}"><i class="pv-dot ${busy ? 'busy' : run ? 'run' : 'stop'}"></i><span>${esc(label)}</span></button>`;
+  }).join('');
+  const cpu = PVE.cpu && PVE.nodes.length ? `<span class="pv-cpu">${PVE.nodes.map((n) => {
+    const pct = Math.round((n.cpu || 0) * 100);
+    const lvl = n.status !== 'online' ? 'off' : pct >= 80 ? 'hi' : pct >= 50 ? 'mid' : 'lo';
+    const tip = `Node ${n.node}: ${n.status === 'online' ? `CPU ${pct} % (${t('{n} Kerne', { n: n.maxcpu })}) · RAM ${fmtSize(n.mem)} / ${fmtSize(n.maxmem)}` : t('offline')}`;
+    return `<span class="pv-node" title="${esc(tip)}">${PVE.nodes.length > 1 ? `<em>${esc(n.node)}</em>` : 'CPU'}<i class="pv-meter"><i class="${lvl}" style="width:${n.status === 'online' ? pct : 0}%"></i></i><b class="${lvl}">${n.status === 'online' ? pct + ' %' : '–'}</b></span>`;
+  }).join('')}</span>` : '';
+  bar.innerHTML = `<span class="pv-title" title="Proxmox VE">PVE</span>${cpu}${chips}${PVE.error ? `<span class="pv-err" title="${esc(PVE.error)}">⚠ ${esc(PVE.error.slice(0, 80))}</span>` : ''}`;
+  bar.querySelectorAll('.pv-chip').forEach((b) => (b.onclick = () => pveAction(PVE.guests.find((g) => g.vmid === +b.dataset.id))));
+}
+// Klick auf eine VM/LXC: Rückfrage, dann starten/herunterfahren/neu starten/ausschalten.
+async function pveAction(g) {
+  if (!g) return;
+  const run = g.status === 'running';
+  const kind = g.type === 'lxc' ? t('Container') : 'VM';
+  const nm = `${kind} ${g.vmid}${g.name ? ' – ' + g.name : ''}`;
+  const buttons = [{ label: t('Abbrechen'), value: null }];
+  if (run) {
+    buttons.push({ label: t('Neu starten'), value: 'reboot', left: true });
+    buttons.push({ label: t('Hart ausschalten'), value: 'stop', cls: 'danger', left: true });
+    buttons.push({ label: t('Herunterfahren'), value: 'shutdown', cls: 'primary danger', default: true });
+  } else buttons.push({ label: t('Starten'), value: 'start', cls: 'primary', default: true });
+  const act = await modal({
+    title: nm,
+    body: `<p><span class="pv-dot ${run ? 'run' : 'stop'}"></span> ${run ? t('läuft seit {u}', { u: fmtUptime(g.uptime) }) : t('ist ausgeschaltet')} · Node <b>${esc(g.node)}</b></p>
+      <p>${run ? t('Herunterfahren (sauberes Shutdown über ACPI bzw. im Container)?') : t('Jetzt starten?')}</p>`,
+    buttons,
+  });
+  if (!act) return;
+  if (act === 'stop' && !window.confirm(t('Wirklich hart ausschalten? Ungespeicherte Daten in der Maschine gehen verloren.'))) return;
+  try {
+    await api('pve/action', { json: { node: g.node, type: g.type, vmid: g.vmid, action: act } });
+    PVE.busy[g.vmid] = { want: act === 'shutdown' || act === 'stop' ? 'stopped' : 'running', t: Date.now() };
+    toast({ start: t('{n} wird gestartet …'), shutdown: t('{n} wird heruntergefahren …'), reboot: t('{n} wird neu gestartet …'), stop: t('{n} wird ausgeschaltet …') }[act].replace('{n}', nm), 'ok');
+    renderPve();
+    clearTimeout(PVE.timer);
+    PVE.timer = setTimeout(pvePoll, act === 'reboot' ? 8000 : 2500);
+    if (act === 'reboot') setTimeout(() => delete PVE.busy[g.vmid], 20000);
+  } catch (e) { toast(e.message, 'err'); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && PVE.enabled) pvePoll(); });
+
+// ------------------------------------------------------------------ Hilfe
+const L2 = (de, en) => (LANG === 'en' ? en : de);
+const HELP_TOOLS = {
+  copy: ['Markierte Dateien/Ordner auf einen anderen Rechner oder in einen anderen Ordner kopieren. Im Zwei-Fenster-Modus ist das andere Fenster automatisch das Ziel. Rechte und Zeitstempel bleiben erhalten.', 'Copy the selected files/folders to another host or folder. In two-pane mode the other pane is the target automatically. Permissions and timestamps are kept.'],
+  move: ['Wie Kopieren, danach wird die Quelle entfernt. Auf demselben Rechner ist das ein schnelles Umbenennen.', 'Like copy, then the source is removed. On the same host this is a fast rename.'],
+  paste: ['Fügt ein, was vorher mit Strg+C (kopieren) oder Strg+X (ausschneiden) gemerkt wurde – auch auf einem anderen Rechner.', 'Pastes what was remembered with Ctrl+C (copy) or Ctrl+X (cut) – also on another host.'],
+  del: ['Löscht die Auswahl endgültig (Ordner mit Inhalt). Es gibt eine Sicherheitsabfrage, aber keinen Papierkorb.', 'Permanently deletes the selection (folders with contents). You are asked first, but there is no trash.'],
+  rename: ['Neuer Name für genau ein markiertes Element.', 'New name for exactly one selected item.'],
+  chmod: ['Lese-/Schreib-/Ausführrechte setzen, per Haken oder Oktalwert (z. B. 755), auf Wunsch rekursiv.', 'Set read/write/execute permissions via checkboxes or octal value (e.g. 755), optionally recursive.'],
+  mkdir: ['Legt im aktuellen Ordner einen neuen Ordner an.', 'Creates a new folder in the current folder.'],
+  touch: ['Legt eine leere Datei an, die man danach im Editor bearbeiten kann.', 'Creates an empty file that you can then edit in the editor.'],
+  upload: ['Dateien vom eigenen PC hochladen (mit Umschalt: ganzen Ordner). Noch einfacher: Dateien/Ordner aus dem Explorer irgendwo ins Browserfenster ziehen. Bei vorhandenen Namen wird gefragt.', 'Upload files from your PC (with Shift: a whole folder). Even easier: drag files/folders from your file manager anywhere into the browser window. You are asked before overwriting.'],
+  download: ['Lädt die Auswahl auf den eigenen PC; Ordner kommen als .tar.gz.', 'Downloads the selection to your PC; folders come as .tar.gz.'],
+  pack: ['Erstellt aus der Auswahl ein Archiv: tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst oder tar. Formate, deren Programm auf dem Rechner fehlt, sind ausgegraut.', 'Creates an archive from the selection: tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst or tar. Formats whose program is missing on the host are greyed out.'],
+  unpack: ['Öffnet das markierte Archiv: Inhalt ansehen, einzelne Dateien anzeigen, ganz oder teilweise entpacken.', 'Opens the selected archive: browse the contents, view single files, extract all or part of it.'],
+  search: ['Filtert die Liste beim Tippen; Enter sucht rekursiv in allen Unterordnern (auch mit * und ?).', 'Filters the list while typing; Enter searches recursively in all subfolders (also with * and ?).'],
+  font: ['Schriftgröße der Dateiliste (auch Strg + / Strg −).', 'Font size of the file list (also Ctrl + / Ctrl −).'],
+  view: ['Umschalten zwischen Liste und Kacheln.', 'Switch between list and tiles.'],
+  hidden: ['Versteckte Dateien (Name beginnt mit „.“) ein-/ausblenden.', 'Show/hide hidden files (name starts with “.”).'],
+  slides: ['Zeigt alle Bilder des Ordners als Diaschau im Vollbild. Wechsel alle 5, 10, 20 oder 30 Sekunden; Pfeiltasten blättern, Leertaste = Pause, Esc beendet.', 'Shows all images of the folder as a full-screen slideshow. Change every 5, 10, 20 or 30 seconds; arrow keys browse, space = pause, Esc ends.'],
+  refresh: ['Liest den Ordner neu ein.', 'Reloads the folder.'],
+  term: ['Öffnet ein SSH-Terminal zum Rechner im aktiven Fenster (im aktuellen Ordner). Mehrere Terminals als Reiter, Vollbild oder unten angedockt.', 'Opens an SSH terminal to the host in the active pane (in the current folder). Several terminals as tabs, full screen or docked at the bottom.'],
+  dual: ['Zwei Fenster nebeneinander – links und rechts verschiedene Rechner, ideal zum Kopieren von PC zu PC. Tab wechselt das aktive Fenster.', 'Two panes side by side – different hosts left and right, ideal for copying from PC to PC. Tab switches the active pane.'],
+  help: ['Diese Übersicht (F1).', 'This overview (F1).'],
+};
+const HELP_SECTIONS = [
+  ['Linke Spalte', 'Left column', [
+    ['<b>Kopf</b>: Programmname und Uhr; Maus über der Uhr zeigt das Datum.', '<b>Header</b>: program name and clock; hovering over the clock shows the date.'],
+    ['<b>Rechner</b> (obere Hälfte, eigener Bildlauf): alle in Config eingetragenen PCs in der dort festgelegten Reihenfolge (▲▼ in Config). Nach je 7 Rechnern trennt eine Linie die Gruppen.', '<b>Hosts</b> (upper half, own scrolling): all PCs entered in Config in the order set there (▲▼ in Config). A line separates every group of 7 hosts.'],
+    ['Klick auf einen Namen öffnet den Rechner im <b>aktiven</b> Fenster (blau umrandet) im eingestellten Startordner. Ein blauer Rahmen links markiert den Rechner des aktiven Fensters, <b>L</b>/<b>R</b> zeigt im Zwei-Fenster-Modus, wo er offen ist.', 'A click on a name opens the host in the <b>active</b> pane (blue frame) in its start folder. A blue bar on the left marks the host of the active pane, <b>L</b>/<b>R</b> shows in two-pane mode where it is open.'],
+    ['Der Punkt rechts zeigt den Zustand: <span class="pv-dot run"></span> grün = verbunden bzw. SSH-Port erreichbar – <b>ein Klick auf den grünen Punkt öffnet sofort ein SSH-Terminal</b> (im Ordner des Fensters, falls der Rechner dort offen ist). Rot = Anmeldung/Verbindung fehlgeschlagen. Durchgestrichen + „aus“ = Rechner nicht erreichbar (ausgeschaltet?). Die Erreichbarkeit wird alle 30 s geprüft.', 'The dot on the right shows the state: <span class="pv-dot run"></span> green = connected or SSH port reachable – <b>a click on the green dot immediately opens an SSH terminal</b> (in the pane’s folder if the host is open there). Red = login/connection failed. Struck through + “off” = host not reachable (switched off?). Reachability is checked every 30 s.'],
+    ['Maus über einem Rechner zeigt Benutzer, Adresse und Port.', 'Hovering over a host shows user, address and port.'],
+    ['Drag &amp; Drop auf einen Rechnernamen: Dateien aus einem Fenster werden dorthin kopiert (Umschalt = verschieben), Dateien vom eigenen PC werden in den offenen bzw. Startordner dieses Rechners hochgeladen.', 'Drag &amp; drop onto a host name: files from a pane are copied there (Shift = move), files from your own PC are uploaded to the open or start folder of that host.'],
+    ['<b>Links</b> (untere Hälfte, eigener Bildlauf) – siehe unten.', '<b>Links</b> (lower half, own scrolling) – see below.'],
+    ['<b>Config</b> ganz unten: Rechner, Links, Proxmox, Sicherheit, Sprache und Design.', '<b>Config</b> at the very bottom: hosts, links, Proxmox, security, language and design.'],
+  ]],
+  ['Links', 'Links', [
+    ['Eigene Lesezeichen für Weboberflächen im Netz, z. B. Proxmox (https://IP:8006), Router, NAS, Drucker, Home Assistant.', 'Your own bookmarks for web interfaces on the network, e.g. Proxmox (https://IP:8006), router, NAS, printer, Home Assistant.'],
+    ['Anlegen unter Config → Links: Name + Adresse, mit ▲▼ sortieren, ✕ entfernt, danach „Speichern“. Fehlt http:// bzw. https://, wird http:// ergänzt.', 'Create them under Config → Links: name + address, sort with ▲▼, ✕ removes, then “Save”. If http:// or https:// is missing, http:// is added.'],
+    ['Ein Klick öffnet die Seite in einem neuen Browser-Tab; Maus darüber zeigt die Adresse. Die Links gelten für alle, die diese Oberfläche benutzen.', 'A click opens the page in a new browser tab; hovering shows the address. The links apply to everyone who uses this interface.'],
+  ]],
+  ['SFTP und Verbindungen', 'SFTP and connections', [
+    ['Alle Dateizugriffe laufen über <b>SFTP</b> (Teil von SSH). Auf den Rechnern muss nur ein normaler SSH-Server laufen (openssh-server) – keine zusätzliche Software.', 'All file access uses <b>SFTP</b> (part of SSH). The hosts only need a normal SSH server (openssh-server) – no additional software.'],
+    ['Anmeldung je Rechner: <b>Passwort</b>, <b>App-Schlüssel</b> (ein Schlüsselpaar dieser Installation; „Schlüssel übertragen“ trägt es einmalig per Passwort in ~/.ssh/authorized_keys ein) oder <b>eigener privater Schlüssel</b> (OpenSSH-Format ohne Passphrase).', 'Login per host: <b>password</b>, <b>app key</b> (a key pair of this installation; “Install key” adds it once via password to ~/.ssh/authorized_keys) or <b>own private key</b> (OpenSSH format without passphrase).'],
+    ['Kopieren <b>zwischen zwei Rechnern</b>: der Server liest per SFTP vom Quell- und schreibt gleichzeitig auf den Zielrechner (Datenstrom, keine Zwischenkopie). Auf <b>demselben Rechner</b> wird direkt dort mit cp -a bzw. Umbenennen gearbeitet – sehr schnell. Rechte und Zeitstempel bleiben erhalten, Symlinks werden als Symlinks kopiert.', 'Copying <b>between two hosts</b>: the server reads via SFTP from the source and writes to the target at the same time (stream, no temporary copy). On <b>the same host</b>, cp -a or rename runs directly there – very fast. Permissions and timestamps are kept, symlinks are copied as symlinks.'],
+    ['Verbindungen werden offen gehalten und wiederverwendet; der Host-Schlüssel jedes Rechners wird beim ersten Verbinden gemerkt (Fingerabdruck in „Verbindung testen“).', 'Connections are kept open and reused; each host’s key is remembered on first connect (fingerprint in “Test connection”).'],
+    ['Gibt ~/.bashrc auf einem Rechner Text aus, stört das normales SFTP. Die App erkennt das und startet den SFTP-Server dann selbst (Ausweichweg) – „Verbindung testen“ zeigt das an.', 'If ~/.bashrc on a host prints text, this disturbs normal SFTP. The app detects it and then starts the SFTP server itself (fallback) – “Test connection” shows this.'],
+    ['Packen, Entpacken, rekursives Suchen, Löschen und Rechte (rekursiv) laufen als Befehle per SSH direkt auf dem Rechner.', 'Packing, extracting, recursive search, deleting and (recursive) permissions run as commands via SSH directly on the host.'],
+  ]],
+  ['Proxmox-Leiste (oben)', 'Proxmox bar (top)', [
+    ['Zeigt die in Config → Proxmox angehakten VMs/LXC: <span class="pv-dot run"></span> läuft, <span class="pv-dot stop"></span> aus, <span class="pv-dot busy"></span> wird gerade geschaltet.', 'Shows the VMs/LXC ticked in Config → Proxmox: <span class="pv-dot run"></span> running, <span class="pv-dot stop"></span> off, <span class="pv-dot busy"></span> currently switching.'],
+    ['Klick auf eine Maschine: <b>Starten</b> bzw. <b>Herunterfahren</b> (außerdem Neustart / Hart ausschalten). Maus darüber zeigt Laufzeit, CPU und RAM.', 'Click on a machine: <b>start</b> or <b>shut down</b> (also reboot / force stop). Hovering shows uptime, CPU and RAM.'],
+    ['Optional neben „PVE“: CPU-Last des Proxmox-Servers (je Node), alle 5 s aktualisiert.', 'Optionally next to “PVE”: CPU load of the Proxmox server (per node), updated every 5 s.'],
+  ]],
+  ['Werkzeugleiste', 'Toolbar', null],
+  ['Dateiliste', 'File list', [
+    ['Doppelklick / Enter: Ordner öffnen, Textdatei im Editor, Bild/Video/PDF als Vorschau, Archiv öffnen.', 'Double-click / Enter: open folder, text file in the editor, image/video/PDF as preview, open archive.'],
+    ['Markieren mit Klick, Strg+Klick (einzeln dazu), Umschalt+Klick (Bereich), Strg+A (alles).', 'Select with click, Ctrl+click (add single), Shift+click (range), Ctrl+A (all).'],
+    ['Rechtsklick: Kontextmenü mit allen Aktionen für die Auswahl bzw. den Ordner.', 'Right-click: context menu with all actions for the selection or the folder.'],
+    ['Ziehen in das andere Fenster oder auf einen Ordner = Kopieren (mit Umschalt = Verschieben).', 'Drag into the other pane or onto a folder = copy (with Shift = move).'],
+    ['Spaltenköpfe anklicken sortiert; im Pfadfeld kann man einen Pfad eintippen; „..“ = eine Ebene hoch.', 'Click column headers to sort; type a path into the path field; “..” = one level up.'],
+  ]],
+  ['Archive', 'Archives', [
+    ['zip, tar, tar.gz/xz/bz2/zst, 7z, rar, iso und .gz per Doppelklick öffnen: Ordner durchblättern, filtern, Textdateien und Bilder direkt ansehen.', 'Open zip, tar, tar.gz/xz/bz2/zst, 7z, rar, iso and .gz by double-click: browse folders, filter, view text files and images directly.'],
+    ['Entpacken: alles oder nur angehakte Einträge – hier, in einen eigenen Ordner oder in einen beliebigen Ordner; vorhandene Dateien überschreiben oder überspringen.', 'Extract: everything or only ticked entries – here, into its own folder or any folder; overwrite or skip existing files.'],
+    ['Packen: mehrere Dateien/Ordner markieren → „Packen“. Läuft direkt auf dem Rechner (tar, zip, 7z müssen dort installiert sein).', 'Pack: select several files/folders → “Pack”. Runs directly on the host (tar, zip, 7z must be installed there).'],
+  ]],
+  ['Diaschau', 'Slideshow', [
+    ['Start über „Diaschau“ in der Werkzeugleiste, Rechtsklick auf einen Ordner oder ein Bild, oder in der Bildvorschau.', 'Start via “Slideshow” in the toolbar, right-click on a folder or an image, or from the image preview.'],
+    ['Vollbild, Wechsel alle 5 / 10 / 20 / 30 s (wird gemerkt). ← → blättern, Leertaste Pause, F Vollbild, Esc beenden. Die Steuerleiste erscheint, wenn man die Maus bewegt.', 'Full screen, change every 5 / 10 / 20 / 30 s (remembered). ← → browse, space pause, F full screen, Esc end. The control bar appears when you move the mouse.'],
+    ['Reihenfolge: <b>A–Z</b> (nach Name), <b>Neueste zuerst</b> (nach Änderungsdatum) oder <b>Zufällig</b> – umschaltbar in der Steuerleiste oder mit der Taste O, wird gemerkt.', 'Order: <b>A–Z</b> (by name), <b>Newest first</b> (by modification date) or <b>Random</b> – switch in the control bar or with the O key, remembered.'],
+  ]],
+  ['Editor', 'Editor', [
+    ['Textdateien bis 2 MB: Zeilennummern, Syntaxfarben, Suchen & Ersetzen (Strg+F / Strg+H), Gehe zu Zeile (Strg+G), Speichern mit Strg+S.', 'Text files up to 2 MB: line numbers, syntax colours, find & replace (Ctrl+F / Ctrl+H), go to line (Ctrl+G), save with Ctrl+S.'],
+  ]],
+  ['Terminal', 'Terminal', [
+    ['Echte SSH-Shell im Browser. Markieren + Strg+C kopiert, Strg+V oder Rechtsklick fügt ein. „−“ blendet aus, die Sitzung läuft weiter.', 'Real SSH shell in the browser. Select + Ctrl+C copies, Ctrl+V or right-click pastes. “−” hides it, the session keeps running.'],
+  ]],
+  ['Aufträge', 'Jobs', [
+    ['Kopieren, Verschieben, Löschen, Packen, Entpacken und Hochladen laufen im Hintergrund; das Fenster unten rechts zeigt Fortschritt, Fehler und „Abbrechen“.', 'Copy, move, delete, pack, extract and upload run in the background; the box at the bottom right shows progress, errors and “Cancel”.'],
+  ]],
+  ['Config & Sicherheit', 'Config & security', [
+    ['Rechner mit Passwort, App-Schlüssel (einmal „Schlüssel übertragen“) oder eigenem privaten Schlüssel. Zugangsdaten werden verschlüsselt gespeichert und nie an den Browser gegeben.', 'Hosts with password, app key (“Install key” once) or your own private key. Credentials are stored encrypted and never sent to the browser.'],
+    ['Zugang zur Oberfläche mit oder ohne Login (Config → Sicherheit), Sprache Deutsch/Englisch und Design Hell/Dunkel/Automatisch (Config → Allgemein).', 'Access to the interface with or without login (Config → Security), language German/English and design light/dark/automatic (Config → General).'],
+  ]],
+];
+// Aufbau des Programms – welche Datei macht was (für alle, die den Quelltext ändern wollen)
+const HELP_FILES = [
+  ['server/sshfilecopy.py', 'Das ganze Backend in einer Datei (Python, Flask + Paramiko): Web-API unter /api/, SSH/SFTP-Verbindungen, Kopier-/Lösch-/Pack-Aufträge im Hintergrund, Terminal per WebSocket, Proxmox-API, Archive, Anmeldung, verschlüsselte Ablage der Zugangsdaten.', 'The whole backend in one file (Python, Flask + Paramiko): web API under /api/, SSH/SFTP connections, background copy/delete/pack jobs, terminal via WebSocket, Proxmox API, archives, login, encrypted credential storage.'],
+  ['web/index.html', 'Grundgerüst der Seite: Seitenleiste, Proxmox-Leiste, Werkzeugleiste, Fenster-Bereich; lädt CSS und Skripte und setzt das Design vor dem ersten Zeichnen.', 'Page skeleton: sidebar, Proxmox bar, toolbar, pane area; loads CSS and scripts and sets the design before the first paint.'],
+  ['web/app.js', 'Die gesamte Oberfläche (reines JavaScript, kein Build-Schritt): Datei-Fenster, Werkzeugleiste, Dialoge, Editor, Archiv-Ansicht, Diaschau, Hilfe, Terminal, Proxmox-Leiste, Config.', 'The entire user interface (plain JavaScript, no build step): file panes, toolbar, dialogs, editor, archive view, slideshow, help, terminal, Proxmox bar, config.'],
+  ['web/i18n.js', 'Sprachen: t("deutscher Text") liefert bei Englisch die Übersetzung aus I18N_EN. Neue Texte hier ergänzen.', 'Languages: t("German text") returns the translation from I18N_EN when English is selected. Add new texts here.'],
+  ['web/style.css', 'Aussehen im dunklen Design (Original-Farben).', 'Appearance in the dark design (original colours).'],
+  ['web/theme-light.css', 'Helles Design – automatisch erzeugt aus style.css, nicht von Hand ändern.', 'Light design – generated automatically from style.css, do not edit by hand.'],
+  ['web/vendor/', 'xterm.js (Terminal im Browser, MIT-Lizenz) mit Erweiterungen fit, unicode11, web-links.', 'xterm.js (terminal in the browser, MIT licence) with the fit, unicode11 and web-links add-ons.'],
+  ['tools/make_light_theme.py', 'Erzeugt theme-light.css (Farben in OKLab-Helligkeit umgekehrt); tools/light-extra.css enthält Handkorrekturen.', 'Generates theme-light.css (colours inverted in OKLab lightness); tools/light-extra.css holds manual tweaks.'],
+  ['deploy/install.sh', 'Installation/Update auf Debian/Ubuntu: Pakete, Dateien nach /usr/lib und /usr/share, nginx-Site (Port 7788) und systemd-Dienst.', 'Install/update on Debian/Ubuntu: packages, files to /usr/lib and /usr/share, nginx site (port 7788) and systemd service.'],
+  ['deploy/sshfilecopy.service', 'systemd-Dienst: läuft als eigener, abgeschotteter Benutzer (DynamicUser), Daten in /var/lib/sshfilecopy.', 'systemd service: runs as its own isolated user (DynamicUser), data in /var/lib/sshfilecopy.'],
+  ['deploy/nginx-sshfilecopy.conf', 'nginx liefert die Weboberfläche aus und leitet /api/ (inkl. WebSocket fürs Terminal) an das Backend weiter.', 'nginx serves the web interface and forwards /api/ (incl. WebSocket for the terminal) to the backend.'],
+  ['Dockerfile, docker/, deploy/docker-build.sh', 'Betrieb als Docker-Container (ohne nginx, Port 7788, Daten im Volume /data) und Export als Image-Datei.', 'Running as a Docker container (without nginx, port 7788, data in the /data volume) and export as an image file.'],
+  ['Daten: config.json · store.key · id_ed25519 · known_hosts · session.key', 'Im Datenordner (/var/lib/sshfilecopy): Einstellungen (Passwörter verschlüsselt), Schlüssel dafür, App-SSH-Schlüssel, bekannte Host-Schlüssel, Schlüssel für Anmelde-Cookies.', 'In the data folder (/var/lib/sshfilecopy): settings (passwords encrypted), the key for them, app SSH key, known host keys, key for login cookies.'],
+];
+const HELP_KEYS = [
+  ['Enter / Doppelklick', 'Enter / double-click', 'Öffnen', 'Open'],
+  ['Backspace · Alt+← / →', 'Backspace · Alt+← / →', 'Ordner hoch · Zurück / Vor', 'Folder up · back / forward'],
+  ['Tab', 'Tab', 'Fenster wechseln', 'Switch pane'],
+  ['F1', 'F1', 'Hilfe', 'Help'],
+  ['F2 · F5 · F6 · F7 · Entf', 'F2 · F5 · F6 · F7 · Del', 'Umbenennen · Kopieren · Verschieben · Neuer Ordner · Löschen', 'Rename · Copy · Move · New folder · Delete'],
+  ['Strg+A / C / X / V', 'Ctrl+A / C / X / V', 'Alles markieren / Kopieren / Ausschneiden / Einfügen', 'Select all / Copy / Cut / Paste'],
+  ['Strg+F · Strg+H · Strg+R', 'Ctrl+F · Ctrl+H · Ctrl+R', 'Suchen · Versteckte · Aktualisieren', 'Search · Hidden · Refresh'],
+  ['Strg + / Strg −', 'Ctrl + / Ctrl −', 'Schriftgröße', 'Font size'],
+  ['Diaschau: ← → · Leertaste · 1–4 · O · F · Esc', 'Slideshow: ← → · Space · 1–4 · O · F · Esc', 'Blättern · Pause · 5/10/20/30 s · Reihenfolge · Vollbild · Ende', 'Browse · pause · 5/10/20/30 s · order · full screen · end'],
+];
+// HTML der Hilfe aus HELP_SECTIONS, TOOLS/HELP_TOOLS, HELP_FILES und HELP_KEYS.
+function helpHtml() {
+  const li = (arr) => `<ul>${arr.map(([de, en]) => `<li>${L2(de, en)}</li>`).join('')}</ul>`;
+  let h = `<p class="hint help-intro">${L2('SSH File Copy ist ein Dateimanager für mehrere Linux-PCs über SSH/SFTP – mit Terminal, Editor, Archiven, Diaschau und Proxmox-Steuerung.', 'SSH File Copy is a file manager for several Linux PCs via SSH/SFTP – with terminal, editor, archives, slideshow and Proxmox control.')}</p>`;
+  for (const [de, en, items] of HELP_SECTIONS) {
+    h += `<h3>${L2(de, en)}</h3>`;
+    if (items) { h += li(items); continue; }
+    h += '<div class="help-tools">';
+    for (const tl of TOOLS) {
+      if (tl === '|') continue;
+      const d = HELP_TOOLS[tl.id];
+      if (!d) continue;
+      const icon = tl.special === 'font' ? '<b class="hf">± 15</b>' : svg(tl.icon);
+      const label = tl.special === 'font' ? t('Schrift') : tl.label;
+      h += `<div class="ht"><div class="hi">${icon}</div><div><b>${esc(label)}</b><span>${L2(d[0], d[1])}</span></div></div>`;
+    }
+    h += '</div>';
+  }
+  h += `<h3>${L2('Programmdateien – was macht welche Datei?', 'Program files – what does each file do?')}</h3><table class="help-files">${HELP_FILES.map(([f, de, en]) => `<tr><td><code>${esc(f)}</code></td><td>${L2(de, en)}</td></tr>`).join('')}</table>`;
+  h += `<p class="hint">${L2('SSH File Copy ist freie Software unter der GNU General Public License v3 (oder neuer) – siehe Datei LICENSE. Sie darf genutzt, weitergegeben und verändert werden; veränderte Versionen müssen wieder unter der GPL stehen. Ohne jede Gewährleistung.', 'SSH File Copy is free software under the GNU General Public License v3 (or later) – see the LICENSE file. You may use, share and modify it; modified versions must again be licensed under the GPL. Without any warranty.')}</p>`;
+  h += `<h3>${L2('Tastatur', 'Keyboard')}</h3><table class="help-keys">${HELP_KEYS.map(([kd, ke, dd, de]) => `<tr><td><kbd>${L2(kd, ke)}</kbd></td><td>${L2(dd, de)}</td></tr>`).join('')}</table>`;
+  return h;
+}
+// Hilfe-Fenster öffnen (Knopf „Hilfe“ oder F1).
+function helpDialog() {
+  if (document.querySelector('.modal.help')) return;
+  modal({ title: t('Hilfe – alle Funktionen'), cls: 'wide help', body: `<div class="help-body">${helpHtml()}</div>`, buttons: [{ label: t('Schließen'), cls: 'primary', default: true, value: null }] });
+}
+
+// ------------------------------------------------------------------ Diaschau
+const IMG_RX = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i;
+// Diaschau mit den Bildern des Fensters; startet beim gewählten Bild.
+function slideshowPane(p, startFull) {
+  if (!p || !p.host) return;
+  const imgs = p.visible.filter((x) => !x.dir && IMG_RX.test(x.name));
+  if (!imgs.length) { toast(t('Keine Bilder in diesem Ordner'), 'err'); return; }
+  let start = startFull ? imgs.findIndex((x) => x.full === startFull) : -1;
+  if (start < 0) { const s1 = p.selected().find((x) => IMG_RX.test(x.name)); start = s1 ? imgs.indexOf(s1) : 0; }
+  slideshow(p.host, imgs.map((x) => ({ name: x.name, full: x.full, mtime: x.mtime })), Math.max(0, start), !!startFull || p.selected().some((x) => IMG_RX.test(x.name)));
+}
+// Diaschau eines (nicht geöffneten) Ordners.
+async function slideshowDir(host, dir) {
+  try {
+    const d = await api('ls?' + qs({ host, path: dir }));
+    const imgs = d.entries.filter((x) => !x.dir && IMG_RX.test(x.name) && !x.name.startsWith('.'))
+      .sort((a, b) => a.name.localeCompare(b.name, LOC, { numeric: true, sensitivity: 'base' }))
+      .map((x) => ({ name: x.name, full: join(d.path, x.name), mtime: x.mtime }));
+    if (!imgs.length) { toast(t('Keine Bilder in diesem Ordner'), 'err'); return; }
+    slideshow(host, imgs, 0, false);
+  } catch (e) { toast(e.message, 'err'); }
+}
+/**
+ * Vollbild-Diaschau.
+ * @param {string} host   Rechner-ID
+ * @param {Array<{name, full, mtime}>} list  Bilder (in Namensreihenfolge)
+ * @param {number} start  Index des ersten Bildes in `list`
+ * @param {boolean} fromPick  true = Benutzer hat ein Startbild gewählt → dieses zuerst zeigen
+ * Reihenfolge (LS sfc.ssOrder): 'name' (A–Z), 'new' (neueste zuerst), 'random' (zufällig).
+ */
+function slideshow(host, list, start, fromPick) {
+  const INTS = [5, 10, 20, 30];
+  const ORDERS = [['name', t('A–Z')], ['new', t('Neueste zuerst')], ['random', t('Zufällig')]];
+  let order = ORDERS.some(([k]) => k === LS.get('ssOrder', 'name')) ? LS.get('ssOrder', 'name') : 'name';
+  let imgs = list.slice();
+  let idx = 0, secs = INTS.includes(LS.get('ssInt', 5)) ? LS.get('ssInt', 5) : 5, playing = true, timer = null, hideT = null, shownAt = 0, cur = 0;
+  // Liste neu sortieren; `keep` (Bild-Objekt) bleibt das aktuelle Bild
+  const arrange = (keep) => {
+    imgs = list.slice();
+    if (order === 'new') imgs.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+    if (order === 'random') {
+      for (let i = imgs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [imgs[i], imgs[j]] = [imgs[j], imgs[i]]; }
+      if (keep) { imgs.splice(imgs.indexOf(keep), 1); imgs.unshift(keep); }   // aktuelles Bild bleibt vorne
+    }
+    return keep ? imgs.indexOf(keep) : 0;
+  };
+  idx = arrange(fromPick ? list[start] : null);
+  const url = (i) => 'api/download?' + qs({ host, path: imgs[i].full, inline: 1 });
+  const el = document.createElement('div');
+  el.className = 'ss';
+  el.innerHTML = `<img class="ss-img on" alt=""><img class="ss-img" alt="">
+    <div class="ss-prog"><i></i></div>
+    <div class="ss-top"><span class="ss-name"></span><span class="ss-cnt"></span></div>
+    <button class="ss-nav prev" title="${t('Zurück (←)')}">${svg('back')}</button><button class="ss-nav next" title="${t('Weiter (→)')}">${svg('fwd')}</button>
+    <div class="ss-bar">
+      <button data-a="prev" title="${t('Zurück (←)')}">${svg('back')}</button>
+      <button data-a="play" title="${t('Pause / Weiter (Leertaste)')}">${svg('pause')}</button>
+      <button data-a="next" title="${t('Weiter (→)')}">${svg('fwd')}</button>
+      <span class="ss-sep"></span>
+      ${INTS.map((n) => `<button class="ss-int" data-s="${n}">${n} s</button>`).join('')}
+      <span class="ss-sep"></span>
+      ${ORDERS.map(([k, l]) => `<button class="ss-ord" data-o="${k}" title="${t('Reihenfolge (O wechselt)')}">${l}</button>`).join('')}
+      <span class="ss-sep"></span>
+      <button data-a="fs" title="${t('Vollbild (F)')}">${svg('fullscreen')}</button>
+      <button data-a="close" title="${t('Beenden (Esc)')}">${svg('close')}</button>
+    </div>`;
+  document.body.appendChild(el);
+  const ims = el.querySelectorAll('.ss-img');
+  const prog = $('.ss-prog i', el);
+  const pre = new Image();
+
+  const paintBar = () => {
+    el.querySelectorAll('.ss-int').forEach((b) => b.classList.toggle('on', +b.dataset.s === secs));
+    el.querySelectorAll('.ss-ord').forEach((b) => b.classList.toggle('on', b.dataset.o === order));
+    $('[data-a=play]', el).innerHTML = svg(playing ? 'pause' : 'play');
+    el.classList.toggle('paused', !playing);
+  };
+  const runProg = () => {
+    prog.style.transition = 'none'; prog.style.width = '0%';
+    if (!playing) return;
+    void prog.offsetWidth;
+    prog.style.transition = `width ${secs}s linear`; prog.style.width = '100%';
+  };
+  const schedule = () => { clearTimeout(timer); if (playing) timer = setTimeout(() => show(idx + 1), secs * 1000); runProg(); };
+  const show = (i) => {
+    idx = (i + imgs.length) % imgs.length;
+    const next = ims[1 - cur];
+    const myIdx = idx;
+    next.onload = () => {
+      if (myIdx !== idx) return;
+      ims[cur].classList.remove('on'); next.classList.add('on'); cur = 1 - cur;
+      shownAt = Date.now();
+      schedule();
+    };
+    next.onerror = () => { if (myIdx !== idx) return; toast(t('Bild kann nicht angezeigt werden: {n}', { n: imgs[idx].name }), 'err'); if (imgs.length > 1) setTimeout(() => show(idx + 1), 300); };
+    next.src = url(idx);
+    $('.ss-name', el).textContent = imgs[idx].name;
+    $('.ss-cnt', el).textContent = `${idx + 1} / ${imgs.length}`;
+    if (imgs.length > 1) pre.src = url((idx + 1) % imgs.length);
+    clearTimeout(timer);
+  };
+  const wake = () => { el.classList.add('ui'); clearTimeout(hideT); hideT = setTimeout(() => el.classList.remove('ui'), 2500); };
+  const togglePlay = () => { playing = !playing; paintBar(); schedule(); wake(); };
+  const setSecs = (n) => { secs = n; LS.set('ssInt', n); paintBar(); schedule(); };
+  // Reihenfolge umschalten: das gerade sichtbare Bild bleibt stehen, danach geht es in der neuen Reihenfolge weiter
+  const setOrder = (o) => {
+    const keep = imgs[idx];
+    order = o; LS.set('ssOrder', o);
+    idx = arrange(keep);
+    $('.ss-cnt', el).textContent = `${idx + 1} / ${imgs.length}`;
+    if (imgs.length > 1) pre.src = url((idx + 1) % imgs.length);
+    paintBar(); schedule(); wake();
+  };
+  const fsOn = () => { if (!document.fullscreenElement) el.requestFullscreen?.().catch(() => {}); };
+  const toggleFs = () => { if (document.fullscreenElement) document.exitFullscreen(); else fsOn(); };
+  let wasFs = false;
+  const onFs = () => { if (document.fullscreenElement === el) wasFs = true; else if (wasFs) close(); };
+  const close = () => {
+    clearTimeout(timer); clearTimeout(hideT);
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('fullscreenchange', onFs);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    el.remove();
+  };
+  const onKey = (e) => {
+    const k = e.key;
+    let h = true;
+    if (k === 'Escape') close();
+    else if (k === 'ArrowRight' || k === 'PageDown') { show(idx + 1); wake(); }
+    else if (k === 'ArrowLeft' || k === 'PageUp') { show(idx - 1); wake(); }
+    else if (k === ' ') togglePlay();
+    else if (k === 'Home') show(0);
+    else if (k === 'End') show(imgs.length - 1);
+    else if (k.toLowerCase() === 'f') toggleFs();
+    else if (['1', '2', '3', '4'].includes(k)) setSecs(INTS[+k - 1]);
+    else if (k.toLowerCase() === 'o') setOrder(ORDERS[(ORDERS.findIndex(([x]) => x === order) + 1) % ORDERS.length][0]);
+    else h = false;
+    if (h) { e.preventDefault(); e.stopPropagation(); }
+  };
+  el.querySelectorAll('[data-a]').forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const a = b.dataset.a;
+    if (a === 'prev') show(idx - 1);
+    if (a === 'next') show(idx + 1);
+    if (a === 'play') togglePlay();
+    if (a === 'fs') toggleFs();
+    if (a === 'close') close();
+  }));
+  el.querySelectorAll('.ss-int').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); setSecs(+b.dataset.s); }));
+  el.querySelectorAll('.ss-ord').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); setOrder(b.dataset.o); }));
+  $('.ss-nav.prev', el).onclick = (e) => { e.stopPropagation(); show(idx - 1); wake(); };
+  $('.ss-nav.next', el).onclick = (e) => { e.stopPropagation(); show(idx + 1); wake(); };
+  el.addEventListener('mousemove', wake);
+  el.addEventListener('click', (e) => { if (e.target.classList.contains('ss-img') || e.target === el) togglePlay(); });
+  el.addEventListener('wheel', (e) => { show(idx + (e.deltaY > 0 ? 1 : -1)); wake(); }, { passive: true });
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('fullscreenchange', onFs);
+  fsOn();
+  paintBar();
+  wake();
+  show(idx);
+}
+
+// ------------------------------------------------------------------ Archive
+const ARCH_RX = /\.(tar|tar\.(gz|bz2|xz|zst|lz4|lzma|lz|z)|tgz|tbz2?|txz|tzst|tlz|zip|jar|war|apk|xpi|7z|iso|rar|gz|bz2|xz|zst|lz4|lzma)$/i;
+const isArchive = (n) => ARCH_RX.test(n);
+const archBase = (n) => n.replace(/\.(tar\.(gz|bz2|xz|zst|lz4|lzma|lz|z)|tgz|tbz2?|txz|tzst|tlz|tar|zip|jar|war|apk|xpi|7z|iso|rar|gz|bz2|xz|zst|lz4|lzma)$/i, '') || n;
+
+// Entpack-Auftrag auf dem Server starten.
+async function startExtract(p, e, dst, members, conflict) {
+  try {
+    await api('archive/extract', { json: { host: p.host, path: e.full, dst, members, conflict } });
+    pollJobs();
+  } catch (err) { toast(err.message, 'err'); }
+}
+// Ohne Dialog entpacken: where = "here" (gleicher Ordner) oder "sub" (Ordner mit Archivnamen).
+async function quickExtract(p, e, where) {
+  const dir = dirname(e.full);
+  const dst = where === 'sub' ? join(dir, archBase(e.name)) : dir;
+  if (where === 'sub' && p.entries.some((x) => x.full === dst)) {
+    if (!(await confirm_(t('Entpacken'), `<p>${t('Der Ordner „{d}“ existiert bereits. Gleichnamige Dateien darin überschreiben?', { d: esc(archBase(e.name)) })}</p>`, t('Überschreiben'), true))) return;
+  }
+  startExtract(p, e, dst, [], 'overwrite');
+}
+// Dialog „Entpacken nach …“ (Ziel und Verhalten bei vorhandenen Dateien).
+async function extractDialog(p, e, members) {
+  const dir = dirname(e.full);
+  const sub = join(dir, archBase(e.name));
+  const res = await modal({
+    title: `${t('Entpacken')}: ${e.name}`,
+    body: `<p>${members.length ? t('{n} ausgewählte Einträge', { n: members.length }) : t('Ganzes Archiv')}</p>
+      <div class="field"><label>${t('Ziel')}</label>
+        <div class="radio-row col">
+          <label><input type="radio" name="dst" value="sub" checked> ${t('In Ordner „{d}“', { d: esc(archBase(e.name)) })}</label>
+          <label><input type="radio" name="dst" value="here"> ${t('Hier: {d}', { d: esc(dir) })}</label>
+          <label><input type="radio" name="dst" value="other"> ${t('Anderer Ordner:')}</label>
+        </div>
+        <input class="txt x-dir" spellcheck="false" value="${esc(sub)}" style="margin-top:6px"></div>
+      <div class="field"><label>${t('Vorhandene Dateien')}</label>
+        <div class="radio-row">
+          <label><input type="radio" name="cf" value="overwrite" checked> ${t('Überschreiben')}</label>
+          <label><input type="radio" name="cf" value="skip"> ${t('Überspringen')}</label>
+        </div></div>`,
+    buttons: [{ label: t('Abbrechen'), value: null }, { label: t('Entpacken'), cls: 'primary', default: true, value: (m) => ({ dst: $('.x-dir', m).value.trim(), conflict: $('input[name=cf]:checked', m).value }) }],
+    onOpen: (m) => {
+      const inp = $('.x-dir', m);
+      m.querySelectorAll('input[name=dst]').forEach((r) => (r.onchange = () => {
+        if (r.value === 'sub') inp.value = sub;
+        if (r.value === 'here') inp.value = dir;
+        if (r.value === 'other') { inp.focus(); inp.select(); }
+      }));
+      inp.addEventListener('input', () => { $('input[name=dst][value=other]', m).checked = true; });
+    },
+  });
+  if (!res || !res.dst) return;
+  startExtract(p, e, res.dst, members, res.conflict);
+}
+
+// Archivansicht: Inhalt als Baum, Ordner durchblättern, Einträge anhaken, Dateien ansehen, entpacken.
+async function openArchive(p, e) {
+  if (!e) return;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal wide arch">
+    <h2>${svg('pack').replace('<svg', '<svg class="h-ic"')} ${esc(e.name)}<small>${esc(hostById(p.host)?.name)}: ${esc(dirname(e.full))}</small></h2>
+    <div class="ar-bar">
+      <button class="nbtn ar-up" title="${t('Übergeordneter Ordner')}">${svg('up')}</button>
+      <div class="ar-path"></div>
+      <input class="ar-filter" placeholder="${t('Filtern …')}" spellcheck="false">
+    </div>
+    <div class="ar-cols"><div><input type="checkbox" class="ar-all" title="${t('Alle markieren')}"></div><div>${t('Name')}</div><div class="r">${t('Größe')}</div><div class="r">${t('Geändert')}</div></div>
+    <div class="ar-list"><div class="loading">${t('Lade …')}</div></div>
+    <div class="mf"><span class="ar-info hint"></span><span style="flex:1"></span>
+      <button class="btn" data-a="close">${t('Schließen')}</button>
+      <button class="btn" data-a="xsel" disabled>${t('Auswahl entpacken …')}</button>
+      <button class="btn" data-a="xhere">${t('Hier entpacken')}</button>
+      <button class="btn primary" data-a="xall">${t('Entpacken nach …')}</button></div>
+  </div>`;
+  $('#modalRoot').appendChild(bg);
+  const list = $('.ar-list', bg);
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (ev) => {
+    if (document.querySelectorAll('#modalRoot > *').length > 1) return;
+    if (ev.key === 'Escape') { ev.stopPropagation(); close(); }
+    if (ev.key === 'Backspace' && ev.target.tagName !== 'INPUT') { ev.preventDefault(); goUp(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  bg.addEventListener('mousedown', (ev) => { if (ev.target === bg) bg._down = true; });
+  bg.addEventListener('mouseup', (ev) => { if (ev.target === bg && bg._down) close(); bg._down = false; });
+  $('[data-a=close]', bg).onclick = close;
+
+  let data;
+  try { data = await api('archive/list?' + qs({ host: p.host, path: e.full })); }
+  catch (err) { list.innerHTML = `<div class="err">${esc(err.message)}</div>`; return; }
+
+  // Baum aus den Pfaden aufbauen
+  const root = { name: '', path: '', dir: true, kids: new Map() };
+  let nFiles = 0, total = 0;
+  for (const en of data.entries) {
+    const parts = en.name.replace(/\/+$/, '').split('/').filter(Boolean);
+    let node = root;
+    parts.forEach((part, i) => {
+      const last = i === parts.length - 1;
+      let k = node.kids.get(part);
+      if (!k) {
+        k = { name: part, path: parts.slice(0, i + 1).join('/'), dir: !last || en.dir, kids: new Map(), size: 0, mtime: 0 };
+        node.kids.set(part, k);
+      }
+      if (last) { k.dir = en.dir || k.kids.size > 0; k.size = en.size; k.mtime = en.mtime; k.packed = en.packed; }
+      else k.dir = true;
+      node = k;
+    });
+    if (!en.dir) { nFiles++; total += en.size || 0; }
+  }
+  // Ordner, die nur aus Unterpfaden bestehen, haben Kinder → dir=true
+  let cwd = root;
+  const sel = new Set();
+  const goUp = () => { if (cwd !== root) { const pp = cwd.path.split('/').slice(0, -1).join('/'); cwd = find(pp); draw(); } };
+  const find = (path) => { let n = root; for (const part of path.split('/').filter(Boolean)) n = n.kids.get(part) || n; return n; };
+  $('.ar-up', bg).onclick = goUp;
+  $('.ar-info', bg).textContent = t('{n} Dateien · {s} entpackt', { n: nFiles, s: fmtSize(total) }) + (data.truncated ? t(' (gekürzt)') : '');
+  const fb = $('.ar-filter', bg);
+  fb.oninput = () => draw();
+
+  const memberOf = (n) => n.path + (n.dir ? '/' : '');
+  const updBtns = () => {
+    const b = $('[data-a=xsel]', bg);
+    b.disabled = !sel.size;
+    b.textContent = sel.size ? t('Auswahl entpacken ({n}) …', { n: sel.size }) : t('Auswahl entpacken …');
+  };
+  const draw = () => {
+    const crumbs = ['<span data-p="">/</span>'].concat(cwd.path.split('/').filter(Boolean).map((x, i, a) => `<span data-p="${esc(a.slice(0, i + 1).join('/'))}">${esc(x)}</span>`));
+    $('.ar-path', bg).innerHTML = crumbs.join('<i>›</i>');
+    $('.ar-path', bg).querySelectorAll('span').forEach((s) => (s.onclick = () => { cwd = find(s.dataset.p); draw(); }));
+    const f = fb.value.trim().toLowerCase();
+    let items;
+    if (f) {
+      items = [];
+      const walk = (n) => { for (const k of n.kids.values()) { if (k.name.toLowerCase().includes(f)) items.push(k); if (items.length < 3000) walk(k); } };
+      walk(cwd);
+    } else items = [...cwd.kids.values()];
+    items.sort((a, b) => (a.dir !== b.dir ? (a.dir ? -1 : 1) : a.name.localeCompare(b.name, LOC, { numeric: true })));
+    list.innerHTML = items.map((n) => `<div class="ar-row${n.dir ? ' is-dir' : ''}${sel.has(memberOf(n)) ? ' sel' : ''}" data-p="${esc(n.path)}">
+        <div><input type="checkbox" ${sel.has(memberOf(n)) ? 'checked' : ''}></div>
+        <div class="nm"><span class="ficon ${n.dir ? 'dir' : 'file ' + extClass(n.name)}">${svg(n.dir ? 'folder' : 'file')}</span><span class="${n.dir ? '' : extClass(n.name)}">${esc(n.name)}</span>${f && n.path !== n.name ? `<small>${esc(dirname('/' + n.path))}</small>` : ''}</div>
+        <div class="r">${n.dir ? '' : n.packed ? '' : fmtSize(n.size)}</div><div class="r">${fmtDate(n.mtime)}</div></div>`).join('') ||
+      `<div class="empty">${f ? t('Keine Treffer.') : t('Leer')}</div>`;
+    $('.ar-all', bg).checked = items.length > 0 && items.every((n) => sel.has(memberOf(n)));
+    $('.ar-all', bg).onchange = (ev) => { items.forEach((n) => (ev.target.checked ? sel.add(memberOf(n)) : sel.delete(memberOf(n)))); draw(); };
+    list.querySelectorAll('.ar-row').forEach((r) => {
+      const n = find(r.dataset.p);
+      const cb = $('input', r);
+      cb.onchange = () => { cb.checked ? sel.add(memberOf(n)) : sel.delete(memberOf(n)); r.classList.toggle('sel', cb.checked); updBtns(); };
+      r.onclick = (ev) => { if (ev.target !== cb) { cb.checked = !cb.checked; cb.onchange(); } };
+      r.ondblclick = () => { if (n.dir) { cwd = n; fb.value = ''; draw(); } else viewMember(n); };
+    });
+    updBtns();
+  };
+  const viewMember = async (n) => {
+    const url = 'api/archive/cat?' + qs({ host: p.host, path: e.full, member: data.kind === 'single' ? n.name : n.path });
+    if (/\.(png|jpe?g|gif|webp|bmp|ico|svg)$/i.test(n.name)) {
+      modal({ title: n.name, cls: 'wide', body: `<div class="preview"><img src="${url}" alt=""></div>`, buttons: [{ label: t('Schließen'), cls: 'primary', default: true, value: null }] });
+      return;
+    }
+    try {
+      const r = await fetch(url);
+      if (!r.ok) { let m = t('Fehler {n}', { n: r.status }); try { m = (await r.json()).error || m; } catch { /* */ } throw new Error(m); }
+      const ct = r.headers.get('Content-Type') || '';
+      if (!ct.startsWith('text/')) { toast(t('Binärdatei – zum Ansehen bitte entpacken'), 'err'); return; }
+      const txt = await r.text();
+      modal({ title: n.name, cls: 'wide', body: `<pre class="ar-view">${esc(txt)}</pre>`, buttons: [{ label: t('Schließen'), cls: 'primary', default: true, value: null }] });
+    } catch (err) { toast(err.message, 'err'); }
+  };
+  $('[data-a=xall]', bg).onclick = () => { close(); extractDialog(p, e, []); };
+  $('[data-a=xhere]', bg).onclick = () => { close(); quickExtract(p, e, 'here'); };
+  $('[data-a=xsel]', bg).onclick = () => { const m = [...sel]; close(); extractDialog(p, e, data.kind === 'single' ? [] : m); };
+  draw();
+}
+
+// Dialog „Packen“: Format (nur vorhandene Programme), Name und Zielordner; fragt vor dem Überschreiben.
+async function packDialog() {
+  const p = AP();
+  const sel = p.selected();
+  if (!sel.length) return;
+  let tools = null;
+  const defName = sel.length === 1 ? sel[0].name : (basename(p.path) === '/' ? 'archiv' : basename(p.path));
+  const FMTS = ['tar.gz', 'zip', '7z', 'tar.xz', 'tar.bz2', 'tar.zst', 'tar'];
+  let fmt = LS.get('packFmt', 'tar.gz');
+  const res = await modal({
+    title: t('Packen (Archiv erstellen)'),
+    body: `<p>${sel.length === 1 ? `„${esc(sel[0].name)}“` : t('{n} Elemente', { n: sel.length })}</p>
+      <div class="field"><label>${t('Format')}</label><div class="radio-row fmts">${FMTS.map((f) => `<label data-f="${f}"><input type="radio" name="fmt" value="${f}" ${f === fmt ? 'checked' : ''}> ${f}</label>`).join('')}</div>
+        <div class="hint fmt-hint">${t('Prüfe vorhandene Programme …')}</div></div>
+      <div class="frow"><div class="field"><label>${t('Archivname')}</label><input class="txt p-name" spellcheck="false" value="${esc(defName)}.${fmt}"></div></div>
+      <div class="field"><label>${t('Speichern in Ordner')}</label><input class="txt p-dir" spellcheck="false" value="${esc(p.path)}"></div>`,
+    buttons: [{ label: t('Abbrechen'), value: null }, { label: t('Packen'), cls: 'primary', default: true, value: (m) => ({ fmt: $('input[name=fmt]:checked', m).value, name: $('.p-name', m).value.trim(), dir: $('.p-dir', m).value.trim() }) }],
+    onOpen: (m) => {
+      const nameIn = $('.p-name', m);
+      const setExt = (f) => {
+        const base = nameIn.value.replace(/\.(tar\.(gz|bz2|xz|zst)|tar|zip|7z)$/i, '');
+        nameIn.value = base + '.' + f;
+      };
+      m.querySelectorAll('input[name=fmt]').forEach((r) => (r.onchange = () => setExt(r.value)));
+      api('archive/tools?' + qs({ host: p.host })).then((d) => {
+        tools = d.pack;
+        const missing = [];
+        m.querySelectorAll('.fmts label').forEach((l) => {
+          const ok = tools[l.dataset.f];
+          $('input', l).disabled = !ok;
+          l.classList.toggle('dis', !ok);
+          if (!ok) missing.push(l.dataset.f);
+        });
+        const cur = $('input[name=fmt]:checked', m);
+        if (cur && cur.disabled) { const first = m.querySelector('input[name=fmt]:not(:disabled)'); if (first) { first.checked = true; setExt(first.value); } }
+        $('.fmt-hint', m).textContent = missing.length ? t('Auf {h} nicht verfügbar: {f} (Programm fehlt)', { h: hostById(p.host)?.name, f: missing.join(', ') }) : '';
+      }).catch((err) => { $('.fmt-hint', m).textContent = err.message; });
+      setTimeout(() => { const v = nameIn.value; const i = v.indexOf('.' + fmt); nameIn.focus(); nameIn.setSelectionRange(0, i > 0 ? i : v.length); }, 30);
+    },
+  });
+  if (!res || !res.name) return;
+  if (res.name.includes('/')) return toast(t('Der Name darf kein „/“ enthalten'), 'err');
+  LS.set('packFmt', res.fmt);
+  const dir = res.dir || p.path;
+  let overwrite = false;
+  try {
+    const ex = await api('exists', { json: { host: p.host, dir, names: [res.name] } });
+    if (ex.existing.length) {
+      if (!(await confirm_(t('Bereits vorhanden'), `<p>${t('„{n}“ existiert bereits. Überschreiben?', { n: esc(res.name) })}</p>`, t('Überschreiben'), true))) return;
+      overwrite = true;
+    }
+    await api('archive/pack', { json: { host: p.host, paths: sel.map((x) => x.full), fmt: res.fmt, name: res.name, dst_dir: ex.dir, overwrite } });
+    pollJobs();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+$('#btnConfig').onclick = () => configDialog();
+
+// Rechnerliste neu laden und alles neu zeichnen.
+async function reloadHosts() {
+  try { S.hosts = (await api('hosts')).hosts; } catch { S.hosts = []; }
+  S.panes.forEach((p) => { if (p.host && !hostById(p.host)) { p.host = null; p.persist(); } p.render(); });
+  renderSidebar(); updateUI();
+  pingHosts();
+}
+
+// ------------------------------------------------------------------ Anmeldung
+function showLogin() {
+  if ($('.login')) return;
+  const d = document.createElement('div');
+  d.className = 'login';
+  d.innerHTML = `<form><h1>SSH File Copy</h1><div class="field"><label>${t('Passwort')}</label><input type="password" autofocus></div><div class="out"></div><button class="btn primary" style="width:100%;margin-top:8px">${t('Anmelden')}</button></form>`;
+  document.body.appendChild(d);
+  $('input', d).focus();
+  $('form', d).onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('auth/login', { json: { password: $('input', d).value } }); d.remove(); init(); }
+    catch (err) { $('.out', d).innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+  };
+}
+
+// ------------------------------------------------------------------ Terminal (SSH-Shell im Browser)
+const TERM = { sessions: [], active: null, size: LS.get('tmSize', 15), mode: LS.get('tmMode', 'max'), el: null };
+window.TERM_READY = true;
+
+// Farbschemata für xterm.js – passend zum dunklen bzw. hellen Design
+const XTERM_DARK = {
+  background: '#161616', foreground: '#e8e8e8', cursor: '#ffffff', cursorAccent: '#161616',
+  selectionBackground: '#3d5a8a', black: '#1e1e1e', brightBlack: '#6b7280',
+  red: '#ff6b7a', green: '#5fd38d', yellow: '#ffd479', blue: '#79a7ff', magenta: '#d7a6ff', cyan: '#5fd3d3', white: '#e8e8e8',
+  brightRed: '#ff8b97', brightGreen: '#8ae6ad', brightYellow: '#ffe19c', brightBlue: '#a2c2ff', brightMagenta: '#e5c4ff', brightCyan: '#8ae6e6', brightWhite: '#ffffff',
+};
+const XTERM_LIGHT = {
+  background: '#fbfbfc', foreground: '#1f2328', cursor: '#1f2328', cursorAccent: '#fbfbfc',
+  selectionBackground: '#b6d0f7', black: '#1f2328', brightBlack: '#6e7781',
+  red: '#c4182b', green: '#116329', yellow: '#8a5a00', blue: '#0b56c8', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',
+  brightRed: '#a40e26', brightGreen: '#1a7f37', brightYellow: '#9a6700', brightBlue: '#0550ae', brightMagenta: '#6639ba', brightCyan: '#3192aa', brightWhite: '#8c959f',
+};
+// xterm-Farbschema passend zum Design.
+function termTheme() { return themeResolved() === 'light' ? XTERM_LIGHT : XTERM_DARK; }
+
+// Text in die Zwischenablage (Fallback ohne HTTPS über execCommand).
+function termCopy(text) {
+  if (!text) return;
+  if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).catch(() => {}); return; }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch { /* */ }
+  ta.remove();
+}
+
+// Terminal-Fenster (einmalig) aufbauen: Reiter, Schriftgröße, Kopieren/Einfügen, Andocken.
+function termBuild() {
+  if (TERM.el) return TERM.el;
+  const bg = document.createElement('div');
+  bg.className = 'tm-bg';
+  bg.hidden = true;
+  bg.innerHTML = `<div class="tm">
+    <div class="tm-head">
+      <div class="tm-tabs"></div>
+      <button class="tm-add" title="${t('Neues Terminal')}">${svg('plus')}</button>
+      <span class="tm-sp"></span>
+      <div class="fsz tm-fsz" title="${t('Schriftgröße')}"><div class="fb"><button data-d="-1">−</button><b class="tm-szv">${TERM.size}</b><button data-d="1">+</button></div></div>
+      <button class="tm-btn" data-a="copy" title="${t('Markierung kopieren (Strg+Umschalt+C)')}">${svg('copy')}</button>
+      <button class="tm-btn" data-a="paste" title="${t('Einfügen (Strg+Umschalt+V)')}">${svg('paste')}</button>
+      <button class="tm-btn" data-a="mode" title="${t('Vollbild / unten andocken')}">${svg('dual')}</button>
+      <button class="tm-btn" data-a="hide" title="${t('Ausblenden (Sitzungen laufen weiter)')}">${svg('minus')}</button>
+    </div>
+    <div class="tm-body"></div>
+    <div class="tm-foot"><span class="tm-info"></span><span class="tm-sp"></span><span>${t('Strg+C kopiert, wenn etwas markiert ist · Strg+V / Strg+Umschalt+V fügt ein · Rechtsklick = Einfügen')}</span></div>
+  </div>`;
+  $('#termRoot').appendChild(bg);
+  TERM.el = bg;
+  $('.tm-add', bg).onclick = (ev) => {
+    const items = S.hosts.map((h) => ['term', h.name, () => termNew(h.id, AP().host === h.id ? AP().path : '')]);
+    popMenu(ev, items);
+  };
+  bg.querySelectorAll('.tm-fsz button').forEach((b) => (b.onclick = () => {
+    TERM.size = Math.max(9, Math.min(32, TERM.size + +b.dataset.d));
+    LS.set('tmSize', TERM.size);
+    $('.tm-szv', bg).textContent = TERM.size;
+    TERM.sessions.forEach((s) => { s.term.options.fontSize = TERM.size; });
+    termFit();
+  }));
+  bg.querySelector('[data-a=copy]').onclick = () => { const s = TERM.active; if (s) { termCopy(s.term.getSelection()); s.term.focus(); } };
+  bg.querySelector('[data-a=paste]').onclick = async () => {
+    const s = TERM.active;
+    if (!s) return;
+    try { s.term.paste(await navigator.clipboard.readText()); }
+    catch { toast(t('Bitte Strg+V im Terminal drücken (Browser erlaubt den Zugriff nur über die Tastatur)')); }
+    s.term.focus();
+  };
+  bg.querySelector('[data-a=mode]').onclick = () => { TERM.mode = TERM.mode === 'max' ? 'dock' : 'max'; LS.set('tmMode', TERM.mode); termLayout(); };
+  bg.querySelector('[data-a=hide]').onclick = () => termShow(false);
+  window.addEventListener('resize', () => termFit());
+  return bg;
+}
+
+// Vollbild oder unten angedockt.
+function termLayout() {
+  const bg = TERM.el;
+  if (!bg) return;
+  bg.classList.toggle('dock', TERM.mode === 'dock');
+  document.body.classList.toggle('tm-docked', TERM.mode === 'dock' && !bg.hidden);
+  setTimeout(termFit, 30);
+}
+// Terminal-Fenster ein-/ausblenden (Sitzungen laufen weiter).
+function termShow(on) {
+  const bg = termBuild();
+  bg.hidden = !on;
+  termLayout();
+  if (on && TERM.active) setTimeout(() => TERM.active.term.focus(), 40);
+  updateUI();
+}
+// Terminalgröße an das Fenster anpassen.
+function termFit() {
+  const s = TERM.active;
+  if (!s || TERM.el.hidden) return;
+  try { s.fit.fit(); } catch { /* */ }
+}
+
+// Letzte Zahl einer IPv4-Adresse (für die Reiter-Markierung).
+function ipOctet(h) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(h || '').trim());
+  return m ? m[4] : '';
+}
+
+// Reiter der Terminal-Sitzungen zeichnen.
+function termRenderTabs() {
+  const box = $('.tm-tabs', TERM.el);
+  box.innerHTML = '';
+  for (const s of TERM.sessions) {
+    const tab = document.createElement('div');
+    tab.className = 'tm-tab' + (s === TERM.active ? ' on' : '') + (s.alive ? '' : ' dead');
+    const oct = ipOctet(hostById(s.host)?.host);
+    tab.innerHTML = `<i></i><span>${esc(s.title)}</span>${oct ? `<b class="ip" title="${esc(hostById(s.host).host)}">${oct}</b>` : ''}<button title="${t('Terminal schließen')}">×</button>`;
+    tab.onclick = () => termActivate(s);
+    $('button', tab).onclick = (ev) => { ev.stopPropagation(); termClose(s); };
+    box.appendChild(tab);
+  }
+  const s = TERM.active;
+  $('.tm-info', TERM.el).textContent = s ? `${hostById(s.host)?.user || ''}@${hostById(s.host)?.host || ''} · ${s.term.cols}×${s.term.rows}${s.alive ? '' : t(' · getrennt – Enter verbindet neu')}` : '';
+}
+
+// Sitzung in den Vordergrund holen.
+function termActivate(s) {
+  TERM.active = s;
+  TERM.sessions.forEach((x) => (x.el.hidden = x !== s));
+  termRenderTabs();
+  setTimeout(() => { termFit(); s.term.focus(); }, 20);
+}
+
+// Sitzung schließen (mit Rückfrage, wenn sie noch läuft).
+function termClose(s) {
+  if (s.alive && !window.confirm(t('Terminal „{n}“ schließen? Laufende Programme werden beendet.', { n: s.title }))) return;
+  s.closing = true;
+  try { s.ws && s.ws.close(); } catch { /* */ }
+  s.term.dispose();
+  s.el.remove();
+  TERM.sessions = TERM.sessions.filter((x) => x !== s);
+  if (TERM.active === s) TERM.active = TERM.sessions[TERM.sessions.length - 1] || null;
+  if (TERM.active) termActivate(TERM.active);
+  else { termRenderTabs(); termShow(false); }
+}
+
+// WebSocket zur Shell öffnen; Größe und Eingaben laufen als JSON, Ausgaben binär.
+function termConnect(s) {
+  const base = location.pathname.replace(/[^/]*$/, '');
+  const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base}api/term?` +
+    qs({ host: s.host, path: s.path || '', cols: s.term.cols, rows: s.term.rows });
+  const ws = new WebSocket(url);
+  ws.binaryType = 'arraybuffer';
+  s.ws = ws;
+  ws.onopen = () => { s.alive = true; termRenderTabs(); ws.send(JSON.stringify({ t: 'r', c: s.term.cols, r: s.term.rows })); };
+  ws.onmessage = (ev) => s.term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
+  ws.onclose = () => {
+    if (s.closing) return;
+    s.alive = false;
+    s.term.write('\r\n\x1b[90m[' + t('getrennt – Enter drücken für neue Verbindung') + ']\x1b[0m\r\n');
+    termRenderTabs();
+  };
+}
+
+// Neue Terminal-Sitzung zu einem Rechner (optional in einem Ordner).
+function termNew(hostId, path) {
+  const h = hostById(hostId);
+  if (!h) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
+  termBuild();
+  const el = document.createElement('div');
+  el.className = 'tm-term';
+  $('.tm-body', TERM.el).appendChild(el);
+  const term = new Terminal({
+    fontSize: TERM.size,
+    fontFamily: '"DejaVu Sans Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace',
+    cursorBlink: true,
+    scrollback: 10000,
+    allowProposedApi: true,
+    macOptionIsMeta: true,
+    rightClickSelectsWord: false,
+    theme: termTheme(),
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  try { const u = new Unicode11Addon.Unicode11Addon(); term.loadAddon(u); term.unicode.activeVersion = '11'; } catch { /* */ }
+  try { term.loadAddon(new WebLinksAddon.WebLinksAddon()); } catch { /* */ }
+  term.open(el);
+  const n = TERM.sessions.filter((x) => x.host === hostId).length;
+  const s = { host: hostId, path, term, fit, el, alive: false, title: h.name + (n ? ` (${n + 1})` : '') };
+  TERM.sessions.push(s);
+
+  term.attachCustomKeyEventHandler((ev) => {
+    if (ev.type !== 'keydown') return true;
+    const k = ev.key.toLowerCase();
+    if (ev.ctrlKey && ev.shiftKey && k === 'c') { termCopy(term.getSelection()); ev.preventDefault(); return false; }
+    if (ev.ctrlKey && !ev.shiftKey && k === 'c' && term.hasSelection()) { termCopy(term.getSelection()); term.clearSelection(); ev.preventDefault(); return false; }
+    if (ev.ctrlKey && k === 'v') return false;   // Browser löst „paste“ aus → xterm fügt ein
+    if (!s.alive && ev.key === 'Enter') { term.write('\r\n'); termConnect(s); return false; }
+    return true;
+  });
+  term.onData((d) => { if (s.alive && s.ws.readyState === 1) s.ws.send(JSON.stringify({ t: 'i', d })); });
+  term.onBinary((d) => { if (s.alive && s.ws.readyState === 1) s.ws.send(Uint8Array.from(d, (c) => c.charCodeAt(0))); });
+  term.onResize(({ cols, rows }) => { if (s.alive && s.ws.readyState === 1) s.ws.send(JSON.stringify({ t: 'r', c: cols, r: rows })); termRenderTabs(); });
+  term.onTitleChange((t) => { if (t) { s.title = t.length > 40 ? t.slice(0, 40) + '…' : t; termRenderTabs(); } });
+  el.addEventListener('contextmenu', async (ev) => {
+    ev.preventDefault();
+    if (term.hasSelection()) { termCopy(term.getSelection()); term.clearSelection(); toast(t('Kopiert')); return; }
+    try { term.paste(await navigator.clipboard.readText()); } catch { toast(t('Einfügen mit Strg+V')); }
+  });
+
+  termShow(true);
+  termActivate(s);
+  try { fit.fit(); } catch { /* */ }
+  termConnect(s);
+}
+
+// Knopf „Terminal“: ein-/ausblenden oder erste Sitzung öffnen.
+function termOpen() {
+  const p = AP();
+  if (TERM.el && !TERM.el.hidden && TERM.sessions.length) { termShow(false); return; }
+  if (TERM.sessions.length) { termShow(true); return; }
+  if (p && p.host) termNew(p.host, p.path);
+  else if (S.hosts.length) termNew(S.hosts[0].id, '');
+}
+
+// ------------------------------------------------------------------ Start
+async function init() {
+  const st = await api('auth/state').catch(() => ({ ok: true, setup: true }));
+  if (st.lang && st.lang !== LANG) { LS.set('lang', st.lang); location.reload(); return; }
+  if (st.theme && st.theme !== THEME.pref) applyTheme(st.theme);
+  if (!st.setup) { await setupDialog(); return; }
+  if (!st.ok) { showLogin(); return; }
+  await reloadHosts();
+  reloadLinks();
+  for (const p of S.panes) {
+    if (p.host && hostById(p.host)) p.open(p.path || hostById(p.host).start || '~', { push: true });
+    else p.render();
+  }
+  if (!S.hosts.length) configDialog('new');
+  else if (!S.panes[0].host) S.panes[0].setHost(S.hosts[0].id);
+  pollJobs();
+  pvePoll();
+}
+
+S.panes = [new Pane(0), new Pane(1)];
+buildToolbar();
+layoutPanes();
+init();

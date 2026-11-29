@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SSH File Copy – Copyright (C) 2026 kamm3330 and contributors (siehe LICENSE)
+[Unit]
+Description=SSH File Copy – Web-Dateimanager (SFTP)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=sshfilecopy
+StateDirectoryMode=0700
+Environment=SFC_DATA=/var/lib/sshfilecopy
+Environment=SFC_WEB=/usr/share/sshfilecopy/www
+Environment=SFC_LISTEN=127.0.0.1
+Environment=SFC_PORT=8096
+Environment=HOME=/var/lib/sshfilecopy
+ExecStart=/usr/bin/python3 /usr/lib/sshfilecopy/sshfilecopy.py
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

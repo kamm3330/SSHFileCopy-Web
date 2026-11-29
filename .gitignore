@@ -1,0 +1,17 @@
+# Laufzeit / Build
+__pycache__/
+*.pyc
+dist/
+node_modules/
+
+# Lokale Daten und Geheimnisse – niemals einchecken
+config.json
+store.key
+session.key
+id_ed25519*
+known_hosts
+*.tmp
+
+# private Design-Vorlagen
+/sshfilecopy.png
+/edit.png

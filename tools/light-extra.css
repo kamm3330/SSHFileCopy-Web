@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   Handgesetzte Korrekturen für das helle Design. Wird von tools/make_light_theme.py
+   unverändert an web/theme-light.css angehängt. */
+
+/* Statusfarben: im hellen Design kräftig statt dunkel (Punkte sollen leuchten) */
+html[data-theme=light] { --ok: #1f9d55; --danger: #d6293e; }
+html[data-theme=light] .side-item .dot.on { background: #22b35e; box-shadow: 0 0 5px #22b35e88; }
+html[data-theme=light] .side-item .dot.up { background: #7fd3a1; }
+html[data-theme=light] .pv-dot.run { background: #22b35e; box-shadow: 0 0 5px #22b35e88; }
+html[data-theme=light] .pv-dot.stop { background: #e5484d; box-shadow: 0 0 4px #e5484d77; }
+html[data-theme=light] .tm-tab i { background: #22b35e; }
+
+/* Seitenleiste leicht abgesetzt */
+html[data-theme=light] #sidebar { background: #f1f3f6; border-right: 1px solid #dde1e7; }
+html[data-theme=light] .side-item:hover { background: #e4e8ee; }
+html[data-theme=light] .side-item.active { background: #e2eafa; }
+
+/* Symbole: kräftige, mittelhelle Farben wie in gängigen Dateimanagern */
+html[data-theme=light] .ficon.dir svg { fill: #e7a521; }
+html[data-theme=light] .ficon.file svg { fill: #7d8591; }
+html[data-theme=light] .ficon.ft-img svg { fill: #9b4fd6; }
+html[data-theme=light] .ficon.ft-vid svg { fill: #d6336c; }
+html[data-theme=light] .ficon.ft-aud svg { fill: #0f9d8f; }
+html[data-theme=light] .ficon.ft-arc svg { fill: #e8590c; }
+html[data-theme=light] .ficon.ft-code svg { fill: #1c7ed6; }
+html[data-theme=light] .ficon.ft-doc svg { fill: #b08900; }
+html[data-theme=light] .ficon.ft-exe svg { fill: #2b8a3e; }
+html[data-theme=light] .row.is-dir .name span:not(.lt):not(.sub),
+html[data-theme=light] .ar-row.is-dir .nm span:not(.ficon) { color: #6b4a00; }
+html[data-theme=light] .modal.arch .h-ic { fill: #e8590c; }
+
+/* Hauptknöpfe klassisch blau mit weißer Schrift */
+html[data-theme=light] .btn.primary { background: #2f6fd6; border-color: #2a62bf; color: #fff; }
+html[data-theme=light] .btn.primary:hover { background: #2861c4; }
+html[data-theme=light] .btn.primary.danger, html[data-theme=light] .btn.primary.danger:hover { background: #d6293e; border-color: #b81f33; color: #fff; }
+html[data-theme=light] .ss-bar .ss-int.on { color: #fff; }
+
+/* Proxmox-Leiste und Werkzeugleiste */
+html[data-theme=light] #pvebar { background: #eef1f5; }
+html[data-theme=light] .pv-meter i.lo { background: #22b35e; }
+html[data-theme=light] .pv-node b.lo { color: #1f9d55; }
+
+/* Abdunklung hinter Dialogen etwas heller */
+html[data-theme=light] .modal-bg { background: #0f172a66; }
+html[data-theme=light] .modal { box-shadow: 0 20px 50px #0f172a40; }
+html[data-theme=light] #ctxmenu, html[data-theme=light] #jobs, html[data-theme=light] .toast { box-shadow: 0 8px 24px #0f172a2e; }
+html[data-theme=light] .pv-meter i.mid { background: #e8a317; }
+html[data-theme=light] .pv-node b.mid { color: #b97c00; }
+html[data-theme=light] .pv-meter i.hi { background: #e5484d; }
+html[data-theme=light] .pv-node b.hi { color: #d6293e; }
