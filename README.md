@@ -41,8 +41,8 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 ### Installation (Debian / Ubuntu)
 
 ```bash
-git clone https://github.com/kamm3330/sshfilecopy.git
-cd sshfilecopy
+git clone https://github.com/kamm3330/SSHFileCopy-Web.git
+cd SSHFileCopy-Web
 sudo sh deploy/install.sh
 ```
 
@@ -137,8 +137,8 @@ shut down VMs.
 ### Installation (Debian / Ubuntu)
 
 ```bash
-git clone https://github.com/kamm3330/sshfilecopy.git
-cd sshfilecopy
+git clone https://github.com/kamm3330/SSHFileCopy-Web.git
+cd SSHFileCopy-Web
 sudo sh deploy/install.sh
 ```
 
