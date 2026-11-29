@@ -1,6 +1,6 @@
 # SSH File Copy – Dateimanager für mehrere Linux-PCs im Browser / Web file manager for several Linux PCs
 
-![SSH File Copy – dunkles Design](docs/screenshot-dark.png)
+![SSH File Copy – im Einsatz mit Proxmox-Leiste und CPU-Last](docs/screenshot-proxmox-live.png)
 
 **[Deutsch](#deutsch)** · **[English](#english)**
 
@@ -34,9 +34,11 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **Deutsch / Englisch**, **helles / dunkles / automatisches Design**
 - Eingebaute **Hilfe** (F1) mit Beschreibung aller Funktionen
 
-| Hell | Archiv | Hilfe |
+| Zwei Fenster (dunkel) | Hell | Archiv |
 |---|---|---|
-| ![hell](docs/screenshot-light.png) | ![Archiv](docs/screenshot-archiv.png) | ![Hilfe](docs/screenshot-hilfe.png) |
+| ![dunkel](docs/screenshot-dark.png) | ![hell](docs/screenshot-light.png) | ![Archiv](docs/screenshot-archiv.png) |
+| **Hilfe** | **Proxmox-Einstellungen** | |
+| ![Hilfe](docs/screenshot-hilfe.png) | ![Proxmox](docs/screenshot-proxmox.png) | |
 
 ### Installation (Debian / Ubuntu)
 
@@ -133,6 +135,8 @@ shut down VMs.
 - Recursive search, permissions (also recursive), list/tiles, font size, hidden files
 - **German / English**, **light / dark / automatic theme**
 - Built-in **help** (F1) describing every function
+
+![Screenshots](docs/screenshot-light.png)
 
 ### Installation (Debian / Ubuntu)
 
