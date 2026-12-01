@@ -400,6 +400,7 @@ const I18N_EN = {
   'Drop Save – hier abgelegte Dateien/Ordner werden verschlüsselt in das 7z-Archiv aufgenommen:': 'Drop Save – files/folders dropped here are added encrypted to the 7z archive:',
   'Drop Save – noch nicht eingerichtet. Klick = Einstellungen (Config → Drop Save)': 'Drop Save – not configured yet. Click = settings (Config → Drop Save)',
   'Drop Save ist noch nicht eingerichtet (Config → Drop Save)': 'Drop Save is not configured yet (Config → Drop Save)',
+  'Drop Save (ins verschlüsselte 7z-Archiv)': 'Drop Save (into the encrypted 7z archive)',
   'Drop Save: wird im Hintergrund ins Archiv aufgenommen …': 'Drop Save: being added to the archive in the background …',
   'Alles, was auf das grüne Feld „Drop Save“ oben links gezogen wird (Dateien/Ordner aus einem Fenster oder vom eigenen PC), wird im Hintergrund in EIN festes 7z-Archiv aufgenommen – verschlüsselt mit AES-256, auch die Dateinamen. Gleichnamige Einträge im Archiv werden aktualisiert. Auf dem Rechner muss 7z installiert sein (Paket 7zip oder p7zip-full).': 'Everything dragged onto the green “Drop Save” field at the top left (files/folders from a pane or from your own PC) is added in the background to ONE fixed 7z archive – encrypted with AES-256, including the file names. Entries with the same name are updated. 7z must be installed on the host (package 7zip or p7zip-full).',
   'Rechner, auf dem das Archiv liegt': 'Host that stores the archive',

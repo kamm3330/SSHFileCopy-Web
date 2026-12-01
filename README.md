@@ -29,8 +29,8 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **Editor** mit Zeilennummern, Syntaxfarben, Suchen & Ersetzen
 - **SSH-Terminal** (xterm.js) mit Reitern, Vollbild oder angedockt
 - **Drop Save**: grünes Feld oben links – darauf gezogene Dateien/Ordner (aus einem Fenster
-  oder vom eigenen PC) landen im Hintergrund in **einem** verschlüsselten 7z-Archiv (AES-256,
-  auch die Dateinamen); Klick + Passwort zeigt den Inhalt, Einträge löschen und umbenennen
+  oder vom eigenen PC) – oder per Kontextmenü „Drop Save“ – landen im Hintergrund in **einem**
+  verschlüsselten 7z-Archiv (AES-256, auch die Dateinamen); Klick + Passwort zeigt den Inhalt, Einträge löschen und umbenennen
 - **Werkzeugleiste senkrecht links**, wahlweise mit Text oder nur Symbolen, ein- oder zweispaltig
 - **Proxmox VE**: ausgewählte VMs/LXC oben in der Leiste mit grünem/rotem Punkt, Klick =
   Starten bzw. Herunterfahren; optional CPU-Last des Servers
@@ -135,8 +135,8 @@ shut down VMs.
 - **Editor** with line numbers, syntax colours, find & replace
 - **SSH terminal** (xterm.js) with tabs, full screen or docked
 - **Drop Save**: green field at the top left – files/folders dropped on it (from a pane or
-  from your own PC) are added in the background to **one** encrypted 7z archive (AES-256,
-  file names too); click + password shows the contents, entries can be deleted and renamed
+  from your own PC) – or sent via the “Drop Save” context menu entry – are added in the
+  background to **one** encrypted 7z archive (AES-256, file names too); click + password shows the contents, entries can be deleted and renamed
 - **Vertical toolbar on the left**, with text or icons only, one or two columns
 - **Proxmox VE**: selected VMs/LXC in the top bar with green/red dot, click = start or
   shut down; optional CPU load of the server

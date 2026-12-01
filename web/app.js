@@ -1590,6 +1590,7 @@ function ctxMenu(ev, pane, entry) {
     if (!entry.dir && IMG_RX.test(entry.name)) items.push(['slides', t('Diaschau ab diesem Bild'), () => slideshowPane(pane, entry.full)]);
     items.push(['lock', t('Berechtigungen …'), chmodDialog]);
     items.push(['pack', t('Packen (Archiv erstellen) …'), packDialog]);
+    items.push(['pack', t('Drop Save (ins verschlüsselte 7z-Archiv)'), () => dsFromPane(pane)]);
     items.push(['download', entry.dir && n === 1 ? t('Herunterladen (.tar.gz)') : t('Herunterladen'), downloadSel]);
     items.push('-');
     items.push(['del', t('Löschen'), deleteSel, t('Entf'), 'danger']);
@@ -2551,6 +2552,12 @@ async function dsSend(d) {
     toast(t('Drop Save: wird im Hintergrund ins Archiv aufgenommen …'), 'ok');
     pollJobs();
   } catch (err) { toast(err.message, 'err'); }
+}
+// Kontextmenü „Drop Save“: markierte Dateien/Ordner des Fensters ins Archiv aufnehmen.
+function dsFromPane(pane) {
+  if (!DS.cfg || !DS.cfg.enabled) { toast(t('Drop Save ist noch nicht eingerichtet (Config → Drop Save)'), 'err'); configDialog(null, 'ds'); return; }
+  const items = selPaths(pane);
+  if (items.length) dsSend({ src_host: pane.host, items });
 }
 // Dateien vom eigenen PC: in einen Zwischenordner neben dem Archiv hochladen, dann ins Archiv.
 async function dsUpload(got) {
