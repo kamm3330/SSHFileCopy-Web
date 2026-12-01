@@ -20,6 +20,7 @@
  *   Konfiguration       configDialog() mit Tabs Rechner, Links, Proxmox, Sicherheit, Allgemein, Hilfe
  *   Ersteinrichtung     setupDialog()
  *   Proxmox-Leiste      pvePoll(), renderPve(), pveAction()
+ *   Drop Save           dsLoad(), dsRender(), dsSend(), dsUpload() – Config-Tab drawDs()
  *   Hilfe · Diaschau · Archive · Anmeldung · Terminal (xterm.js) · Start (init)
  *
  * Texte: immer über t('Deutscher Text') ausgeben – die englische Fassung steht in i18n.js.
@@ -117,11 +118,11 @@ function fmtSize(n) {
   do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
   return n.toLocaleString(LOC, { maximumFractionDigits: n < 10 ? 1 : 0 }) + ' ' + u[i];
 }
-// Unix-Zeit → kurzes Datum mit Uhrzeit (z. B. 28.11.2026 14:05).
+// Unix-Zeit → kurzes Datum mit Uhrzeit, Jahr zweistellig (z. B. 28.11.26 14:05).
 function fmtDate(t) {
   if (!t) return '';
   const d = new Date(t * 1000);
-  return d.toLocaleDateString(LOC) + ' ' + d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(LOC, { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' + d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
 }
 // Unix-Zeit → Datum und Uhrzeit.
 function fmtDateLong(t) {
@@ -652,10 +653,16 @@ const TOOLS = [
   { id: 'help', icon: 'help', label: t('Hilfe'), title: t('Hilfe – Beschreibung aller Funktionen (F1)'), run: () => helpDialog() },
 ];
 
+// Werkzeugleiste (senkrecht links): mit/ohne Text, 1 oder 2 Spalten – je Browser in localStorage.
+function applyTbLayout() {
+  document.body.classList.toggle('tb-2col', LS.get('tbCols', 2) === 2);
+  document.body.classList.toggle('tb-notext', !LS.get('tbText', true));
+}
 // Werkzeugleiste aus TOOLS erzeugen.
 function buildToolbar() {
   const box = $('#tbActions');
   box.innerHTML = '';
+  applyTbLayout();
   for (const tl of TOOLS) {
     if (tl === '|') { const s = document.createElement('div'); s.className = 'tb-sep'; box.appendChild(s); continue; }
     if (tl.special === 'font') {
@@ -1387,7 +1394,7 @@ function dropOverlay(on) {
   o.hidden = false;
 }
 const isFileDrag = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files') && ![...e.dataTransfer.types].includes('application/x-sfc');
-document.addEventListener('dragenter', (e) => { if (!isFileDrag(e)) return; dragDepth++; if (!e.target.closest || !e.target.closest('.list, .side-item')) dropOverlay(true); else { const o = $('#dropOverlay'); if (o) o.hidden = true; } });
+document.addEventListener('dragenter', (e) => { if (!isFileDrag(e)) return; dragDepth++; if (!e.target.closest || !e.target.closest('.list, .side-item, #dropSave')) dropOverlay(true); else { const o = $('#dropOverlay'); if (o) o.hidden = true; } });
 document.addEventListener('dragleave', () => { if (--dragDepth <= 0) dropOverlay(false); });
 document.addEventListener('dragover', (e) => { if (isFileDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = AP()?.host ? 'copy' : 'none'; } });
 document.addEventListener('drop', (e) => {
@@ -1405,7 +1412,7 @@ document.addEventListener('dragend', () => dropOverlay(false));
 const uploads = [];   // clientseitige Aufträge
 // Dateien hochladen. Fragt vorher nach, wenn Namen im Ziel schon existieren.
 // files: [{file: File, rel: "unter/ordner/name"}], dirs: leere Ordner (relativ).
-async function uploadFiles(host, dir, files, dirs = []) {
+async function uploadFiles(host, dir, files, dirs = [], quiet = false) {
   if (!host) return;
   const top = [...new Set([...files.map((f) => f.rel.split('/')[0]), ...dirs.map((d) => d.split('/')[0])])];
   let ex;
@@ -1463,8 +1470,9 @@ async function uploadFiles(host, dir, files, dirs = []) {
   job.current = '';
   job.finished = Date.now() / 1000;
   renderJobs();
-  if (job.state === 'done') toast(t('Hochladen fertig'), 'ok');
+  if (job.state === 'done' && !quiet) toast(t('Hochladen fertig'), 'ok');
   S.panes.forEach((p) => { if (p.host === host && (p.path === dir || dirname(p.path) === dir)) p.refresh(); });
+  return job;
 }
 $('#fileInput').onchange = (e) => { const p = AP(); uploadFiles(p.host, p.path, [...e.target.files].map((f) => ({ file: f, rel: f.name }))); e.target.value = ''; };
 $('#dirInput').onchange = (e) => { const p = AP(); uploadFiles(p.host, p.path, [...e.target.files].map((f) => ({ file: f, rel: f.webkitRelativePath || f.name }))); e.target.value = ''; };
@@ -1511,6 +1519,8 @@ function refreshOthers(src, host, path) {
 function renderJobs() {
   const all = [...serverJobs, ...uploads];
   const box = $('#jobs');
+  // Ausgeblendet: erst wieder zeigen, wenn ein neuer Auftrag dazukommt
+  if (S.jobsHidden && all.some((j) => !S.jobsHiddenIds.has(j.id))) S.jobsHidden = false;
   if (!all.length || S.jobsHidden) { box.hidden = true; return; }
   box.hidden = false;
   const running = all.filter((j) => j.state === 'running').length;
@@ -1536,14 +1546,21 @@ function renderJobs() {
     for (let i = uploads.length - 1; i >= 0; i--) if (uploads[i].state !== 'running') uploads.splice(i, 1);
     pollJobs();
   };
-  box.querySelector('[data-a=hide]').onclick = () => { S.jobsHidden = true; renderJobs(); };
+  const hide = () => { S.jobsHidden = true; S.jobsHiddenIds = new Set([...serverJobs, ...uploads].map((j) => j.id)); renderJobs(); };
+  box.querySelector('[data-a=hide]').onclick = hide;
   box.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
     const id = b.dataset.cancel;
     const u = uploads.find((x) => x.id === id);
     if (u) { u.cancel = true; u.xhr && u.xhr.abort(); return; }
     api(`jobs/${id}/cancel`, { json: {} }).then(() => pollJobs());
   }));
-  if (running) S.jobsHidden = false;
+  // Laufen keine Aufträge mehr, schließt sich das Fenster nach 5 s von selbst (Maus darüber = offen lassen)
+  clearTimeout(S.jobsAutoHide);
+  if (!running) S.jobsAutoHide = setTimeout(function tick() {
+    if ([...serverJobs, ...uploads].some((j) => j.state === 'running')) return;
+    if (box.matches(':hover')) { S.jobsAutoHide = setTimeout(tick, 1500); return; }
+    hide();
+  }, 5000);
 }
 
 // ------------------------------------------------------------------ Kontextmenü
@@ -1834,7 +1851,7 @@ async function configDialog(selectId, startTab) {
   let pub = '';
   let authState = await api('auth/state');
   api('pubkey').then((d) => { pub = d.key; const el = document.querySelector('.pubkey'); if (el) el.textContent = pub; });
-  const TABS = [['hosts', t('Rechner (SSH-Verbindungen)')], ['links', t('Links')], ['pve', 'Proxmox'], ['sec', t('Sicherheit & Schlüssel')], ['gen', t('Allgemein')], ['help', t('Hilfe')]];
+  const TABS = [['hosts', t('Rechner (SSH-Verbindungen)')], ['links', t('Links')], ['pve', 'Proxmox'], ['ds', 'Drop Save'], ['sec', t('Sicherheit & Schlüssel')], ['gen', t('Allgemein')], ['help', t('Hilfe')]];
 
   await modal({
     title: t('Konfiguration'),
@@ -1856,6 +1873,7 @@ async function configDialog(selectId, startTab) {
         else if (tab === 'sec') drawSec();
         else if (tab === 'links') drawLinks();
         else if (tab === 'pve') drawPve();
+        else if (tab === 'ds') drawDs();
         else if (tab === 'gen') drawGen();
         else drawHelp();
       };
@@ -2006,6 +2024,51 @@ async function configDialog(selectId, startTab) {
         };
       };
 
+      // --- Drop Save
+      const drawDs = async () => {
+        let c;
+        try { c = await api('dropsave/config'); } catch (e) { root.innerHTML = `<div class="cfg-form"><div class="msg err">${esc(e.message)}</div></div>`; return; }
+        root.innerHTML = `<div class="cfg-form">
+          <h3>Drop Save</h3>
+          <p class="hint">${t('Alles, was auf das grüne Feld „Drop Save“ oben links gezogen wird (Dateien/Ordner aus einem Fenster oder vom eigenen PC), wird im Hintergrund in EIN festes 7z-Archiv aufgenommen – verschlüsselt mit AES-256, auch die Dateinamen. Gleichnamige Einträge im Archiv werden aktualisiert. Auf dem Rechner muss 7z installiert sein (Paket 7zip oder p7zip-full).')}</p>
+          <div class="frow">
+            <div class="field" style="flex:1"><label>${t('Rechner, auf dem das Archiv liegt')}</label>
+              <select name="dshost"><option value="">${t('– bitte wählen –')}</option>${hosts.map((h) => `<option value="${esc(h.id)}" ${h.id === c.host ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>
+            <div class="field" style="flex:2"><label>${t('Archivdatei (vollständiger Pfad, z. B. /home/user/dropsave.7z)')}</label><input name="dspath" value="${esc(c.path)}" placeholder="~/dropsave.7z"></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label>${t('Passwort für das Archiv')} ${c.has_password ? t('(gespeichert – leer lassen = unverändert)') : ''}</label><input name="dspw" type="password" autocomplete="new-password" placeholder="${c.has_password ? '••••••••' : ''}"></div>
+            <div class="field"><label>${t('Wiederholen')}</label><input name="dspw2" type="password" autocomplete="new-password"></div>
+          </div>
+          <p class="hint">${t('Achtung: Das Passwort muss zum vorhandenen Archiv passen. Wird es geändert, lässt sich ein bereits bestehendes Archiv nicht mehr erweitern – dann einen neuen Dateinamen wählen.')}</p>
+          <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+            <button class="btn primary" data-a="dssave">${t('Speichern')}</button>
+            ${c.host || c.path || c.has_password ? `<button class="btn danger" data-a="dsoff">${t('Drop Save entfernen')}</button>` : ''}
+          </div>
+          <div class="out"></div>
+        </div>`;
+        const out = $('.out', root);
+        $('[data-a=dssave]', root).onclick = async () => {
+          const pw = $('[name=dspw]', root).value, pw2 = $('[name=dspw2]', root).value;
+          if (pw !== pw2) { out.innerHTML = `<div class="msg err">${t('Die Passwörter stimmen nicht überein.')}</div>`; return; }
+          const d = { host: $('[name=dshost]', root).value, path: $('[name=dspath]', root).value.trim() };
+          if (pw) d.password = pw;
+          try {
+            DS.cfg = await api('dropsave/config', { json: d });
+            dsRender();
+            $('[name=dspw]', root).value = ''; $('[name=dspw2]', root).value = '';
+            $('[name=dspath]', root).value = DS.cfg.path;
+            out.innerHTML = DS.cfg.enabled ? `<div class="msg ok">${t('Gespeichert – Drop Save ist bereit.')}</div>` : `<div class="msg info">${t('Gespeichert. Für Drop Save fehlen noch Rechner, Pfad oder Passwort.')}</div>`;
+          } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+        };
+        const off = $('[data-a=dsoff]', root);
+        if (off) off.onclick = async () => {
+          if (!window.confirm(t('Drop-Save-Einstellungen entfernen? (Das Archiv selbst bleibt erhalten.)'))) return;
+          DS.cfg = await api('dropsave/config', { json: { clear: true } });
+          dsRender(); drawDs();
+        };
+      };
+
       // --- Proxmox
       let pveCfg = null, pveList = null, pveShow = {};
       const drawPve = async () => {
@@ -2134,7 +2197,19 @@ async function configDialog(selectId, startTab) {
             <label><input type="radio" name="theme" value="auto" ${THEME.pref === 'auto' ? 'checked' : ''}> ${t('Automatisch (wie das Betriebssystem)')}</label>
           </div>
           <p class="hint">${t('Gilt sofort und für alle Browser, die diese Oberfläche öffnen.')}</p>
+          <h3 style="margin-top:26px">${t('Werkzeugleiste (links)')}</h3>
+          <div class="radio-row" style="margin-top:8px">
+            <label><input type="radio" name="tbtext" value="1" ${LS.get('tbText', true) ? 'checked' : ''}> ${t('Mit Text')}</label>
+            <label><input type="radio" name="tbtext" value="0" ${LS.get('tbText', true) ? '' : 'checked'}> ${t('Nur Symbole')}</label>
+          </div>
+          <div class="radio-row" style="margin-top:8px">
+            <label><input type="radio" name="tbcols" value="1" ${LS.get('tbCols', 2) === 1 ? 'checked' : ''}> ${t('Eine Spalte')}</label>
+            <label><input type="radio" name="tbcols" value="2" ${LS.get('tbCols', 2) === 2 ? 'checked' : ''}> ${t('Zwei Spalten')}</label>
+          </div>
+          <p class="hint">${t('Gilt für diesen Browser.')}</p>
         </div>`;
+        root.querySelectorAll('input[name=tbtext]').forEach((r) => (r.onchange = () => { LS.set('tbText', r.value === '1'); applyTbLayout(); }));
+        root.querySelectorAll('input[name=tbcols]').forEach((r) => (r.onchange = () => { LS.set('tbCols', +r.value); applyTbLayout(); }));
         root.querySelectorAll('input[name=lang]').forEach((r) => (r.onchange = async () => {
           try { await api('settings', { json: { lang: r.value } }); LS.set('lang', r.value); location.reload(); }
           catch (e) { toast(e.message, 'err'); }
@@ -2230,10 +2305,9 @@ function fmtUptime(s) {
 }
 // Proxmox-Leiste zeichnen: CPU-Last je Knoten und ein Knopf je VM/LXC.
 function renderPve() {
-  const bar = $('#pvebar');
+  const bar = $('#pveInner');
   const show = PVE.enabled && (PVE.guests.length || PVE.error || (PVE.cpu && PVE.nodes.length));
-  bar.hidden = !show;
-  if (!show) return;
+  if (!show) { bar.innerHTML = ''; return; }
   const chips = PVE.guests.map((g) => {
     const busy = PVE.busy[g.vmid];
     const run = g.status === 'running';
@@ -2283,6 +2357,216 @@ async function pveAction(g) {
   } catch (e) { toast(e.message, 'err'); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && PVE.enabled) pvePoll(); });
+
+// ------------------------------------------------------------------ Drop Save
+// Grünes Feld links in der oberen Leiste: Dateien/Ordner (aus einem Fenster oder vom eigenen PC)
+// darauf ablegen → werden im Hintergrund in EIN festes, verschlüsseltes 7z-Archiv aufgenommen.
+const DS = { cfg: null };
+async function dsLoad() {
+  try { DS.cfg = await api('dropsave/config'); } catch { DS.cfg = null; }
+  dsRender();
+}
+function dsRender() {
+  const b = $('#dropSave');
+  const c = DS.cfg;
+  const on = !!(c && c.enabled);
+  b.classList.toggle('off', !on);
+  const h = on && hostById(c.host);
+  b.title = on
+    ? t('Drop Save – hier abgelegte Dateien/Ordner werden verschlüsselt in das 7z-Archiv aufgenommen:') + `\n${h ? h.name : c.host}: ${c.path}`
+    : t('Drop Save – noch nicht eingerichtet. Klick = Einstellungen (Config → Drop Save)');
+}
+const dsAccepts = (e) => e.dataTransfer && (e.dataTransfer.types.includes('application/x-sfc') || e.dataTransfer.types.includes('Files'));
+(() => {
+  const b = $('#dropSave');
+  b.onclick = () => (DS.cfg && DS.cfg.enabled ? dsBrowse() : configDialog(null, 'ds'));
+  b.addEventListener('dragenter', (e) => { if (dsAccepts(e)) { e.preventDefault(); b.classList.add('over'); } });
+  b.addEventListener('dragover', (e) => { if (dsAccepts(e)) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; b.classList.add('over'); } });
+  b.addEventListener('dragleave', () => b.classList.remove('over'));
+  b.addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    b.classList.remove('over');
+    dropOverlay(false);
+    if (!DS.cfg || !DS.cfg.enabled) { toast(t('Drop Save ist noch nicht eingerichtet (Config → Drop Save)'), 'err'); configDialog(null, 'ds'); return; }
+    const d = e.dataTransfer.getData('application/x-sfc');
+    if (d) { const src = JSON.parse(d); dsSend({ src_host: src.host, items: src.paths }); return; }
+    // vom eigenen PC: Einträge sofort einsammeln (dataTransfer ist nach dem ersten await leer)
+    const got = collectDropped(e);
+    dsUpload(got);
+  });
+})();
+// Klick auf „Drop Save“: Passwort abfragen, dann Inhalt des Archivs anzeigen (Löschen, Umbenennen).
+async function dsBrowse() {
+  const pw = await modal({
+    title: 'Drop Save',
+    body: `<p class="hint">${t('Passwort des Drop-Save-Archivs eingeben, um den Inhalt anzuzeigen.')}</p>
+      <div class="field"><label>${t('Passwort')}</label><input type="password" class="txt" autocomplete="off" autofocus></div>`,
+    buttons: [{ label: t('Einstellungen …'), left: true, value: '\u0000cfg' }, { label: t('Abbrechen'), value: null }, { label: t('Öffnen'), cls: 'primary', default: true, value: (m) => $('input', m).value }],
+  });
+  if (pw === '\u0000cfg') { configDialog(null, 'ds'); return; }
+  if (!pw) return;
+  let data;
+  try { data = await api('dropsave/list', { json: { password: pw } }); }
+  catch (err) { toast(err.message, 'err'); return; }
+
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  const h = hostById(DS.cfg.host);
+  bg.innerHTML = `<div class="modal wide arch ds-arch">
+    <h2>${svg('pack').replace('<svg', '<svg class="h-ic"')} Drop Save<small>${esc(h ? h.name : '')}: ${esc(data.path)}</small></h2>
+    <div class="ar-bar">
+      <button class="nbtn ar-up" title="${t('Übergeordneter Ordner')}">${svg('up')}</button>
+      <div class="ar-path"></div>
+      <input class="ar-filter" placeholder="${t('Filtern …')}" spellcheck="false">
+    </div>
+    <div class="ar-cols"><div><input type="checkbox" class="ar-all" title="${t('Alle markieren')}"></div><div>${t('Name')}</div><div class="r">${t('Größe')}</div><div class="r">${t('Geändert')}</div></div>
+    <div class="ar-list"></div>
+    <div class="mf"><span class="ar-info hint"></span><span style="flex:1"></span>
+      <button class="btn" data-a="reload">${t('Aktualisieren')}</button>
+      <button class="btn" data-a="ren" disabled>${t('Umbenennen …')}</button>
+      <button class="btn danger" data-a="del" disabled>${t('Löschen')}</button>
+      <button class="btn primary" data-a="close">${t('Schließen')}</button></div>
+  </div>`;
+  $('#modalRoot').appendChild(bg);
+  const list = $('.ar-list', bg);
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (ev) => {
+    if (document.querySelectorAll('#modalRoot > *').length > 1) return;
+    if (ev.key === 'Escape') { ev.stopPropagation(); close(); }
+    else if (ev.key === 'Delete' && ev.target.tagName !== 'INPUT' && sel.size) { ev.preventDefault(); doDel(); }
+    else if (ev.key === 'F2' && sel.size === 1) { ev.preventDefault(); doRen(); }
+    else if (ev.key === 'Backspace' && ev.target.tagName !== 'INPUT') { ev.preventDefault(); goUp(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  bg.addEventListener('mousedown', (ev) => { if (ev.target === bg) bg._down = true; });
+  bg.addEventListener('mouseup', (ev) => { if (ev.target === bg && bg._down) close(); bg._down = false; });
+  $('[data-a=close]', bg).onclick = close;
+
+  let root, cwd;
+  const sel = new Set();   // Pfade im Archiv
+  const find = (path) => { let n = root; for (const part of path.split('/').filter(Boolean)) n = n.kids.get(part) || n; return n; };
+  const build = () => {
+    root = { name: '', path: '', dir: true, kids: new Map() };
+    let nFiles = 0, total = 0;
+    for (const en of data.entries) {
+      const parts = en.name.split('/').filter(Boolean);
+      let node = root;
+      parts.forEach((part, i) => {
+        const last = i === parts.length - 1;
+        let k = node.kids.get(part);
+        if (!k) { k = { name: part, path: parts.slice(0, i + 1).join('/'), dir: !last || en.dir, kids: new Map(), size: 0, mtime: 0 }; node.kids.set(part, k); }
+        if (last) { k.dir = en.dir || k.kids.size > 0; k.size = en.size; k.mtime = en.mtime; } else k.dir = true;
+        node = k;
+      });
+      if (!en.dir) { nFiles++; total += en.size || 0; }
+    }
+    cwd = cwd ? find(cwd.path) : root;
+    for (const p of [...sel]) if (find(p).path !== p) sel.delete(p);
+    $('.ar-info', bg).textContent = data.exists ? t('{n} Dateien · {s} entpackt', { n: nFiles, s: fmtSize(total) }) : t('Das Archiv gibt es noch nicht – zuerst Dateien auf „Drop Save“ ziehen.');
+  };
+  const goUp = () => { if (cwd !== root) { cwd = find(cwd.path.split('/').slice(0, -1).join('/')); draw(); } };
+  $('.ar-up', bg).onclick = goUp;
+  const fb = $('.ar-filter', bg);
+  fb.oninput = () => draw();
+  const updBtns = () => {
+    $('[data-a=del]', bg).disabled = !sel.size;
+    $('[data-a=del]', bg).textContent = sel.size ? t('Löschen ({n})', { n: sel.size }) : t('Löschen');
+    $('[data-a=ren]', bg).disabled = sel.size !== 1;
+  };
+  const draw = () => {
+    const crumbs = ['<span data-p="">/</span>'].concat(cwd.path.split('/').filter(Boolean).map((x, i, a) => `<span data-p="${esc(a.slice(0, i + 1).join('/'))}">${esc(x)}</span>`));
+    $('.ar-path', bg).innerHTML = crumbs.join('<i>›</i>');
+    $('.ar-path', bg).querySelectorAll('span').forEach((s) => (s.onclick = () => { cwd = find(s.dataset.p); draw(); }));
+    const f = fb.value.trim().toLowerCase();
+    let items;
+    if (f) {
+      items = [];
+      const walk = (n) => { for (const k of n.kids.values()) { if (k.name.toLowerCase().includes(f)) items.push(k); if (items.length < 3000) walk(k); } };
+      walk(cwd);
+    } else items = [...cwd.kids.values()];
+    items.sort((a, b) => (a.dir !== b.dir ? (a.dir ? -1 : 1) : a.name.localeCompare(b.name, LOC, { numeric: true })));
+    list.innerHTML = items.map((n) => `<div class="ar-row${n.dir ? ' is-dir' : ''}${sel.has(n.path) ? ' sel' : ''}" data-p="${esc(n.path)}">
+        <div><input type="checkbox" ${sel.has(n.path) ? 'checked' : ''}></div>
+        <div class="nm"><span class="ficon ${n.dir ? 'dir' : 'file ' + extClass(n.name)}">${svg(n.dir ? 'folder' : 'file')}</span><span class="${n.dir ? '' : extClass(n.name)}">${esc(n.name)}</span>${f && n.path !== n.name ? `<small>${esc(dirname('/' + n.path))}</small>` : ''}</div>
+        <div class="r">${n.dir ? '' : fmtSize(n.size)}</div><div class="r">${fmtDate(n.mtime)}</div></div>`).join('') ||
+      `<div class="empty">${f ? t('Keine Treffer.') : t('Leer')}</div>`;
+    $('.ar-all', bg).checked = items.length > 0 && items.every((n) => sel.has(n.path));
+    $('.ar-all', bg).onchange = (ev) => { items.forEach((n) => (ev.target.checked ? sel.add(n.path) : sel.delete(n.path))); draw(); };
+    list.querySelectorAll('.ar-row').forEach((r) => {
+      const n = find(r.dataset.p);
+      const cb = $('input', r);
+      cb.onchange = () => { cb.checked ? sel.add(n.path) : sel.delete(n.path); r.classList.toggle('sel', cb.checked); updBtns(); };
+      r.onclick = (ev) => { if (ev.target !== cb) { cb.checked = !cb.checked; cb.onchange(); } };
+      r.ondblclick = () => { if (n.dir) { cwd = n; fb.value = ''; draw(); } };
+    });
+    updBtns();
+  };
+  // Während einer Aktion Knöpfe sperren – „Schließen“ bleibt immer bedienbar
+  const busy = (on) => {
+    bg.querySelectorAll('.mf .btn:not([data-a=close])').forEach((x) => (x.disabled = on));
+    if (!on) updBtns();
+    bg.classList.toggle('ds-busy', on);
+  };
+  const reload = async () => {
+    busy(true);
+    try { data = await api('dropsave/list', { json: { password: pw } }); build(); draw(); }
+    catch (err) { toast(err.message, 'err'); }
+    busy(false);
+  };
+  const doDel = async () => {
+    const names = [...sel];
+    if (!names.length) return;
+    const ok = await confirm_(t('Aus dem Archiv löschen'), `<p>${t('Diese Einträge endgültig aus dem Drop-Save-Archiv löschen (Ordner mit Inhalt)?')}</p><ul>${names.slice(0, 12).map((n) => `<li>${esc(n)}</li>`).join('')}${names.length > 12 ? `<li>${t('… und {n} weitere', { n: names.length - 12 })}</li>` : ''}</ul>`, t('Löschen'), true);
+    if (!ok) return;
+    busy(true);
+    try { await api('dropsave/delete', { json: { password: pw, names } }); sel.clear(); toast(t('Gelöscht'), 'ok'); }
+    catch (err) { toast(err.message, 'err'); }
+    await reload();
+  };
+  const doRen = async () => {
+    const [old] = [...sel];
+    if (!old) return;
+    const nn = await prompt_(t('Umbenennen'), t('Neuer Name'), basename(old), true);
+    if (!nn || nn === basename(old)) return;
+    busy(true);
+    try { const r = await api('dropsave/rename', { json: { password: pw, old, new: nn.trim() } }); sel.clear(); toast(t('Umbenannt: {n}', { n: r.name }), 'ok'); }
+    catch (err) { toast(err.message, 'err'); }
+    await reload();
+  };
+  $('[data-a=del]', bg).onclick = doDel;
+  $('[data-a=ren]', bg).onclick = doRen;
+  $('[data-a=reload]', bg).onclick = reload;
+  build();
+  draw();
+}
+
+// Auftrag „Drop Save“ auf dem Server starten.
+async function dsSend(d) {
+  const b = $('#dropSave');
+  b.classList.add('busy');
+  setTimeout(() => b.classList.remove('busy'), 1500);
+  try {
+    await api('dropsave', { json: d });
+    toast(t('Drop Save: wird im Hintergrund ins Archiv aufgenommen …'), 'ok');
+    pollJobs();
+  } catch (err) { toast(err.message, 'err'); }
+}
+// Dateien vom eigenen PC: in einen Zwischenordner neben dem Archiv hochladen, dann ins Archiv.
+async function dsUpload(got) {
+  const { files, dirs } = await got;
+  if (!files.length && !dirs.length) return;
+  let tmp;
+  try { tmp = await api('dropsave/tmp', { json: {} }); } catch (err) { toast(err.message, 'err'); return; }
+  const job = await uploadFiles(tmp.host, tmp.dir, files, dirs, true);
+  const top = [...new Set([...files.map((f) => f.rel.split('/')[0]), ...dirs.map((x) => x.split('/')[0])])];
+  if (job && job.state !== 'done') {
+    // Upload fehlgeschlagen/abgebrochen → Zwischenordner wieder weg
+    api('jobs', { json: { op: 'delete', src_host: tmp.host, items: [tmp.dir] } }).catch(() => {});
+    return;
+  }
+  dsSend({ src_host: tmp.host, items: top.map((n) => join(tmp.dir, n)), tmp: tmp.dir });
+}
 
 // ------------------------------------------------------------------ Hilfe
 const L2 = (de, en) => (LANG === 'en' ? en : de);
@@ -2339,6 +2623,11 @@ const HELP_SECTIONS = [
     ['Zeigt die in Config → Proxmox angehakten VMs/LXC: <span class="pv-dot run"></span> läuft, <span class="pv-dot stop"></span> aus, <span class="pv-dot busy"></span> wird gerade geschaltet.', 'Shows the VMs/LXC ticked in Config → Proxmox: <span class="pv-dot run"></span> running, <span class="pv-dot stop"></span> off, <span class="pv-dot busy"></span> currently switching.'],
     ['Klick auf eine Maschine: <b>Starten</b> bzw. <b>Herunterfahren</b> (außerdem Neustart / Hart ausschalten). Maus darüber zeigt Laufzeit, CPU und RAM.', 'Click on a machine: <b>start</b> or <b>shut down</b> (also reboot / force stop). Hovering shows uptime, CPU and RAM.'],
     ['Optional neben „PVE“: CPU-Last des Proxmox-Servers (je Node), alle 5 s aktualisiert.', 'Optionally next to “PVE”: CPU load of the Proxmox server (per node), updated every 5 s.'],
+  ]],
+  ['Drop Save (grünes Feld oben links)', 'Drop Save (green field top left)', [
+    ['Dateien/Ordner aus einem Fenster oder vom eigenen PC auf „Drop Save“ ziehen: Sie werden im Hintergrund in EIN festes 7z-Archiv aufgenommen, verschlüsselt mit AES-256 (auch die Dateinamen). Das normale Drag &amp; Drop bleibt unverändert.', 'Drag files/folders from a pane or from your own PC onto “Drop Save”: they are added in the background to ONE fixed 7z archive, encrypted with AES-256 (including file names). Normal drag &amp; drop is unchanged.'],
+    ['Rechner, Archivpfad und Passwort stehen in Config → Drop Save (Klick auf das Feld öffnet die Einstellungen). Liegen die Dateien auf einem anderen Rechner, werden sie vorher in einen Zwischenordner neben dem Archiv kopiert und danach wieder gelöscht.', 'Host, archive path and password are set in Config → Drop Save (clicking the field opens the settings). Files on another host are first copied to a temporary folder next to the archive and removed afterwards.'],
+    ['Linksklick auf „Drop Save“: nach Eingabe des Passworts erscheint der Inhalt des Archivs. Einträge anhaken und <b>Löschen</b> (Entf) oder einen Eintrag <b>Umbenennen</b> (F2); Doppelklick öffnet Ordner. Über „Einstellungen …“ im Passwortfenster geht es zur Config.', 'Left-click on “Drop Save”: after entering the password the archive contents are shown. Tick entries and <b>delete</b> them (Del) or <b>rename</b> one entry (F2); double-click opens folders. “Settings …” in the password window leads to the config.'],
   ]],
   ['Werkzeugleiste', 'Toolbar', null],
   ['Dateiliste', 'File list', [
@@ -3094,6 +3383,7 @@ async function init() {
   else if (!S.panes[0].host) S.panes[0].setHost(S.hosts[0].id);
   pollJobs();
   pvePoll();
+  dsLoad();
 }
 
 S.panes = [new Pane(0), new Pane(1)];

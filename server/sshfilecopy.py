@@ -265,6 +265,11 @@ EN = {
     "Ungültiges Format": "Invalid format",
     "sftp-server nicht gefunden": "sftp-server not found",
     "SFTP konnte nicht gestartet werden": "SFTP could not be started",
+    "Drop Save ist nicht eingerichtet (Config → Drop Save)": "Drop Save is not configured (Config → Drop Save)",
+    "Bitte einen vollständigen Pfad angeben (/… oder ~/…)": "Please enter a full path (/… or ~/…)",
+    "Zwischenordner konnte nicht angelegt werden": "Temporary folder could not be created",
+    "Ungültiger Zwischenordner": "Invalid temporary folder",
+    "übersprungen": "skipped",
 }
 EN_PREFIX = [
     ("Nicht gefunden: ", "Not found: "), ("Verbindungsfehler: ", "Connection error: "),
@@ -1923,6 +1928,278 @@ def archive_pack():
     j = new_job("pack", f"{tr('Packen')}: {name}")
     j.update(src_host=d["host"], dst_host=d["host"], src_dir=posixpath.dirname(paths[0]), dst_dir=dst_dir)
     start_job(j, job_pack, d["host"], paths, dst_dir, name, fmt, bool(d.get("overwrite")))
+    return jsonify(job=job_public(j))
+
+
+# --- Drop Save: alles, was auf „Drop Save“ gezogen wird, landet in EINEM verschlüsselten 7z-Archiv
+_dropsave_lock = threading.Lock()
+DS_TMP = ".dropsave-"
+
+
+def ds_settings(cfg=None):
+    """Drop-Save-Einstellungen (Rechner, Archivpfad, verschlüsseltes Passwort)."""
+    return (cfg or load_cfg()).get("dropsave", {})
+
+
+def ds_public(d):
+    """Drop-Save-Einstellungen für den Browser (ohne Passwort)."""
+    return {"host": d.get("host", ""), "path": d.get("path", ""), "has_password": bool(d.get("password")),
+            "enabled": bool(d.get("host") and d.get("path") and d.get("password"))}
+
+
+def ds_ready():
+    """Einstellungen prüfen und (Rechner-ID, Archivpfad, Passwort) liefern."""
+    d = ds_settings()
+    if not (d.get("host") and d.get("path") and d.get("password")):
+        abort(400, "Drop Save ist nicht eingerichtet (Config → Drop Save)")
+    find_host(d["host"])
+    return d["host"], d["path"], dec(d["password"])
+
+
+def ds_tmp_ok(arch, tmp):
+    """Gehört der Zwischenordner zu Drop Save (liegt neben dem Archiv, Name .dropsave-XXXX)?"""
+    t = posixpath.normpath(tmp or "")
+    return posixpath.dirname(t) == posixpath.dirname(arch) and posixpath.basename(t).startswith(DS_TMP)
+
+
+def ds_mktemp(c, arch):
+    """Zwischenordner neben dem Archiv anlegen (Elternordner bei Bedarf mit)."""
+    q = shlex.quote
+    d = posixpath.dirname(arch)
+    code, out, err = c.run(f"mkdir -p -- {q(d)} && mktemp -d -- {q(posixpath.join(d, DS_TMP + 'XXXXXXXX'))}", timeout=30)
+    if code != 0 or not out.strip():
+        raise RuntimeError(err.strip() or tr("Zwischenordner konnte nicht angelegt werden"))
+    return out.strip().splitlines()[-1]
+
+
+@app.get("/api/dropsave/config")
+def dropsave_config_get():
+    """Drop-Save-Einstellungen lesen."""
+    return jsonify(ds_public(ds_settings()))
+
+
+@app.post("/api/dropsave/config")
+def dropsave_config_set():
+    """Drop-Save-Einstellungen speichern (Passwort verschlüsselt)."""
+    d = body()
+    cfg = load_cfg()
+    s = cfg.setdefault("dropsave", {})
+    if "host" in d:
+        if d["host"]:
+            find_host(d["host"])
+        s["host"] = str(d["host"] or "")
+    if "path" in d:
+        p = str(d["path"] or "").strip()
+        if p and not (p.startswith("/") or p.startswith("~/")):
+            abort(400, "Bitte einen vollständigen Pfad angeben (/… oder ~/…)")
+        if p and not p.lower().endswith(".7z"):
+            p += ".7z"
+        s["path"] = p
+    if d.get("password"):
+        s["password"] = enc(d["password"])
+    if d.get("clear"):
+        cfg["dropsave"] = s = {}
+    save_cfg(cfg)
+    return jsonify(ds_public(s))
+
+
+@app.post("/api/dropsave/tmp")
+def dropsave_tmp():
+    """Zwischenordner für Dateien vom eigenen PC anlegen (sie werden dorthin hochgeladen)."""
+    hid, path, _ = ds_ready()
+    c = conn(hid)
+    sftp = c.sftp()
+    try:
+        arch = resolve(sftp, path)
+    finally:
+        sftp.close()
+    return jsonify(host=hid, dir=ds_mktemp(c, arch))
+
+
+def job_dropsave(j, src_hid, items, tmp):
+    """Dateien/Ordner ins Drop-Save-Archiv aufnehmen (7z a, AES-256, Dateinamen verschlüsselt)."""
+    hid, path, pw = ds_ready()
+    c = conn(hid)
+    q = shlex.quote
+    tools = host_tools(c, hid)
+    b = seven_bin(tools)
+    if not b:
+        raise RuntimeError(tr("Auf dem Rechner fehlt 7z (Paket 7zip oder p7zip-full) – bitte installieren"))
+    d_sftp = c.sftp()
+    cleanup = None
+    try:
+        arch = resolve(d_sftp, path)
+        if tmp:
+            if not ds_tmp_ok(arch, tmp):
+                raise RuntimeError(tr("Ungültiger Zwischenordner"))
+            cleanup = tmp
+        elif src_hid != hid:
+            # Anderer Rechner: erst in einen Zwischenordner neben dem Archiv kopieren
+            cleanup = ds_mktemp(c, arch)
+            s_sftp = conn(src_hid).sftp()
+            try:
+                for p in items:
+                    j["total"] += tree_size(s_sftp, p, j)
+                copied = []
+                for p in items:
+                    dst = posixpath.join(cleanup, posixpath.basename(p.rstrip("/")))
+                    stream_copy(j, s_sftp, d_sftp, p, dst, overwrite=True)
+                    copied.append(dst)
+                items = copied
+            finally:
+                s_sftp.close()
+        j["indeterminate"] = True
+        groups = {}
+        for p in items:
+            p = p.rstrip("/") or "/"
+            if p == arch or p == "/":
+                j["errors"].append(f"{p}: {tr('übersprungen')}")
+                continue
+            groups.setdefault(posixpath.dirname(p), []).append(posixpath.basename(p))
+        j["current"] = arch
+        with _dropsave_lock:
+            for base, names in groups.items():
+                check_cancel(j)
+                cmd = (f"cd {q(base)} && mkdir -p -- {q(posixpath.dirname(arch))} && "
+                       f"{b} a -t7z -mhe=on -y {q('-p' + pw)} -- {q(arch)} " + " ".join(q(n) for n in names) + " >/dev/null")
+                try:
+                    run_cmd_checked(j, c, cmd)
+                except RuntimeError as ex:
+                    # Passwort nicht in Fehlermeldungen zeigen
+                    msg = " ".join(x.strip() for x in str(ex).replace(pw, "***").splitlines() if x.strip())
+                    raise RuntimeError(msg)
+                j["files"] += len(names)
+    finally:
+        if cleanup and ds_tmp_ok(arch, cleanup):
+            try:
+                c.run(f"command rm -rf -- {q(cleanup)}", timeout=120)
+            except Exception:
+                pass
+        d_sftp.close()
+
+
+def ds_open(d):
+    """Für das Drop-Save-Fenster: Passwort prüfen, Verbindung, 7z-Programm und Archivpfad liefern."""
+    hid, path, pw = ds_ready()
+    given = str(d.get("password") or "")
+    if not given or not hmac.compare_digest(given.encode(), pw.encode()):
+        abort(403, "Falsches Passwort")
+    c = conn(hid)
+    b = seven_bin(host_tools(c, hid))
+    need_tool(b, "7z (Paket 7zip oder p7zip-full)")
+    sftp = c.sftp()
+    try:
+        arch = resolve(sftp, path)
+        there = exists(sftp, arch)
+    finally:
+        sftp.close()
+    return c, b, arch, pw, there
+
+
+def ds_run(c, cmd, pw):
+    """7z-Befehl ausführen; Fehler einzeilig und ohne Passwort melden."""
+    code, out, err = c.run(cmd, timeout=1800)
+    if code != 0:
+        msg = " ".join(x.strip() for x in (err or out).replace(pw, "***").splitlines() if x.strip())
+        if "Wrong password" in msg:
+            abort(403, "Falsches Passwort")
+        abort(502, msg[-400:] or "Archiv konnte nicht gelesen werden")
+    return out
+
+
+def ds_entries(c, b, arch, pw):
+    """Inhalt des Drop-Save-Archivs (7z l -slt)."""
+    out = ds_run(c, f"LC_ALL=C.UTF-8 {b} l -slt {shlex.quote('-p' + pw)} -- {shlex.quote(arch)}", pw)
+    res = []
+    for block in out.split("\n----------\n", 1)[-1].split("\n\n"):
+        kv = {}
+        for ln in block.splitlines():
+            if " = " in ln:
+                k, v = ln.split(" = ", 1)
+                kv[k.strip()] = v
+        if "Path" not in kv:
+            continue
+        isdir = kv.get("Folder") == "+" or kv.get("Attributes", "").startswith("D")
+        try:
+            mt = time.mktime(time.strptime(kv.get("Modified", "")[:19], "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            mt = 0
+        res.append({"name": kv["Path"], "dir": isdir, "size": int(kv.get("Size") or 0), "mtime": mt})
+    return res
+
+
+@app.post("/api/dropsave/list")
+def dropsave_list():
+    """Inhalt des Drop-Save-Archivs (Passwort nötig)."""
+    c, b, arch, pw, there = ds_open(body())
+    if not there:
+        return jsonify(path=arch, exists=False, entries=[])
+    with _dropsave_lock:
+        ents = ds_entries(c, b, arch, pw)
+    return jsonify(path=arch, exists=True, entries=ents)
+
+
+@app.post("/api/dropsave/delete")
+def dropsave_delete():
+    """Einträge aus dem Drop-Save-Archiv löschen (Ordner mit Inhalt)."""
+    d = body()
+    names = [str(n).strip("/") for n in d.get("names", []) if str(n).strip("/")]
+    if not names:
+        abort(400, "Nichts ausgewählt")
+    c, b, arch, pw, there = ds_open(d)
+    if not there:
+        abort(404, "Nicht gefunden: " + arch)
+    q = shlex.quote
+    with _dropsave_lock:
+        for i in range(0, len(names), 200):
+            part = names[i:i + 200]
+            ds_run(c, f"{b} d -t7z -spd -y {q('-p' + pw)} -- {q(arch)} " + " ".join(q(n) for n in part) + " >/dev/null", pw)
+    return jsonify(ok=True)
+
+
+@app.post("/api/dropsave/rename")
+def dropsave_rename():
+    """Eintrag im Drop-Save-Archiv umbenennen (bei Ordnern auch alle Einträge darin)."""
+    d = body()
+    old = str(d.get("old", "")).strip("/")
+    new = str(d.get("new", "")).strip()
+    if not old or not new or "/" in new or new in (".", ".."):
+        abort(400, "Ungültiger Name")
+    c, b, arch, pw, there = ds_open(d)
+    if not there:
+        abort(404, "Nicht gefunden: " + arch)
+    parent = posixpath.dirname(old)
+    target = posixpath.join(parent, new) if parent else new
+    if target == old:
+        return jsonify(ok=True)
+    q = shlex.quote
+    with _dropsave_lock:
+        names = [e["name"] for e in ds_entries(c, b, arch, pw)]
+        if target in names:
+            abort(409, "Ziel existiert bereits")
+        if old not in names:
+            abort(404, "Nicht gefunden: " + old)
+        pairs = [(n, target + n[len(old):]) for n in names if n == old or n.startswith(old + "/")]
+        for i in range(0, len(pairs), 200):
+            args = " ".join(f"{q(a)} {q(z)}" for a, z in pairs[i:i + 200])
+            ds_run(c, f"{b} rn -t7z -y {q('-p' + pw)} -- {q(arch)} {args} >/dev/null", pw)
+    return jsonify(ok=True, name=target)
+
+
+@app.post("/api/dropsave")
+def dropsave():
+    """Drop-Save-Auftrag starten: items vom Rechner src_host (oder hochgeladen nach tmp)."""
+    d = body()
+    items = [p for p in d.get("items", []) if p]
+    if not items:
+        abort(400, "Nichts ausgewählt")
+    hid, path, _ = ds_ready()
+    names = ", ".join(posixpath.basename(p.rstrip("/")) for p in items[:3]) + (" …" if len(items) > 3 else "")
+    j = new_job("dropsave", f"Drop Save: {names}")
+    src = d.get("src_host") or hid
+    j.update(src_host=src, dst_host=hid, src_dir=posixpath.dirname(items[0].rstrip("/")),
+             dst_dir=posixpath.dirname(path))
+    start_job(j, job_dropsave, src, items, d.get("tmp") or None)
     return jsonify(job=job_public(j))
 
 

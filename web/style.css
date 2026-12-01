@@ -418,6 +418,14 @@ body.tm-docked #main { padding-bottom: 46vh; }
 /* ---------- Proxmox-Leiste ---------- */
 #pvebar { display: flex; align-items: center; gap: 6px; padding: 7px 18px; border-bottom: 1px solid var(--border); background: #121418; flex-wrap: wrap; }
 #pvebar[hidden] { display: none; }
+#pveInner { display: contents; }
+/* Drop Save: grünes Feld über die volle Höhe der Leiste, so breit wie der Text */
+#pvebar { min-height: 44px; }
+#dropSave { align-self: stretch; flex: none; margin: -7px 12px -7px -18px; padding: 0 14px; border: 0; border-right: 1px solid #0e5a2c; background: #1f9d55; color: #ffffff; font: 700 13px/1 sans-serif; letter-spacing: .04em; white-space: nowrap; cursor: pointer; }
+#dropSave:hover { background: #24b261; }
+#dropSave.over { background: #2fd174; color: #06200f; box-shadow: inset 0 0 0 3px #ffffff; }
+#dropSave.off { background: #2b5a3e; color: #b9cbbf; }
+#dropSave.busy { animation: pvblink .8s infinite alternate; }
 .pv-title { font: 700 11px/1 sans-serif; letter-spacing: .12em; color: #e57000; margin-right: 6px; }
 .pv-chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px 0 9px; border-radius: 15px; border: 1px solid #30353d; background: #1b1e23; cursor: pointer; font: 13px var(--mono); color: #dfe3e8; }
 .pv-chip:hover { background: #262a31; border-color: #48505c; }
@@ -596,3 +604,24 @@ pre.ar-view { margin: 0; font: 13px/1.5 var(--mono); white-space: pre-wrap; word
 .nt-foot { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid #2a2d33; flex: none; font-size: 13px; color: #9aa3ad; }
 .nt-foot .sp { flex: 1; }
 .nt-foot .dirty { color: #ffb454; }
+
+/* ---------- Werkzeugleiste senkrecht links (150 px), 1 oder 2 Spalten, mit/ohne Text ---------- */
+#mainRow { flex: 1; display: flex; min-height: 0; }
+#work { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#toolbar { flex: none; width: 150px; min-height: 0; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 0;
+  padding: 8px 5px; border-bottom: 0; border-right: 1px solid var(--border); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+#tbActions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; }
+body.tb-2col #tbActions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#toolbar .tb-sep { grid-column: 1 / -1; width: auto; height: 1px; margin: 5px 6px; }
+#toolbar .ibtn { width: 100%; min-width: 0; height: 36px; padding: 0 10px; flex-direction: row; justify-content: flex-start; gap: 10px; }
+#toolbar .ibtn svg { flex: none; }
+#toolbar .ibtn span { display: inline; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+body.tb-2col #toolbar .ibtn { height: 52px; padding: 2px 2px; flex-direction: column; justify-content: center; gap: 3px; }
+body.tb-2col #toolbar .ibtn span { font-size: 10.5px; max-width: 100%; }
+body.tb-notext #toolbar .ibtn span { display: none; }
+body.tb-notext #toolbar .ibtn { height: 40px; justify-content: center; padding: 0; }
+#toolbar .fsz { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: 8px; padding: 4px 0; }
+#toolbar .fsz span { display: inline; font-size: 12px; }
+body.tb-notext #toolbar .fsz span { display: none; }
+#toolbar #tb-quit { margin: auto 0 0; padding-top: 8px; flex: none; height: 52px; position: sticky; bottom: -8px; background: var(--bg); border-radius: 0; flex-direction: column; justify-content: center; gap: 2px; }
+#toolbar #tb-quit span { display: inline; font-size: 11px; }

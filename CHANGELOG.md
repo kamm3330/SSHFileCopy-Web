@@ -1,5 +1,13 @@
 # Änderungen / Changelog
 
+## 1.2 – 2026-12-01
+- Drop Save: grünes Feld oben links (links neben „PVE“). Darauf gezogene Dateien/Ordner (aus einem Fenster oder vom eigenen PC) werden im Hintergrund in EIN festes 7z-Archiv aufgenommen (AES-256, Dateinamen verschlüsselt). Einstellungen: Config → Drop Save (Rechner, Archivpfad, Passwort)
+- Dateiliste: Jahr zweistellig (01.12.26 14:05)
+- Werkzeugleiste senkrecht links (150 px, nach neues-design.png), in Config → Allgemein wählbar: mit Text / nur Symbole, eine / zwei Spalten
+- Drop Save: Linksklick öffnet nach Passworteingabe den Archivinhalt – Einträge löschen (Entf) und umbenennen (F2, auch Ordner)
+- Drop-Save-Fenster: „Schließen“ ging nach Löschen/Umbenennen nicht mehr – behoben
+- Auftragsfenster unten rechts schließt sich 5 s nach Ende aller Aufträge (Maus darüber = bleibt offen); neue Aufträge zeigen es wieder
+
 ## 1.1 – 2026-11-29
 - Statusleiste: belegter und freier Speicherplatz der aktuellen Verbindung in MB (df), Schrift 15 % größer, gelb (dunkel) / schwarz (hell)
 - Roter QUIT-Knopf (Größe wie die übrigen Knöpfe): schließt Terminals und SSH-Verbindungen, meldet ab

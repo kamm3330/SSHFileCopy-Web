@@ -56,3 +56,9 @@ html[data-theme=light] #tb-quit, html[data-theme=light] #tb-quit span { color: #
 html[data-theme=light] #tb-quit:hover { background: #fde4e4; }
 /* Terminal: wie xfce4-terminal „Black on White“ reinweiß */
 html[data-theme=light] .tm-body, html[data-theme=light] .tm-term .xterm-viewport { background: #ffffff !important; }
+
+/* Drop Save bleibt kräftig grün mit weißer Schrift */
+html[data-theme=light] #dropSave { background: #1f9d55; color: #ffffff; border-right-color: #17803f; }
+html[data-theme=light] #dropSave:hover { background: #24b261; }
+html[data-theme=light] #dropSave.over { background: #2fd174; color: #06200f; box-shadow: inset 0 0 0 3px #0e5a2c; }
+html[data-theme=light] #dropSave.off { background: #7fbf98; color: #f2fff6; }

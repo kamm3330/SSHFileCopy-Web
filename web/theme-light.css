@@ -150,6 +150,10 @@ html[data-theme=light] .tm-term .xterm-viewport { background: #fdfdfd !important
 html[data-theme=light] .tm-foot { background: #d0d8e1; color: #545c65; }
 html[data-theme=light] .tm-info { color: #2e3136; }
 html[data-theme=light] #pvebar { background: #fdfdff; }
+html[data-theme=light] #dropSave { border-right: 1px solid #83c994; background: #228e4e; color: #111111; }
+html[data-theme=light] #dropSave:hover { background: #007b3d; }
+html[data-theme=light] #dropSave.over { background: #035e2e; color: #e2ffe9; box-shadow: inset 0 0 0 3px #111111; }
+html[data-theme=light] #dropSave.off { background: #8ebf9f; color: #314037; }
 html[data-theme=light] .pv-title { color: #9d4e0d; }
 html[data-theme=light] .pv-chip { border: 1px solid #cbd2dc; background: #ecf1f8; color: #232629; }
 html[data-theme=light] .pv-chip:hover { background: #dbe0e9; border-color: #a8b1bf; }
@@ -275,4 +279,10 @@ html[data-theme=light] #tb-quit, html[data-theme=light] #tb-quit span { color: #
 html[data-theme=light] #tb-quit:hover { background: #fde4e4; }
 /* Terminal: wie xfce4-terminal „Black on White“ reinweiß */
 html[data-theme=light] .tm-body, html[data-theme=light] .tm-term .xterm-viewport { background: #ffffff !important; }
+
+/* Drop Save bleibt kräftig grün mit weißer Schrift */
+html[data-theme=light] #dropSave { background: #1f9d55; color: #ffffff; border-right-color: #17803f; }
+html[data-theme=light] #dropSave:hover { background: #24b261; }
+html[data-theme=light] #dropSave.over { background: #2fd174; color: #06200f; box-shadow: inset 0 0 0 3px #0e5a2c; }
+html[data-theme=light] #dropSave.off { background: #7fbf98; color: #f2fff6; }
 
