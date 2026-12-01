@@ -1,6 +1,6 @@
 # SSH File Copy – Dateimanager für mehrere Linux-PCs im Browser / Web file manager for several Linux PCs
 
-![SSH File Copy – im Einsatz mit Proxmox-Leiste und CPU-Last](docs/screenshot-proxmox-live.png)
+![SSH File Copy – Drop Save, Proxmox-Leiste und senkrechte Werkzeugleiste](docs/screenshot-main.png)
 
 **[Deutsch](#deutsch)** · **[English](#english)**
 
