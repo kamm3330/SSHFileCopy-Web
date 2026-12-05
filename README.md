@@ -1,6 +1,6 @@
 # SSH File Copy – Dateimanager für mehrere Linux-PCs im Browser / Web file manager for several Linux PCs
 
-![SSH File Copy – Drop Save, Proxmox-Leiste und senkrechte Werkzeugleiste](docs/screenshot-main.png)
+![SSH File Copy – Drop Save, Proxmox-, rclone- und Favoritenleiste](docs/screenshot-favoriten.png)
 
 **[Deutsch](#deutsch)** · **[English](#english)**
 
@@ -30,7 +30,16 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **SSH-Terminal** (xterm.js) mit Reitern, Vollbild oder angedockt
 - **Drop Save**: grünes Feld oben links – darauf gezogene Dateien/Ordner (aus einem Fenster
   oder vom eigenen PC) – oder per Kontextmenü „Drop Save“ – landen im Hintergrund in **einem**
-  verschlüsselten 7z-Archiv (AES-256, auch die Dateinamen); Klick + Passwort zeigt den Inhalt, Einträge löschen und umbenennen
+  verschlüsselten 7z-Archiv (AES-256, auch die Dateinamen); Klick + Passwort zeigt den Inhalt, Einträge löschen, umbenennen,
+  verschieben und Ordner anlegen
+- **rclone**: eigene Leiste mit allen Verbindungen aus der rclone.conf samt freiem Speicher,
+  Cloud-Speicher öffnen wie einen Rechner, Kopieren/Verschieben dorthin
+- **Favoritenleiste**: Ordner per Rechtsklick als Favorit mit eigenem Namen speichern, Klick
+  öffnet ihn (auch auf einem anderen Rechner); in der Config umbenennen, kopieren, löschen
+- **Editor**: Python-/Shell-Skripte mit **F5** starten (Umschalt+F5 bricht ab), Strg+O öffnen,
+  zuletzt geöffnete Dateien, Speichern unter, Drucken, Vollbild
+- **Alias**: in der Config festgelegte Alias gelten in jedem SSH-Terminal (nur für die Sitzung)
+- Dateiliste mit Spalte **Typ**, Name oben links frei wählbar, Vollbild für Editor/Notizen/Terminal
 - **Werkzeugleiste senkrecht links**, wahlweise mit Text oder nur Symbolen, ein- oder zweispaltig
 - **Proxmox VE**: ausgewählte VMs/LXC oben in der Leiste mit grünem/rotem Punkt, Klick =
   Starten bzw. Herunterfahren; optional CPU-Last des Servers
@@ -43,6 +52,8 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 | ![dunkel](docs/screenshot-dark.png) | ![hell](docs/screenshot-light.png) | ![Archiv](docs/screenshot-archiv.png) |
 | **Hilfe** | **Proxmox-Einstellungen** | |
 | ![Hilfe](docs/screenshot-hilfe.png) | ![Proxmox](docs/screenshot-proxmox.png) | |
+| **Konfiguration** | **Drop Save** | |
+| ![Config](docs/screenshot-config.png) | ![Drop Save](docs/screenshot-dropsave.png) | |
 
 ### Installation (Debian / Ubuntu)
 
@@ -136,7 +147,15 @@ shut down VMs.
 - **SSH terminal** (xterm.js) with tabs, full screen or docked
 - **Drop Save**: green field at the top left – files/folders dropped on it (from a pane or
   from your own PC) – or sent via the “Drop Save” context menu entry – are added in the
-  background to **one** encrypted 7z archive (AES-256, file names too); click + password shows the contents, entries can be deleted and renamed
+  background to **one** encrypted 7z archive (AES-256, file names too); click + password shows the contents, entries can be deleted, renamed and moved, folders created
+- **rclone**: own bar with all remotes from rclone.conf and their free space, open cloud
+  storage like a host, copy/move there
+- **Favourites bar**: save a folder as a favourite with its own name via right-click, a click
+  opens it (also on another host); rename, copy, delete in the config
+- **Editor**: run Python/shell scripts with **F5** (Shift+F5 stops), Ctrl+O open, recent files,
+  save as, print, full screen
+- **Aliases**: aliases defined in the config apply in every SSH terminal (session only)
+- File list with **type** column, custom name at the top left, full screen for editor/notes/terminal
 - **Vertical toolbar on the left**, with text or icons only, one or two columns
 - **Proxmox VE**: selected VMs/LXC in the top bar with green/red dot, click = start or
   shut down; optional CPU load of the server

@@ -5,6 +5,7 @@
 html[data-theme=light] { --bg: #f5f7fd; --bg2: #e9eef5; --row: #ebeff6; --row-hover: #dfe4ec; --row-sel: #bdd6fb; --row-sel-border: #5e90d9; --border: #d4d9e2; --text: #202224; --muted: #656b75; --accent: #2950a0; --danger: #a80e34; --ok: #08562f; --link: #c92d68; --side: #fdfdfd; }
 html[data-theme=light] #sidebar { border-right: 1px solid #fdfdfd; }
 html[data-theme=light] .brand { color: #949cab; }
+html[data-theme=light] #brandName { color: #372c00; }
 html[data-theme=light] #clockTime { color: #656b75; }
 html[data-theme=light] #linklist { border-top: 1px solid #dfe4ee; }
 html[data-theme=light] .side-head { color: #949cab; }
@@ -27,6 +28,7 @@ html[data-theme=light] #tb-quit span { color: #bc1a27; }
 html[data-theme=light] #tb-quit:hover { background: #fed9db; color: #aa1126; }
 html[data-theme=light] #panes.dual .pane.active { border-color: #97b9eb; }
 html[data-theme=light] .pane-host { background: #d8e7fd; }
+html[data-theme=light] .pane-host .ip { color: #2950a0; background: #f6f9ff; border: 1px solid #a6c0e8; }
 html[data-theme=light] .nbtn:hover:not(:disabled) { background: #dbe0e9; }
 html[data-theme=light] .pathbox { background: #e2e6ef; border: 1px solid #d1d7e0; }
 html[data-theme=light] .filterbox { background: #e2e6ef; border: 1px solid #d1d7e0; }
@@ -60,6 +62,7 @@ html[data-theme=light] .row .date { color: #53446b !important; }
 html[data-theme=light] .row .size { color: #2e3136; }
 html[data-theme=light] .row .perm { color: #2e3136; }
 html[data-theme=light] .row .date { color: #2e3136; }
+html[data-theme=light] .row .type { color: #563d09; }
 html[data-theme=light] .search-banner { background: #d1e1fa; color: #1c283f; }
 html[data-theme=light] #statusbar { color: #372c00; }
 html[data-theme=light] #jobs { background: #e3e8f1; border: 1px solid #c5ccda; box-shadow: 0 10px 30px #0008; }
@@ -162,6 +165,26 @@ html[data-theme=light] .pv-dot.stop { background: #cd2f3a; box-shadow: 0 0 5px #
 html[data-theme=light] .pv-dot.busy { background: #553404; }
 html[data-theme=light] .pv-err { color: #5d202b; }
 html[data-theme=light] .pve-tab td { border-bottom: 1px solid #dfe4ee; }
+html[data-theme=light] #rcbar { border-bottom: 1px solid #c2d7f6; background: #f2f7ff; box-shadow: inset 3px 0 0 #1668d7; }
+html[data-theme=light] .rc-title { color: #1c54a2; }
+html[data-theme=light] .rc-chip { border: 1px solid #b6cbec; background: #dde9fe; color: #1b232f; }
+html[data-theme=light] .rc-chip:hover { background: #c7dbfd; border-color: #87a7d7; }
+html[data-theme=light] .rc-chip.on { border-color: #1668d7; background: #b9d5ff; box-shadow: 0 0 0 1px #1668d755; }
+html[data-theme=light] .rc-chip.over { background: #87b1f3; border-color: #1f4785; }
+html[data-theme=light] .rc-chip em { color: #4a5d77; }
+html[data-theme=light] .rc-free { color: #093b61; }
+html[data-theme=light] .rc-free.wait { color: #7c8fab; }
+html[data-theme=light] .rc-meter { background: #c4d6f5; }
+html[data-theme=light] .rc-meter i { background: #1668d7; }
+html[data-theme=light] .rc-meter i.mid { background: #553404; }
+html[data-theme=light] .rc-meter i.hi { background: #cd2f3a; }
+html[data-theme=light] .rc-empty { color: #4a5d77; }
+html[data-theme=light] .rc-reload svg { fill: #627998; }
+html[data-theme=light] .rc-reload:hover { background: #c7dbfd; }
+html[data-theme=light] .rc-reload:hover svg { fill: #1c283f; }
+html[data-theme=light] .pane-host.rc { color: #1f4785; }
+html[data-theme=light] .side-item .dot.term-hidden { background: #1668d7; box-shadow: 0 0 6px #1668d7; }
+html[data-theme=light] .side-item .dot.term-hidden:hover { background: #1668d7; box-shadow: 0 0 0 3px #1668d733, 0 0 8px #1668d7; }
 html[data-theme=light] #dropOverlay { background: #f2f7fecc; }
 html[data-theme=light] #dropOverlay div { color: #192232; }
 html[data-theme=light] #dropOverlay span { color: #2a3f64; }
@@ -219,6 +242,27 @@ html[data-theme=light] .nt-lock form { color: #232629; }
 html[data-theme=light] .nt-empty { color: #656b75; background: #f6f9fe; }
 html[data-theme=light] .nt-foot { border-top: 1px solid #d8dce3; color: #545c65; }
 html[data-theme=light] .nt-foot .dirty { color: #553404; }
+html[data-theme=light] #favbar { border-bottom: 1px solid #dbd2bb; background: #fffdf7; box-shadow: inset 3px 0 0 #372c00; }
+html[data-theme=light] .fav-title { color: #372c00; }
+html[data-theme=light] .fav-chip { border: 1px solid #cbc0a4; background: #f5efe2; color: #261f0a; }
+html[data-theme=light] .fav-chip svg { fill: #372c00; }
+html[data-theme=light] .fav-chip:hover { background: #e9e1cd; border-color: #a1915e; }
+html[data-theme=light] .fav-chip.on { border-color: #372c00; background: #ddd4b7; box-shadow: 0 0 0 1px #372c0055; }
+html[data-theme=light] .fav-chip.over { background: #c2b383; border-color: #2e2400; }
+html[data-theme=light] .fav-empty { color: #6c6143; }
+html[data-theme=light] .fav-cfg svg { fill: #7e755b; }
+html[data-theme=light] .fav-cfg:hover { background: #e9e1cd; }
+html[data-theme=light] .fav-cfg:hover svg { fill: #2e2400; }
+html[data-theme=light] .fav-row input, html[data-theme=light] .fav-row select, html[data-theme=light] .al-row input:not([type=checkbox]) { background: #fdfdff; border: 1px solid #c4cbd7; }
+html[data-theme=light] .tm-bg.dock.fs-on { background: #000b; }
+html[data-theme=light] .ed-tools [data-a=run] svg { fill: #08562f; }
+html[data-theme=light] .ed-tools [data-a=stop]:not(:disabled) svg { fill: #aa1126; }
+html[data-theme=light] .ed-run { border-top: 3px solid #bfc5cf; background: #fdfdfd; }
+html[data-theme=light] .ed-run-head { background: #e5eaf1; color: #32363c; }
+html[data-theme=light] .ed-run-dot { background: #939ba5; }
+html[data-theme=light] .ed-run-term .xterm-viewport { background: #fdfdfd !important; }
+html[data-theme=light] .fpick .fp-list .fp-file { color: #32363c; }
+html[data-theme=light] .ar-row.ds-over, html[data-theme=light] .ar-path span.ds-over { background: #87b1f3; outline: 2px solid #1f4785; }
 
 /* ---- aus tools/light-extra.css ---- */
 /* SPDX-License-Identifier: GPL-3.0-or-later
@@ -285,4 +329,36 @@ html[data-theme=light] #dropSave { background: #1f9d55; color: #ffffff; border-r
 html[data-theme=light] #dropSave:hover { background: #24b261; }
 html[data-theme=light] #dropSave.over { background: #2fd174; color: #06200f; box-shadow: inset 0 0 0 3px #0e5a2c; }
 html[data-theme=light] #dropSave.off { background: #7fbf98; color: #f2fff6; }
+
+/* rclone-Leiste: hellblau abgesetzt */
+html[data-theme=light] #rcbar { background: #e6effb; border-bottom-color: #c9d8ee; box-shadow: inset 3px 0 0 #2f6fd6; }
+html[data-theme=light] .rc-title { color: #2f6fd6; }
+html[data-theme=light] .rc-chip { background: #ffffff; border-color: #bfd0ea; color: #1b2a40; }
+html[data-theme=light] .rc-chip:hover { background: #f2f7ff; border-color: #8fb0e0; }
+html[data-theme=light] .rc-chip.on { background: #d7e6fd; border-color: #2f6fd6; }
+html[data-theme=light] .rc-chip.over { background: #b9d3fb; }
+html[data-theme=light] .rc-chip em { color: #5b6f8c; }
+html[data-theme=light] .rc-free { color: #1d5bbf; }
+html[data-theme=light] .rc-meter { background: #d3deef; }
+html[data-theme=light] .rc-meter i { background: #2f6fd6; }
+html[data-theme=light] .rc-meter i.mid { background: #e8890c; }
+html[data-theme=light] .rc-meter i.hi { background: #d6293e; }
+html[data-theme=light] .rc-reload svg { fill: #5b6f8c; }
+html[data-theme=light] .rc-reload:hover { background: #d7e6fd; }
+html[data-theme=light] .pane-host.rc { color: #1d5bbf; }
+html[data-theme=light] .side-item .dot.term-hidden { background: #2f6fd6; box-shadow: 0 0 5px #2f6fd688; }
+
+/* Name oben links: im dunklen Design gelb, im hellen schwarz */
+html[data-theme=light] #brandName { color: #000000; }
+/* Favoriten-Leiste: hellgelb abgesetzt */
+html[data-theme=light] #favbar { background: #fff8db; border-bottom-color: #eadfae; box-shadow: inset 3px 0 0 #e0b000; }
+html[data-theme=light] .fav-title { color: #8a6a00; }
+html[data-theme=light] .fav-chip { background: #ffffff; border-color: #e3d39a; color: #3d3000; }
+html[data-theme=light] .fav-chip svg { fill: #d9a400; }
+html[data-theme=light] .fav-chip:hover { background: #fffbea; border-color: #cfb24a; }
+html[data-theme=light] .fav-chip.on { background: #ffefb0; border-color: #d9a400; }
+html[data-theme=light] .fav-chip.over { background: #ffe27a; }
+html[data-theme=light] .pane-host .ip { color: #1d5bbf; background: #e6effb; border-color: #bfd0ea; }
+html[data-theme=light] .row .type { color: #8a5a00; }
+html[data-theme=light] .ed-run, html[data-theme=light] .ed-run-term .xterm-viewport { background: #ffffff !important; }
 

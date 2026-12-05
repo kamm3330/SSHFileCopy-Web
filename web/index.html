@@ -24,7 +24,7 @@
 </head>
 <body>
 <aside id="sidebar">
-  <div class="brand"><span>SSH File Copy</span><span id="clockTime">--:--:--</span></div>
+  <div class="brand"><span id="brandName">SSH File Copy</span><span id="clockTime">--:--:--</span></div>
   <nav id="hostlist"></nav>
   <nav id="linklist"></nav>
   <div class="side-bottom">
@@ -34,6 +34,8 @@
 
 <main id="main">
   <div id="pvebar"><button id="dropSave" title="Drop Save">Drop Save</button><div id="pveInner"></div></div>
+  <div id="rcbar" hidden></div>
+  <div id="favbar"></div>
   <div id="mainRow">
     <header id="toolbar">
       <div id="tbActions"></div>

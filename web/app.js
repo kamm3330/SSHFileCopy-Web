@@ -76,6 +76,12 @@ const P = {
   pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
   fullscreen: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
   note: 'M19 3H4.99C3.89 3 3 3.9 3 5l.01 14c0 1.1.89 2 1.99 2h10l6-6V5c0-1.1-.9-2-2-2zM7 8h10v2H7V8zm5 6H7v-2h5v2zm2 5.5V14h5.5L14 19.5z',
+  star: 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
+  stop: 'M6 6h12v12H6z',
+  history: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
+  print: 'M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z',
+  fsexit: 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z',
+  saveas: 'M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7.5v-2H5V5h11.17L19 7.83V12h2V7l-4-4zm-5 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 6h9v4H6V6zm10.5 9.5V14h1.5v1.5h1.5V17H18v1.5h-1.5V17H15v-1.5h1.5z',
   power: 'M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7A6.995 6.995 0 0 1 7.58 6.58L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24"><path d="${P[name]}"/></svg>`;
@@ -174,6 +180,42 @@ function tickClock() {
 setInterval(tickClock, 1000);
 tickClock();
 
+// Eigener Name oben links neben der Uhr (Config → Allgemein, für alle Browser gespeichert).
+const BRAND_DEF = 'SSH File Copy';
+function applyBrand(name) {
+  const n = (name || '').trim() || BRAND_DEF;
+  $('#brandName').textContent = n;
+  $('#brandName').title = n;
+  document.title = n;
+}
+
+// Vollbild für Editor, Notizen und Terminal: Fenster füllt den ganzen Bildschirm
+// (Browser-Vollbild über die ganze Seite, damit Dialoge darüber sichtbar bleiben).
+function fsToggle(win, btn, on) {
+  on = on ?? !win.classList.contains('fs-on');
+  win.classList.toggle('fs-on', on);
+  if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  if (!on && document.fullscreenElement && !document.querySelector('.fs-on')) document.exitFullscreen?.().catch(() => {});
+  fsButtons();
+  if (win.classList.contains('tm-bg')) setTimeout(termFit, 60);
+  win.dispatchEvent(new Event('fschange'));
+}
+function fsButtons() {
+  document.querySelectorAll('[data-fs]').forEach((b) => {
+    const on = !!b.closest('.fs-on');
+    b.innerHTML = svg(on ? 'fsexit' : 'fullscreen');
+    b.title = on ? t('Vollbild beenden') : t('Vollbild');
+  });
+}
+document.addEventListener('fullscreenchange', () => {
+  // Browser-Vollbild mit Esc/F11 verlassen → auch die Fenster wieder normal
+  if (!document.fullscreenElement) {
+    document.querySelectorAll('.fs-on').forEach((w) => { w.classList.remove('fs-on'); w.dispatchEvent(new Event('fschange')); });
+    fsButtons();
+    setTimeout(termFit, 60);
+  }
+});
+
 // ------------------------------------------------------------------ Zustand
 const S = {
   hosts: [],
@@ -195,7 +237,8 @@ function applyFont() {
   if (v) v.textContent = S.fontSize;
 }
 applyFont();
-const hostById = (id) => S.hosts.find((h) => h.id === id);
+const isRc = (id) => typeof id === 'string' && id.startsWith('rc:');
+const hostById = (id) => S.hosts.find((h) => h.id === id) || (isRc(id) ? (S.rcHosts || []).find((h) => h.id === id) : undefined);
 
 // ------------------------------------------------------------------ Datei-Fenster
 class Pane {
@@ -241,7 +284,7 @@ class Pane {
       </div>
       <div class="cols">
         <div data-k="name">${t('Name')}</div><div class="r" data-k="size">${t('Größe')}</div>
-        <div class="c perm-h" data-k="perms">${t('Berechtigungen')}</div><div class="r" data-k="mtime">${t('Geändert')}</div>
+        <div class="c perm-h" data-k="perms">${t('Berechtigungen')}</div><div class="c" data-k="type">${t('Typ')}</div><div class="r" data-k="mtime">${t('Geändert')}</div>
       </div>
       <div class="list" tabindex="0"></div>`;
     this.list = $('.list', el);
@@ -313,6 +356,7 @@ class Pane {
       let r;
       if (key === 'name') r = a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' });
       else if (key === 'perms') r = a.perms.localeCompare(b.perms);
+      else if (key === 'type') r = fileType(a).localeCompare(fileType(b), 'de');
       else r = (a[key] || 0) - (b[key] || 0);
       return r * dir || a.name.localeCompare(b.name);
     });
@@ -394,7 +438,11 @@ class Pane {
   // Liste komplett neu zeichnen (Kopf, Spalten, Zeilen); Auswahl/Scroll bleiben erhalten.
   render() {
     const h = hostById(this.host);
-    $('.pane-host', this.el).textContent = h ? h.name : t('kein Rechner');
+    const oct = h && !h.rc ? ipOctet(h.host) : '';
+    $('.pane-host', this.el).innerHTML = esc(h ? (h.rc ? '☁ ' + h.name : h.name) : (isRc(this.host) ? '☁ ' + this.host.slice(3) : t('kein Rechner'))) +
+      (oct ? ` <b class="ip" title="${esc(h.host)}">${oct}</b>` : '');
+    $('.pane-host', this.el).title = h && !h.rc ? `${h.name} – ${h.user}@${h.host}${h.port && h.port != 22 ? ':' + h.port : ''}` : t('Rechner wechseln: links in der Leiste auswählen');
+    $('.pane-host', this.el).classList.toggle('rc', isRc(this.host));
     this.el.classList.toggle('grid', this.view === 'grid');
     this.el.classList.toggle('active', S.active === this.idx);
     if (document.activeElement !== this.pathbox && this.pathbox.value !== this.path) { this.pathbox.value = this.path; this.pathbox.scrollLeft = this.pathbox.scrollWidth; }
@@ -419,7 +467,7 @@ class Pane {
     const cut = S.clip && S.clip.op === 'move' && S.clip.host === this.host ? new Set(S.clip.paths) : null;
     if (!this.search && this.path && this.path !== '/') {
       parts.push(`<div class="row parent" data-key=".." title="${t('Übergeordneter Ordner')}: ${esc(dirname(this.path))}">
-        <div class="name"><div class="ficon dir">${svg('folder')}</div><span>..</span></div><div></div><div></div><div></div></div>`);
+        <div class="name"><div class="ficon dir">${svg('folder')}</div><span>..</span></div><div></div><div></div><div></div><div></div></div>`);
     }
     for (const e of items) {
       const cls = ['row'];
@@ -434,6 +482,7 @@ class Pane {
           ${e.sub ? `<span class="sub">${esc(e.sub)}</span>` : e.link ? `<span class="lt">→ ${esc(e.link)}</span>` : ''}</div>
         <div class="size r">${e.dir ? '' : fmtSize(e.size)}</div>
         <div class="perm c">${esc(e.perms)}</div>
+        <div class="type c" title="${esc(fileTypeLong(e))}">${esc(fileType(e))}</div>
         <div class="date" title="${esc(fmtDateLong(e.mtime))}">${fmtDate(e.mtime)}</div>
       </div>`);
     }
@@ -559,6 +608,21 @@ function extClass(name, perms) {
   return '';
 }
 
+// Spalte „Typ“: kurz (Endung in Großbuchstaben, Ordner, Link) und ausführlich für den Tooltip.
+const TYPE_NAMES = { img: 'Bild', vid: 'Video', aud: 'Audio', arc: 'Archiv', code: 'Quelltext', doc: 'Dokument', exe: 'Programm' };
+function fileType(e) {
+  if (e.dir) return e.type === 'link' ? t('Link') : t('Ordner');
+  const i = e.name.lastIndexOf('.');
+  if (i > 0 && i < e.name.length - 1 && e.name.length - i <= 9) return e.name.slice(i + 1).toUpperCase();
+  return e.type === 'link' ? t('Link') : (e.perms && /x/.test(e.perms.slice(0, 3)) ? t('Programm') : t('Datei'));
+}
+function fileTypeLong(e) {
+  if (e.dir) return e.type === 'link' ? t('Verknüpfung auf einen Ordner') : t('Ordner');
+  const c = extClass(e.name, e.perms).replace('ft-', '');
+  const k = TYPE_NAMES[c] ? t(TYPE_NAMES[c]) : t('Datei');
+  return (e.type === 'link' ? t('Verknüpfung') + ' · ' : '') + k + (fileType(e) !== k ? ` (${fileType(e)})` : '');
+}
+
 // Rechnerliste der linken Spalte zeichnen (Status-Punkt, L/R-Markierung, Drag & Drop).
 function renderSidebar() {
   const nav = $('#hostlist');
@@ -573,9 +637,18 @@ function renderSidebar() {
     if (S.dual) S.panes.forEach((p) => { if (p.host === h.id) tags += `<span class="pane-tag">${p.idx === 0 ? 'L' : 'R'}</span>`; });
     const dc = off ? 'off' : S.hostState[h.id] || (S.reach[h.id] ? 'up' : '');
     const green = dc === 'on' || dc === 'up';
-    b.innerHTML = `<span class="hn">${esc(h.name)}</span>${off ? `<span class="off-tag">${t('aus')}</span>` : ''}${tags}<span class="dot ${dc}${green ? ' term-dot' : ''}"${green ? ` title="${t('SSH-Terminal öffnen')}"` : ''}></span>`;
+    const hiddenTerm = termHiddenFor(h.id);   // ausgeblendetes Terminal → blauer Punkt
+    b.innerHTML = `<span class="hn">${esc(h.name)}</span>${off ? `<span class="off-tag">${t('aus')}</span>` : ''}${tags}` + (hiddenTerm
+      ? `<span class="dot term-dot term-hidden" title="${esc(t('Ausgeblendetes Terminal „{n}“ wieder anzeigen', { n: hiddenTerm.title }))}"></span>`
+      : `<span class="dot ${dc}${green ? ' term-dot' : ''}"${green ? ` title="${t('SSH-Terminal öffnen')}"` : ''}></span>`);
     b.title = `${h.user}@${h.host}:${h.port}` + (off ? t(' – nicht erreichbar (ausgeschaltet?)') : S.reach[h.id] ? t(' – erreichbar') : '');
     b.onclick = (ev) => {
+      if (ev.target.classList.contains('term-hidden')) {
+        ev.stopPropagation();
+        const s = termHiddenFor(h.id);
+        if (s) { termShow(true); termActivate(s); }
+        return;
+      }
       if (ev.target.classList.contains('term-dot')) {
         ev.stopPropagation();
         const p = S.panes.find((x) => x.host === h.id);
@@ -598,6 +671,8 @@ function renderSidebar() {
     });
     nav.appendChild(b);
   });
+  renderRc();
+  renderFav();
 }
 
 // Erreichbarkeit der Rechner regelmäßig prüfen
@@ -710,6 +785,11 @@ function updateUI() {
     if (tl.need === 'arch') { const s1 = n === 1 ? p.selected()[0] : null; ok = !!(p.host && s1 && !s1.dir && isArchive(s1.name)); }
     b.disabled = !ok;
   }
+  if (isRc(p.host)) {
+    // rclone-Speicher: keine Rechte, keine Archive, kein Terminal
+    ['chmod', 'pack', 'unpack'].forEach((id) => { $('#tb-' + id).disabled = true; });
+    if (!TERM.sessions.length) $('#tb-term').disabled = true;
+  }
   $('#tb-view').innerHTML = svg(p.view === 'grid' ? 'list' : 'grid') + `<span>${p.view === 'grid' ? t('Liste') : t('Kacheln')}</span>`;
   $('#tb-hidden').classList.toggle('on', p.hidden);
   $('#tb-dual').classList.toggle('on', S.dual);
@@ -821,7 +901,8 @@ async function transferDialog(op, src, target) {
   const srcHost = hostById(src.host);
   const names = src.paths.map(basename);
   const what = names.length === 1 ? `„${esc(names[0])}“` : t('{n} Elemente', { n: names.length });
-  const hostOpts = S.hosts.map((h) => `<option value="${h.id}" ${h.id === target.host ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('');
+  const hostOpts = `<optgroup label="${t('Rechner (SSH)')}">` + S.hosts.map((h) => `<option value="${h.id}" ${h.id === target.host ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('') + '</optgroup>' +
+    ((S.rcHosts || []).length ? `<optgroup label="${t('rclone-Speicher')}">` + S.rcHosts.map((h) => `<option value="${esc(h.id)}" ${h.id === target.host ? 'selected' : ''}>☁ ${esc(h.name)}  (${esc(h.type)})</option>`).join('') + '</optgroup>' : '');
   const res = await modal({
     title: `${verb}: ${names.length === 1 ? names[0] : t('{n} Elemente', { n: names.length })}`,
     body: `
@@ -830,7 +911,7 @@ async function transferDialog(op, src, target) {
         <div class="field" style="flex:0 0 42%"><label>${t('Ziel-Rechner')}</label><select class="t-host">${hostOpts}</select></div>
         <div class="field"><label>${t('Ziel-Ordner')}</label><input class="t-dir" spellcheck="false" value="${esc(target.dir || '')}" placeholder="${t('~ (persönlicher Ordner)')}"></div>
       </div>
-      <div class="flabel">${t('Ordner wählen (Doppelklick öffnet):')}</div>
+      <div class="flabel pk-head"><span>${t('Ordner wählen (Doppelklick öffnet):')}</span><label class="pk-hidden"><input type="checkbox" class="t-hidden" ${LS.get('pickHidden', false) ? 'checked' : ''}> ${t('Versteckte Ordner anzeigen')}</label></div>
       <div class="picker"></div>
       <div class="field"><label>${t('Wenn das Ziel schon existiert')}</label>
         <div class="radio-row">
@@ -849,7 +930,8 @@ async function transferDialog(op, src, target) {
         try {
           const d = await api('ls?' + qs({ host: hostSel.value, path: path || '~' }));
           dirIn.value = d.path;
-          const dirs = d.entries.filter((e) => e.dir && !e.name.startsWith('.')).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+          const showHidden = $('.t-hidden', m).checked;
+          const dirs = d.entries.filter((e) => e.dir && (showHidden || !e.name.startsWith('.'))).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
           pk.innerHTML = (d.path !== '/' ? `<div data-p="${esc(dirname(d.path))}">${svg('up')} ..</div>` : '') +
             dirs.map((e) => `<div data-p="${esc(join(d.path, e.name))}">${svg('folder')} ${esc(e.name)}</div>`).join('');
           pk.querySelectorAll('div[data-p]').forEach((el) => {
@@ -859,6 +941,7 @@ async function transferDialog(op, src, target) {
         } catch (e) { pk.innerHTML = `<div style="color:var(--danger)">${esc(e.message)}</div>`; }
       };
       hostSel.onchange = () => load(hostSel.value === target.host && target.dir ? target.dir : '');
+      $('.t-hidden', m).onchange = (e) => { LS.set('pickHidden', e.target.checked); load(dirIn.value); };
       dirIn.addEventListener('keydown', (e) => { if (e.key === 'Tab' || (e.key === 'Enter' && e.ctrlKey)) { e.preventDefault(); load(dirIn.value); } });
       dirIn.addEventListener('change', () => load(dirIn.value));
       load(target.dir);
@@ -1064,9 +1147,78 @@ function highlight(text, lang) {
 
 // Text-Editor: eine durchsichtige <textarea> liegt über einer gefärbten <pre>-Ebene,
 // die beim Tippen und Scrollen synchron gehalten wird.
+// Zuletzt geöffnete Dateien des Editors (je Browser, neueste zuerst).
+const ED_RECENT_MAX = 15;
+function edRecent() { return LS.get('edRecent', []).filter((r) => r && r.host && r.path); }
+function edRecentAdd(host, path) {
+  LS.set('edRecent', [{ host, path }, ...edRecent().filter((r) => !(r.host === host && r.path === path))].slice(0, ED_RECENT_MAX));
+}
+// Fenster neu einlesen, die den Ordner `dir` auf Rechner `host` zeigen.
+function refreshDir(host, dir) { S.panes.forEach((x) => { if (x.host === host && x.path === dir) x.refresh(); }); }
+
+// Dateiauswahl für den Editor: mode 'open' (Datei wählen) oder 'save' (Ordner + Dateiname).
+// Liefert {host, path} oder null.
+async function filePick({ title, host, dir, name = '', mode = 'open' }) {
+  const hostOpts = S.hosts.map((h) => `<option value="${esc(h.id)}" ${h.id === host ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('');
+  let names = new Set();
+  return modal({
+    title,
+    cls: 'wide fpick',
+    body: `
+      <div class="frow">
+        <div class="field" style="flex:0 0 38%"><label>${t('Rechner')}</label><select class="fp-host">${hostOpts}</select></div>
+        <div class="field"><label>${t('Ordner')}</label><input class="fp-dir" spellcheck="false" value="${esc(dir || '')}"></div>
+      </div>
+      <div class="flabel pk-head"><span>${mode === 'open' ? t('Datei wählen (Doppelklick öffnet):') : t('Ordner wählen (Doppelklick öffnet):')}</span><label class="pk-hidden"><input type="checkbox" class="fp-hidden" ${LS.get('pickHidden', false) ? 'checked' : ''}> ${t('Versteckte anzeigen')}</label></div>
+      <div class="picker fp-list"></div>
+      <div class="field"><label>${t('Dateiname')}</label><input class="fp-name" spellcheck="false" value="${esc(name)}" ${mode === 'save' ? 'autofocus data-selbase' : ''}></div>`,
+    buttons: [
+      { label: t('Abbrechen'), value: null },
+      { label: mode === 'open' ? t('Öffnen') : t('Speichern'), cls: 'primary', default: true, action: async (m) => {
+        const nm = $('.fp-name', m).value.trim();
+        if (!nm) { toast(t('Bitte einen Dateinamen angeben'), 'err'); return false; }
+        if (nm.includes('/')) { toast(t('Der Name darf kein „/“ enthalten'), 'err'); return false; }
+        if (mode === 'save' && names.has(nm) && !(await confirm_(t('Speichern unter'), t('„{n}“ gibt es dort schon. Überschreiben?', { n: esc(nm) }), t('Überschreiben'), true))) return false;
+        return true;
+      }, value: (m) => ({ host: $('.fp-host', m).value, path: join($('.fp-dir', m).value.trim() || '/', $('.fp-name', m).value.trim()) }) },
+    ],
+    onOpen: (m) => {
+      const hostSel = $('.fp-host', m), dirIn = $('.fp-dir', m), pk = $('.fp-list', m), nameIn = $('.fp-name', m);
+      const load = async (path) => {
+        pk.innerHTML = `<div>${t('Lade …')}</div>`;
+        try {
+          const d = await api('ls?' + qs({ host: hostSel.value, path: path || '~' }));
+          dirIn.value = d.path;
+          const showHidden = $('.fp-hidden', m).checked;
+          const ents = d.entries.filter((e) => showHidden || !e.name.startsWith('.'))
+            .sort((a, b) => (a.dir !== b.dir ? (a.dir ? -1 : 1) : a.name.localeCompare(b.name, 'de', { numeric: true })));
+          names = new Set(d.entries.filter((e) => !e.dir).map((e) => e.name));
+          pk.innerHTML = (d.path !== '/' ? `<div data-p="${esc(dirname(d.path))}" data-d="1">${svg('up')} ..</div>` : '') +
+            ents.map((e) => `<div data-p="${esc(join(d.path, e.name))}" data-d="${e.dir ? 1 : ''}" class="${e.dir ? '' : 'fp-file ' + extClass(e.name, e.perms)}">${svg(e.dir ? 'folder' : 'file')} ${esc(e.name)}${e.dir ? '' : `<small>${fmtSize(e.size)}</small>`}</div>`).join('');
+          pk.querySelectorAll('div[data-p]').forEach((el) => {
+            const isDir = !!el.dataset.d;
+            el.ondblclick = () => { if (isDir) load(el.dataset.p); else { nameIn.value = basename(el.dataset.p); m._default.click(); } };
+            el.onclick = () => {
+              pk.querySelectorAll('div').forEach((x) => x.classList.remove('on'));
+              el.classList.add('on');
+              if (!isDir) nameIn.value = basename(el.dataset.p);
+            };
+          });
+        } catch (e) { pk.innerHTML = `<div style="color:var(--danger)">${esc(e.message)}</div>`; }
+      };
+      hostSel.onchange = () => load(hostSel.value === host && dir ? dir : '');
+      $('.fp-hidden', m).onchange = (e) => { LS.set('pickHidden', e.target.checked); load(dirIn.value); };
+      dirIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); load(dirIn.value); } }, true);
+      load(dir);
+    },
+  });
+}
+
 function openEditor(p, e, text) {
-  const host = hostById(p.host);
-  const lang = langOf(e.name);
+  let hid = p.host;                              // Rechner der Datei
+  let file = { name: e.name, full: e.full };     // wechselt bei „Öffnen“ / „Speichern unter“
+  let lang = langOf(e.name);
+  edRecentAdd(hid, file.full);
   let size = LS.get('edSize', 19);
   let dirty = false;
   let findHits = [], findIdx = -1;
@@ -1076,17 +1228,22 @@ function openEditor(p, e, text) {
   bg.innerHTML = `<div class="ed">
     <div class="ed-head">
       <button class="eb" data-a="close" title="${t('Schließen (Esc)')}">${svg('close')}</button>
-      <div class="ed-title"><span class="nm">${esc(e.name)}</span><small>${esc(host?.name)}: ${esc(e.full)}</small></div>
+      <div class="ed-title"><span class="nm"></span><small></small></div>
+      <button class="eb" data-a="fs" data-fs>${svg('fullscreen')}</button>
       <button class="eb" data-a="menu" title="${t('Menü')}">${svg('vmore')}</button>
     </div>
     <div class="ed-tools">
-      ${tb('save', 'save', t('Speichern (Strg+S)'))}${tb('undo', 'undo', t('Rückgängig (Strg+Z)'))}${tb('redo', 'redo', t('Wiederholen (Strg+Y)'))}
+      ${tb('open', 'open', t('Datei öffnen (Strg+O)'))}${tb('recent', 'history', t('Zuletzt geöffnet'))}${tb('save', 'save', t('Speichern (Strg+S)'))}${tb('saveas', 'saveas', t('Speichern unter … (Strg+Umschalt+S)'))}${tb('print', 'print', t('Drucken (Strg+P)'))}
+      <div class="sep"></div>
+      ${tb('undo', 'undo', t('Rückgängig (Strg+Z)'))}${tb('redo', 'redo', t('Wiederholen (Strg+Y)'))}
       <div class="sep"></div>
       ${tb('find', 'search', t('Suchen & Ersetzen (Strg+F)'))}${tb('copy', 'copy', t('Kopieren (Strg+C)'))}${tb('cut', 'cut', t('Ausschneiden (Strg+X)'))}${tb('paste', 'paste', t('Einfügen (Strg+V)'))}${tb('selall', 'selall', t('Alles markieren (Strg+A)'))}
       <div class="sep"></div>
       ${tb('more', 'more', t('Weitere'))}
       <div class="sep"></div>
       ${tb('note', 'note', t('Notizen'))}
+      <div class="sep"></div>
+      <span class="ed-runbox">${tb('run', 'play', t('Skript starten (F5)'))}${tb('stop', 'stop', t('Skript abbrechen (Umschalt+F5)'))}</span>
     </div>
     <div class="ed-find" hidden>
       <input type="text" class="f-q" placeholder="${t('Suchen')}" spellcheck="false">
@@ -1104,14 +1261,21 @@ function openEditor(p, e, text) {
         <textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
       </div>
     </div>
-    <div class="ed-foot"><span class="lines"></span><span class="mut pos"></span><span class="mut">${lang === 'conf' ? t('Text') : lang.toUpperCase()}</span><span class="sp"></span>
+    <div class="ed-run" hidden>
+      <div class="ed-run-head"><span class="ed-run-dot"></span><b class="ed-run-title"></b><span class="sp"></span>
+        <button class="btn" data-a="run" title="${t('Erneut starten (F5)')}">▶ ${t('Start')}</button>
+        <button class="btn danger" data-a="stop" title="${t('Abbrechen (Umschalt+F5)')}">■ ${t('Stopp')}</button>
+        <button class="btn" data-a="runclose" title="${t('Ausgabe schließen')}">✕</button></div>
+      <div class="ed-run-term"></div>
+    </div>
+    <div class="ed-foot"><span class="lines"></span><span class="mut pos"></span><span class="mut ed-lang"></span><span class="sp"></span>
       <span class="mut">${t('Größe')}</span><input type="range" min="10" max="32" value="${size}"><span class="szv">${size}px</span></div>
   </div>`;
   $('#modalRoot').appendChild(bg);
   const ed = $('.ed', bg), ta = $('textarea', bg), hl = $('.ed-hl', bg), li = $('.li', bg), cur = $('.ed-curline', bg);
   const gut = $('.ed-gutter', bg), gi = $('.gi', bg), findBar = $('.ed-find', bg), fq = $('.f-q', bg), fr = $('.f-r', bg);
   ta.value = text;
-  const big = text.length > 300000;
+  let big = text.length > 300000;
 
   const lineH = () => Math.round(size * 1.9);
   const applySize = () => {
@@ -1160,7 +1324,15 @@ function openEditor(p, e, text) {
     gi.style.transform = `translateY(${-ta.scrollTop}px)`;
   };
   const renderAll = () => { renderHL(); updCursor(); sync(); };
-  const setDirty = (v) => { dirty = v; $('.nm', bg).innerHTML = esc(e.name) + (v ? ' <span class="dirty">●</span>' : ''); };
+  const setDirty = (v) => { dirty = v; $('.nm', bg).innerHTML = esc(file.name) + (v ? ' <span class="dirty">●</span>' : ''); };
+  const canRun = () => !!RUN_LANGS[lang] && !isRc(hid);
+  // Kopf, Sprache und Start-Knöpfe an die aktuelle Datei anpassen
+  const showFile = () => {
+    $('.ed-title small', bg).textContent = `${hostById(hid)?.name || hid}: ${file.full}`;
+    $('.ed-lang', bg).textContent = lang === 'conf' ? t('Text') : lang.toUpperCase();
+    $('.ed-runbox', bg).hidden = !canRun();
+    setDirty(dirty);
+  };
 
   let hlTimer;
   ta.addEventListener('input', () => {
@@ -1175,12 +1347,147 @@ function openEditor(p, e, text) {
   document.addEventListener('selectionchange', () => { if (document.activeElement === ta) updCursor(); });
 
   const exec = (cmd, val) => { ta.focus(); return document.execCommand(cmd, false, val); };
-  const save = async () => {
-    try { await api('write', { json: { host: p.host, path: e.full, text: ta.value } }); setDirty(false); toast(t('Gespeichert'), 'ok'); p.refresh(); }
-    catch (err) { toast(err.message, 'err'); }
+  const save = async (quiet) => {
+    try {
+      await api('write', { json: { host: hid, path: file.full, text: ta.value } });
+      setDirty(false);
+      if (!quiet) toast(t('Gespeichert'), 'ok');
+      refreshDir(hid, dirname(file.full));
+      return true;
+    } catch (err) { toast(err.message, 'err'); return false; }
   };
+  // Andere Datei in dieses Editorfenster laden (Strg+O, Verlauf).
+  const loadFile = async (h, path) => {
+    if (dirty && !window.confirm(t('Ungespeicherte Änderungen verwerfen?'))) return;
+    let d;
+    try { d = await api('read?' + qs({ host: h, path })); }
+    catch (err) { toast(err.message, 'err'); return; }
+    hid = h; file = { name: basename(path), full: path }; lang = langOf(file.name);
+    edRecentAdd(hid, file.full);
+    if (!findBar.hidden) closeFind();
+    ta.value = d.text;
+    big = d.text.length > 300000;
+    dirty = false; lastLines = -1;
+    showFile(); renderAll();
+    ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; ta.scrollLeft = 0;
+    updCursor(); sync();
+  };
+  const openDlg = async () => {
+    const r = await filePick({ title: t('Datei öffnen'), host: hid, dir: dirname(file.full), mode: 'open' });
+    if (r) loadFile(r.host, r.path); else ta.focus();
+  };
+  const saveAs = async () => {
+    const r = await filePick({ title: t('Speichern unter'), host: hid, dir: dirname(file.full), name: file.name, mode: 'save' });
+    if (!r) { ta.focus(); return; }
+    try { await api('write', { json: { host: r.host, path: r.path, text: ta.value } }); }
+    catch (err) { toast(err.message, 'err'); return; }
+    hid = r.host; file = { name: basename(r.path), full: r.path }; lang = langOf(file.name);
+    edRecentAdd(hid, file.full);
+    setDirty(false); showFile(); renderAll();
+    refreshDir(hid, dirname(file.full));
+    toast(t('Gespeichert als {n}', { n: file.full }), 'ok');
+    ta.focus();
+  };
+  const recentMenu = (ev) => {
+    const list = edRecent().filter((r) => hostById(r.host) && !(r.host === hid && r.path === file.full));
+    const items = list.map((r) => ['file', `${basename(r.path)}  —  ${hostById(r.host).name}: ${dirname(r.path)}`, () => loadFile(r.host, r.path)]);
+    if (!items.length) items.push(['history', t('Noch keine weiteren Dateien'), () => {}]);
+    else items.push('-', ['del', t('Verlauf löschen'), () => { LS.set('edRecent', [{ host: hid, path: file.full }]); toast(t('Verlauf gelöscht')); }]);
+    if (!ev || !ev.clientX) { const b = $('[data-a=recent]', bg).getBoundingClientRect(); ev = { clientX: b.left, clientY: b.bottom }; }
+    popMenu(ev, items);
+  };
+  // Drucken: Text in einem unsichtbaren Rahmen mit Zeilennummern ausgeben.
+  const print = () => {
+    const fr = document.createElement('iframe');
+    fr.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
+    document.body.appendChild(fr);
+    const lines = ta.value.split('\n');
+    const w = String(lines.length).length;
+    const doc = fr.contentDocument;
+    doc.open();
+    doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(file.name)}</title><style>
+      body{font:9.5pt "DejaVu Sans Mono",Consolas,monospace;margin:0;color:#000}
+      h1{font:bold 11pt sans-serif;margin:0 0 2px} .sub{font:8pt sans-serif;color:#555;margin-bottom:10px;border-bottom:1px solid #999;padding-bottom:4px}
+      pre{margin:0;white-space:pre-wrap;word-break:break-all;tab-size:4} .n{color:#888;user-select:none}
+      @page{margin:14mm}</style></head><body><h1>${esc(file.name)}</h1>
+      <div class="sub">${esc(hostById(hid)?.name || '')}: ${esc(file.full)} · ${esc(new Date().toLocaleString(LOC))}</div>
+      <pre>${lines.map((l, i) => `<span class="n">${String(i + 1).padStart(w, ' ')}  </span>${esc(l)}`).join('\n')}</pre></body></html>`);
+    doc.close();
+    setTimeout(() => {
+      try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (err) { toast(err.message, 'err'); }
+      setTimeout(() => fr.remove(), 1000);
+    }, 100);
+  };
+
+  // Skript starten (F5): speichert vorher, läuft per SSH im Ordner der Datei mit PTY –
+  // Ausgabe unten im Editor, Eingaben (input()) direkt dort. Abbrechen: Umschalt+F5.
+  const runBox = $('.ed-run', bg);
+  const RUN = { term: null, fit: null, ws: null, alive: false };
+  const runFit = () => { try { RUN.fit && RUN.fit.fit(); } catch { /* */ } };
+  const runState = (alive) => {
+    RUN.alive = alive;
+    runBox.classList.toggle('alive', alive);
+    $('.ed-run [data-a=stop]', bg).disabled = !alive;
+    $('.ed-tools [data-a=stop]', bg).disabled = !alive;
+  };
+  const runStart = async () => {
+    if (!canRun()) { toast(t('Nur Python- (.py) und Shell-Skripte (.sh) lassen sich starten'), 'err'); return; }
+    if (dirty && !(await save(true))) return;
+    if (RUN.ws) { RUN.closing = true; try { RUN.ws.close(); } catch { /* */ } }
+    runBox.hidden = false;
+    if (!RUN.term) {
+      RUN.term = new Terminal({ fontSize: Math.max(11, size - 3), fontFamily: '"DejaVu Sans Mono", Consolas, monospace', cursorBlink: true, scrollback: 5000, theme: termTheme(), convertEol: false });
+      RUN.fit = new FitAddon.FitAddon();
+      RUN.term.loadAddon(RUN.fit);
+      RUN.term.open($('.ed-run-term', bg));
+      RUN.term.attachCustomKeyEventHandler((ev) => {
+        if (ev.type !== 'keydown') return true;
+        if (ev.ctrlKey && ev.key.toLowerCase() === 'c' && RUN.term.hasSelection()) { termCopy(RUN.term.getSelection()); RUN.term.clearSelection(); return false; }
+        if (ev.ctrlKey && ev.key.toLowerCase() === 'v') return false;
+        return true;
+      });
+      RUN.term.onData((d) => { if (RUN.alive && RUN.ws && RUN.ws.readyState === 1) RUN.ws.send(JSON.stringify({ t: 'i', d })); });
+      RUN.term.onResize(({ cols, rows }) => { if (RUN.alive && RUN.ws && RUN.ws.readyState === 1) RUN.ws.send(JSON.stringify({ t: 'r', c: cols, r: rows })); });
+    } else RUN.term.reset();
+    runFit();
+    renderAll();
+    $('.ed-run-title', bg).textContent = `${file.name} – ${hostById(hid)?.name || ''}`;
+    const base = location.pathname.replace(/[^/]*$/, '');
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base}api/term?` +
+      qs({ host: hid, run: file.full, lang, cols: RUN.term.cols, rows: RUN.term.rows }));
+    ws.binaryType = 'arraybuffer';
+    RUN.ws = ws; RUN.closing = false;
+    ws.onopen = () => { ws._opened = true; runState(true); ws.send(JSON.stringify({ t: 'r', c: RUN.term.cols, r: RUN.term.rows })); RUN.term.focus(); };
+    ws.onmessage = (ev) => RUN.term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
+    ws.onclose = () => { if (RUN.ws === ws) runState(false); };
+    ws.onerror = () => { if (RUN.ws === ws && !ws._opened) { runState(false); RUN.term.write('\r\n\x1b[31m' + t('Start fehlgeschlagen') + '\x1b[0m\r\n'); } };
+  };
+  const runStop = () => {
+    const ws = RUN.ws;
+    if (!ws || !RUN.alive) return;
+    // erst Strg+C (KeyboardInterrupt), nach 1,5 s Verbindung trennen (beendet den Prozess)
+    try { ws.send(JSON.stringify({ t: 'i', d: '\x03' })); } catch { /* */ }
+    setTimeout(() => {
+      if (RUN.ws === ws && RUN.alive) {
+        try { ws.close(); } catch { /* */ }
+        RUN.term.write('\r\n\x1b[33m[' + t('abgebrochen') + ']\x1b[0m\r\n');
+        runState(false);
+      }
+    }, 1500);
+  };
+  const runClose = () => {
+    if (RUN.alive) runStop();
+    runBox.hidden = true;
+    renderAll(); ta.focus();
+  };
+  new ResizeObserver(runFit).observe(runBox);
+
   const close = () => {
     if (dirty && !window.confirm(t('Ungespeicherte Änderungen verwerfen?'))) return;
+    if (RUN.alive && !window.confirm(t('Das Skript läuft noch. Abbrechen und schließen?'))) return;
+    if (RUN.ws) { try { RUN.ws.close(); } catch { /* */ } }
+    if (RUN.term) RUN.term.dispose();
+    if (bg.classList.contains('fs-on')) fsToggle(bg, null, false);
     bg.remove();
     document.removeEventListener('keydown', onKey, true);
   };
@@ -1261,7 +1568,8 @@ function openEditor(p, e, text) {
 
   const menu = (ev, items) => popMenu(ev, items);
   const actions = {
-    close, save, find: openFind, fclose: closeFind, fnext: () => step(1), fprev: () => step(-1), frep: replaceOne, frepall: replaceAll,
+    close, save: () => save(), find: openFind, open: openDlg, recent: recentMenu, saveas: saveAs, print,
+    run: runStart, stop: runStop, runclose: runClose, fs: () => fsToggle(bg, null), fclose: closeFind, fnext: () => step(1), fprev: () => step(-1), frep: replaceOne, frepall: replaceAll,
     undo: () => exec('undo'), redo: () => exec('redo'),
     note: () => notesDialog({ text: ta.value.slice(ta.selectionStart, ta.selectionEnd) }),
     copy: () => { exec('copy'); }, cut: () => { exec('cut'); }, paste, selall: () => { ta.focus(); ta.select(); updCursor(); },
@@ -1272,12 +1580,19 @@ function openEditor(p, e, text) {
       ['minus', t('Schrift kleiner'), () => { size = Math.max(10, size - 1); $('input[type=range]', bg).value = size; applySize(); }],
     ]),
     menu: (ev) => menu(ev, [
-      ['save', t('Speichern'), save, t('Strg+S')],
+      ['open', t('Öffnen …'), openDlg, t('Strg+O')],
+      ['history', t('Zuletzt geöffnet …'), () => recentMenu(ev)],
+      ['save', t('Speichern'), () => save(), t('Strg+S')],
+      ['saveas', t('Speichern unter …'), saveAs, t('Strg+Umschalt+S')],
+      ['print', t('Drucken …'), print, t('Strg+P')],
+      ...(canRun() ? ['-', ['play', t('Skript starten'), runStart, 'F5'], ['stop', t('Skript abbrechen'), runStop, t('Umschalt+F5')]] : []),
+      '-',
       ['refresh', t('Neu laden (Änderungen verwerfen)'), async () => {
         if (dirty && !window.confirm(t('Ungespeicherte Änderungen verwerfen?'))) return;
-        try { const d = await api('read?' + qs({ host: p.host, path: e.full })); ta.focus(); ta.select(); document.execCommand('insertText', false, d.text); setDirty(false); } catch (err) { toast(err.message, 'err'); }
+        try { const d = await api('read?' + qs({ host: hid, path: file.full })); ta.focus(); ta.select(); document.execCommand('insertText', false, d.text); setDirty(false); } catch (err) { toast(err.message, 'err'); }
       }],
-      ['download', t('Herunterladen'), () => { p.sel.clear(); p.sel.add(e.full); downloadSel(); }],
+      ['download', t('Herunterladen'), () => { const a = document.createElement('a'); a.href = 'api/download?' + qs({ host: hid, path: file.full }); a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }],
+      ['fullscreen', t('Vollbild ein/aus'), () => fsToggle(bg, null)],
       '-',
       ['close', t('Schließen'), close, 'Esc'],
     ]),
@@ -1290,8 +1605,15 @@ function openEditor(p, e, text) {
     if ($('#ctxmenu') && !$('#ctxmenu').hidden && ev.key === 'Escape') { hideCtx(); ev.stopPropagation(); return; }
     if (document.querySelector('.modal-bg, .nt-bg')) return;   // Dialog/Notizen darüber (z. B. Gehe zu Zeile)
     const c = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+    const inRun = !!(ev.target.closest && ev.target.closest('.ed-run'));
     let handled = true;
-    if (c && k === 's') save();
+    if (ev.key === 'F5' && ev.shiftKey) runStop();
+    else if (ev.key === 'F5' && !c) runStart();
+    else if (inRun && !(c && (k === 's' || k === 'o'))) handled = false;   // Tasten an das laufende Skript
+    else if (c && ev.shiftKey && k === 's') saveAs();
+    else if (c && k === 's') save();
+    else if (c && k === 'o') openDlg();
+    else if (c && k === 'p') print();
     else if (c && k === 'f') openFind();
     else if (c && k === 'h') { openFind(); fr.focus(); }
     else if (c && k === 'g') gotoLine();
@@ -1331,9 +1653,13 @@ function openEditor(p, e, text) {
   bg.addEventListener('mouseup', (ev) => { if (ev.target === bg && bg._down) close(); bg._down = false; });
   applySize();
   setDirty(false);
+  showFile();
+  runState(false);
+  fsButtons();
   ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
   updCursor();
 }
+const RUN_LANGS = { py: 'python3', sh: 'bash' };
 
 // Drag & Drop
 async function collectDropped(e) {
@@ -1569,7 +1895,7 @@ function ctxMenu(ev, pane, entry) {
   const n = pane.sel.size;
   const items = [];
   if (entry) {
-    const arch = !entry.dir && n === 1 && isArchive(entry.name);
+    const arch = !entry.dir && n === 1 && isArchive(entry.name) && !isRc(pane.host);
     items.push(['open', entry.dir ? t('Öffnen') : arch ? t('Archiv öffnen (Inhalt anzeigen)') : t('Öffnen / Bearbeiten'), () => pane.activate(entry), 'Enter']);
     if (arch) {
       items.push(['unpack', t('Hier entpacken'), () => quickExtract(pane, entry, 'here')]);
@@ -1585,13 +1911,15 @@ function ctxMenu(ev, pane, entry) {
     if (S.clip && entry.dir && n === 1) items.push(['paste', t('In diesen Ordner einfügen'), () => pasteClip(entry.full)]);
     items.push('-');
     if (n === 1) items.push(['rename', t('Umbenennen'), renameSel, 'F2']);
-    if (entry.dir && n === 1) items.push(['term', t('Terminal in diesem Ordner'), () => termNew(pane.host, entry.full)]);
+    const rc = isRc(pane.host);
+    if (entry.dir && n === 1 && !rc) items.push(['term', t('Terminal in diesem Ordner'), () => termNew(pane.host, entry.full)]);
     if (entry.dir && n === 1) items.push(['slides', t('Diaschau dieses Ordners'), () => slideshowDir(pane.host, entry.full)]);
+    if (entry.dir && n === 1) items.push(['star', t('Als Favorit hinzufügen …'), () => favAdd(pane.host, entry.full)]);
     if (!entry.dir && IMG_RX.test(entry.name)) items.push(['slides', t('Diaschau ab diesem Bild'), () => slideshowPane(pane, entry.full)]);
-    items.push(['lock', t('Berechtigungen …'), chmodDialog]);
-    items.push(['pack', t('Packen (Archiv erstellen) …'), packDialog]);
+    if (!rc) items.push(['lock', t('Berechtigungen …'), chmodDialog]);
+    if (!rc) items.push(['pack', t('Packen (Archiv erstellen) …'), packDialog]);
     items.push(['pack', t('Drop Save (ins verschlüsselte 7z-Archiv)'), () => dsFromPane(pane)]);
-    items.push(['download', entry.dir && n === 1 ? t('Herunterladen (.tar.gz)') : t('Herunterladen'), downloadSel]);
+    if (!(rc && entry.dir)) items.push(['download', entry.dir && n === 1 ? t('Herunterladen (.tar.gz)') : t('Herunterladen'), downloadSel]);
     items.push('-');
     items.push(['del', t('Löschen'), deleteSel, t('Entf'), 'danger']);
   } else {
@@ -1602,8 +1930,9 @@ function ctxMenu(ev, pane, entry) {
     items.push(['upload', t('Ordner hochladen …'), () => $('#dirInput').click()]);
     items.push('-');
     items.push(['refresh', t('Aktualisieren'), () => pane.refresh(), t('Strg+R')]);
-    items.push(['term', t('Terminal hier öffnen'), () => termNew(pane.host, pane.path)]);
+    if (!isRc(pane.host)) items.push(['term', t('Terminal hier öffnen'), () => termNew(pane.host, pane.path)]);
     if (pane.visible.some((x) => !x.dir && IMG_RX.test(x.name))) items.push(['slides', t('Diaschau'), () => slideshowPane(pane)]);
+    if (pane.host && pane.path) items.push(['star', t('Diesen Ordner als Favorit hinzufügen …'), () => favAdd(pane.host, pane.path)]);
     if (otherPane()) items.push(['swap', t('Gleichen Ordner im anderen Fenster'), () => { const o = otherPane(); if (o.host !== pane.host) o.setHost(pane.host, pane.path); else o.open(pane.path); }]);
   }
   popMenu(ev, items);
@@ -1647,6 +1976,7 @@ async function notesDialog(opts = {}) {
   bg.className = 'nt-bg';
   bg.innerHTML = `<div class="nt">
     <div class="nt-head">${svg('note').replace('<svg', '<svg style="width:22px;height:22px;fill:#ffeb3b"')}<h2>${t('Notizen')}</h2><span class="sp"></span>
+      <button class="btn nt-fs" data-a="fs" data-fs>${svg('fullscreen')}</button>
       <button class="btn" data-a="close" title="${t('Schließen (Esc)')}">✕</button></div>
     <div class="nt-wrap">
       <div class="nt-list"><button class="btn primary add" data-a="new">+ ${t('Neue Notiz')}</button><div class="items"></div></div>
@@ -1749,6 +2079,7 @@ async function notesDialog(opts = {}) {
   };
   const close = () => {
     if (!leaveOk()) return;
+    if (bg.classList.contains('fs-on')) fsToggle(bg, null, false);
     bg.remove();
     document.removeEventListener('keydown', onKey, true);
   };
@@ -1775,7 +2106,8 @@ async function notesDialog(opts = {}) {
   bgc.addEventListener('input', () => { cur.bg = bgc.value; applyLook(); setDirty(true); });
   $('.presets', bg).querySelectorAll('button').forEach((b) => (b.onclick = () => { if (!cur) return; cur.fg = b.dataset.fg; cur.bg = b.dataset.bg; applyLook(); setDirty(true); }));
   $('.nt-tools .fsz', bg).querySelectorAll('button').forEach((b) => (b.onclick = () => { if (!cur) return; cur.size = Math.max(8, Math.min(72, cur.size + 2 * b.dataset.d)); applyLook(); setDirty(true); }));
-  const actions = { close, new: () => newNote(), save, del };
+  const actions = { close, new: () => newNote(), save, del, fs: () => fsToggle(bg, null) };
+  fsButtons();
   bg.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => actions[b.dataset.a]()));
 
   try { notes = (await api('notes')).notes; } catch (err) { toast(err.message, 'err'); }
@@ -1852,7 +2184,7 @@ async function configDialog(selectId, startTab) {
   let pub = '';
   let authState = await api('auth/state');
   api('pubkey').then((d) => { pub = d.key; const el = document.querySelector('.pubkey'); if (el) el.textContent = pub; });
-  const TABS = [['hosts', t('Rechner (SSH-Verbindungen)')], ['links', t('Links')], ['pve', 'Proxmox'], ['ds', 'Drop Save'], ['sec', t('Sicherheit & Schlüssel')], ['gen', t('Allgemein')], ['help', t('Hilfe')]];
+  const TABS = [['hosts', t('Rechner (SSH-Verbindungen)')], ['links', t('Links')], ['fav', t('Favoriten')], ['alias', 'Alias'], ['pve', 'Proxmox'], ['rc', 'rclone'], ['ds', 'Drop Save'], ['sec', t('Sicherheit & Schlüssel')], ['gen', t('Allgemein')], ['help', t('Hilfe')]];
 
   await modal({
     title: t('Konfiguration'),
@@ -1873,8 +2205,11 @@ async function configDialog(selectId, startTab) {
         if (tab === 'hosts') drawHosts();
         else if (tab === 'sec') drawSec();
         else if (tab === 'links') drawLinks();
+        else if (tab === 'fav') drawFav();
+        else if (tab === 'alias') drawAlias();
         else if (tab === 'pve') drawPve();
         else if (tab === 'ds') drawDs();
+        else if (tab === 'rc') drawRc();
         else if (tab === 'gen') drawGen();
         else drawHelp();
       };
@@ -2025,6 +2360,105 @@ async function configDialog(selectId, startTab) {
         };
       };
 
+      // --- Favoriten: umbenennen, Rechner/Ordner ändern, kopieren, löschen, sortieren
+      let favs = FAV.list.map((f) => ({ ...f }));
+      const drawFav = () => {
+        const hostOpts = (sel) => S.hosts.map((h) => `<option value="${esc(h.id)}" ${h.id === sel ? 'selected' : ''}>${esc(h.name)}</option>`).join('') +
+          (S.rcHosts || []).map((h) => `<option value="${esc(h.id)}" ${h.id === sel ? 'selected' : ''}>☁ ${esc(h.name)}</option>`).join('') +
+          (sel && !hostById(sel) ? `<option value="${esc(sel)}" selected>${esc(sel)} (${t('fehlt')})</option>` : '');
+        root.innerHTML = `<div class="cfg-form">
+          <h3>${t('Favoriten (Leiste unter der rclone-Leiste)')}</h3>
+          <p class="hint">${t('Neue Favoriten: im Dateifenster Rechtsklick auf einen Ordner (oder auf eine freie Stelle) → „Als Favorit hinzufügen …“. Hier lassen sie sich umbenennen, kopieren, löschen und sortieren.')}</p>
+          <div class="fav-list">${favs.map((f, i) => `<div class="fav-row" data-i="${i}">
+            <input class="fn" placeholder="${t('Name')}" value="${esc(f.name)}" title="${t('Name (Umbenennen)')}">
+            <select class="fh">${hostOpts(f.host)}</select>
+            <input class="fp" placeholder="/pfad/zum/ordner" value="${esc(f.path)}" spellcheck="false">
+            <button class="btn" data-a="u" title="${t('Nach oben')}">▲</button><button class="btn" data-a="d" title="${t('Nach unten')}">▼</button>
+            <button class="btn fav-copy" data-a="c" title="${t('Kopieren')}">${svg('copy')}</button><button class="btn danger" data-a="x" title="${t('Löschen')}">✕</button></div>`).join('') || `<p class="hint">${t('Noch keine Favoriten.')}</p>`}</div>
+          <div style="display:flex;gap:10px;margin-top:14px"><button class="btn" data-a="add">${t('+ Favorit hinzufügen')}</button><button class="btn primary" data-a="save">${t('Speichern')}</button></div>
+          <div class="out"></div></div>`;
+        const collect = () => root.querySelectorAll('.fav-row').forEach((r) => { const f = favs[+r.dataset.i]; f.name = $('.fn', r).value; f.host = $('.fh', r).value; f.path = $('.fp', r).value.trim(); });
+        root.querySelectorAll('.fav-row').forEach((r) => {
+          const i = +r.dataset.i;
+          r.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
+            collect();
+            const a = b.dataset.a;
+            if (a === 'x') favs.splice(i, 1);
+            if (a === 'c') favs.splice(i + 1, 0, { ...favs[i], name: favs[i].name + ' ' + t('(Kopie)') });
+            if (a === 'u' && i > 0) [favs[i - 1], favs[i]] = [favs[i], favs[i - 1]];
+            if (a === 'd' && i < favs.length - 1) [favs[i + 1], favs[i]] = [favs[i], favs[i + 1]];
+            drawFav();
+            if (a === 'c') { const n = root.querySelectorAll('.fav-row')[i + 1]; n && $('.fn', n).select(); }
+          }));
+        });
+        $('[data-a=add]', root).onclick = () => {
+          collect();
+          const p = AP();
+          favs.push({ name: p && p.path ? basename(p.path) : '', host: (p && p.host) || S.hosts[0]?.id || '', path: (p && p.path) || '/' });
+          drawFav();
+          const r = root.querySelectorAll('.fav-row'); $('.fn', r[r.length - 1]).focus();
+        };
+        $('[data-a=save]', root).onclick = async () => {
+          collect();
+          const bad = favs.find((f) => !f.name.trim() || !f.path);
+          if (bad) { $('.out', root).innerHTML = `<div class="msg err">${t('Jeder Favorit braucht einen Namen und einen Ordner.')}</div>`; return; }
+          try {
+            favs = (await favSave(favs)).map((f) => ({ ...f }));
+            drawFav();
+            $('.out', root).innerHTML = `<div class="msg ok">${t('Favoriten gespeichert.')}</div>`;
+          } catch (e) { $('.out', root).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+        };
+      };
+
+      // --- Alias: werden beim Öffnen jedes SSH-Terminals nur für diese Sitzung gesetzt
+      let aliases = null;
+      const drawAlias = async () => {
+        if (!aliases) {
+          root.innerHTML = `<div class="cfg-form"><p class="hint">${t('Lade …')}</p></div>`;
+          try { aliases = (await api('aliases')).aliases; } catch (e) { root.innerHTML = `<div class="cfg-form"><div class="msg err">${esc(e.message)}</div></div>`; return; }
+          if (tab !== 'alias') return;
+        }
+        root.innerHTML = `<div class="cfg-form">
+          <h3>${t('Alias für alle Terminals')}</h3>
+          <p class="hint">${t('Diese Alias werden beim Öffnen eines SSH-Terminals automatisch gesetzt – auf allen Rechnern gleich, aber nur für die Dauer der Sitzung. Auf den Rechnern wird nichts gespeichert (~/.bashrc bleibt unverändert). Gilt für Rechner mit bash als Anmelde-Shell; bereits offene Terminals erst nach dem Neu-Verbinden.')}</p>
+          <div class="al-list">${aliases.map((a, i) => `<div class="al-row" data-i="${i}">
+            <input type="checkbox" class="ao" ${a.on !== false ? 'checked' : ''} title="${t('Aktiv')}">
+            <input class="an" placeholder="ll" value="${esc(a.name)}" spellcheck="false">
+            <span class="al-eq">=</span>
+            <input class="ac" placeholder="ls -alF --color=auto" value="${esc(a.cmd)}" spellcheck="false">
+            <button class="btn" data-a="u" title="${t('Nach oben')}">▲</button><button class="btn" data-a="d" title="${t('Nach unten')}">▼</button><button class="btn danger" data-a="x" title="${t('Entfernen')}">✕</button></div>`).join('') || `<p class="hint">${t('Noch keine Alias.')}</p>`}</div>
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn" data-a="add">${t('+ Alias hinzufügen')}</button><button class="btn" data-a="ex">${t('Beispiele einfügen')}</button><button class="btn primary" data-a="save">${t('Speichern')}</button></div>
+          <div class="out"></div></div>`;
+        const collect = () => root.querySelectorAll('.al-row').forEach((r) => { const a = aliases[+r.dataset.i]; a.on = $('.ao', r).checked; a.name = $('.an', r).value.trim(); a.cmd = $('.ac', r).value; });
+        root.querySelectorAll('.al-row').forEach((r) => {
+          const i = +r.dataset.i;
+          r.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
+            collect();
+            const a = b.dataset.a;
+            if (a === 'x') aliases.splice(i, 1);
+            if (a === 'u' && i > 0) [aliases[i - 1], aliases[i]] = [aliases[i], aliases[i - 1]];
+            if (a === 'd' && i < aliases.length - 1) [aliases[i + 1], aliases[i]] = [aliases[i], aliases[i + 1]];
+            drawAlias();
+          }));
+        });
+        $('[data-a=add]', root).onclick = () => { collect(); aliases.push({ name: '', cmd: '', on: true }); drawAlias(); const r = root.querySelectorAll('.al-row'); $('.an', r[r.length - 1]).focus(); };
+        $('[data-a=ex]', root).onclick = () => {
+          collect();
+          const have = new Set(aliases.map((a) => a.name));
+          [['ll', 'ls -alF --color=auto'], ['la', 'ls -A'], ['..', 'cd ..'], ['...', 'cd ../..'], ['df', 'df -h'], ['du1', 'du -h --max-depth=1'], ['ports', 'ss -tulpn'], ['upd', 'apt update && apt list --upgradable']]
+            .forEach(([name, cmd]) => { if (!have.has(name)) aliases.push({ name, cmd, on: true }); });
+          drawAlias();
+        };
+        $('[data-a=save]', root).onclick = async () => {
+          collect();
+          try {
+            aliases = (await api('aliases', { json: { aliases } })).aliases;
+            drawAlias();
+            $('.out', root).innerHTML = `<div class="msg ok">${t('Alias gespeichert – gelten für jedes neu geöffnete Terminal.')}</div>`;
+          } catch (e) { $('.out', root).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+        };
+      };
+
       // --- Drop Save
       const drawDs = async () => {
         let c;
@@ -2068,6 +2502,73 @@ async function configDialog(selectId, startTab) {
           DS.cfg = await api('dropsave/config', { json: { clear: true } });
           dsRender(); drawDs();
         };
+      };
+
+      // --- rclone: Rechner mit rclone + Ordner mit der Konfiguration (/root oder /home/<user>)
+      const drawRc = async () => {
+        let c;
+        try { c = await api('rclone/config'); } catch (e) { root.innerHTML = `<div class="cfg-form"><div class="msg err">${esc(e.message)}</div></div>`; return; }
+        root.innerHTML = `<div class="cfg-form">
+          <h3>rclone</h3>
+          <p class="hint">${t('rclone muss auf einem der eingetragenen Rechner installiert und eingerichtet sein (rclone config). Die Verbindungen aus dessen rclone.conf erscheinen unter der Proxmox-Leiste in einer eigenen Leiste: Klick öffnet den Speicher im aktiven Fenster, Dateien lassen sich von allen Rechnern dorthin kopieren und verschieben. Alle rclone-Befehle laufen per SSH auf diesem Rechner.')}</p>
+          <div class="frow">
+            <div class="field" style="flex:2"><label>${t('Rechner, auf dem rclone installiert ist')}</label>
+              <select name="rchost"><option value="">${t('– bitte wählen –')}</option>${hosts.map((h) => `<option value="${esc(h.id)}" ${h.id === c.host ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('')}</select></div>
+            <div class="field" style="flex:1;justify-content:flex-end"><label>&nbsp;</label><button class="btn" data-a="rcprobe">${t('rclone suchen')}</button></div>
+          </div>
+          <div class="rc-probe"></div>
+          <div class="frow">
+            <div class="field" style="flex:2"><label>${t('Ordner des Benutzers mit der rclone-Konfiguration (z. B. /root oder /home/user)')}</label><input name="rchome" value="${esc(c.home)}" placeholder="/root" spellcheck="false" list="rcHomes"><datalist id="rcHomes"></datalist></div>
+            <div class="field" style="flex:1"><label>${t('rclone-Programm (leer = automatisch)')}</label><input name="rcbin" value="${esc(c.bin)}" placeholder="/usr/bin/rclone" spellcheck="false"></div>
+          </div>
+          <p class="hint rc-conf">${c.conf ? t('Konfigurationsdatei: {f}', { f: `<code>${esc(c.conf)}</code>` }) : ''}</p>
+          <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+            <button class="btn primary" data-a="rcsave">${t('Speichern')}</button>
+            ${c.enabled ? `<button class="btn danger" data-a="rcoff">${t('rclone entfernen')}</button>` : ''}
+          </div>
+          <div class="out"></div>
+        </div>`;
+        const out = $('.out', root), pr = $('.rc-probe', root), homeIn = $('[name=rchome]', root);
+        const showConf = () => { const v = homeIn.value.trim(); $('.rc-conf', root).innerHTML = v ? t('Konfigurationsdatei: {f}', { f: `<code>${esc(v.endsWith('.conf') ? v : v.replace(/\/+$/, '') + '/.config/rclone/rclone.conf')}</code>` }) : ''; };
+        homeIn.oninput = showConf;
+        const probe = async () => {
+          const hid = $('[name=rchost]', root).value;
+          if (!hid) { pr.innerHTML = `<div class="msg err">${t('Bitte zuerst den Rechner wählen.')}</div>`; return; }
+          pr.innerHTML = `<div class="msg info">${t('Suche rclone …')}</div>`;
+          try {
+            const r = await api('rclone/probe', { json: { host: hid } });
+            const homes = [...new Set([...r.homes, r.home, '/root'].filter(Boolean))];
+            $('#rcHomes').innerHTML = homes.map((h) => `<option value="${esc(h)}">`).join('');
+            pr.innerHTML = `<div class="msg ${r.bin ? 'ok' : 'err'}">${r.bin ? `${esc(r.version || 'rclone')} – ${esc(r.bin)}` : t('rclone wurde auf dem Rechner nicht gefunden')}</div>` +
+              `<div class="field"><label>${t('Welcher Ordner enthält die rclone-Konfiguration? (angemeldet als {u})', { u: esc(r.user) })}</label><div class="radio-row rc-homes">` +
+              (r.homes.length ? r.homes.map((h) => `<label><input type="radio" name="rch" value="${esc(h)}" ${h === (homeIn.value || r.homes[0]) ? 'checked' : ''}> ${esc(h)}</label>`).join('')
+                : `<span class="hint">${t('Keine lesbare rclone.conf unter /root oder /home/* gefunden – Ordner bitte von Hand eintragen.')}</span>`) +
+              '</div></div>' +
+              (r.unreadable.length ? `<p class="hint">${t('Vorhanden, aber für {u} nicht lesbar: {l}', { u: esc(r.user), l: r.unreadable.map(esc).join(', ') })}</p>` : '');
+            pr.querySelectorAll('input[name=rch]').forEach((x) => (x.onchange = () => { homeIn.value = x.value; showConf(); }));
+            if (!homeIn.value && r.homes.length) { homeIn.value = r.homes[0]; showConf(); }
+            if (r.bin && !$('[name=rcbin]', root).value && !r.bin.match(/^\/(usr\/)?(local\/)?bin\/rclone$/)) $('[name=rcbin]', root).value = r.bin;
+          } catch (e) { pr.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+        };
+        $('[data-a=rcprobe]', root).onclick = probe;
+        $('[name=rchost]', root).onchange = () => { homeIn.value = ''; showConf(); probe(); };
+        $('[data-a=rcsave]', root).onclick = async () => {
+          out.innerHTML = `<div class="msg info">${t('Speichere und lese die Verbindungen …')}</div>`;
+          try {
+            const r = await api('rclone/config', { json: { host: $('[name=rchost]', root).value, home: homeIn.value.trim(), bin: $('[name=rcbin]', root).value.trim() } });
+            out.innerHTML = r.error ? `<div class="msg err">${t('Gespeichert, aber rclone meldet einen Fehler:')}\n${esc(r.error)}</div>`
+              : `<div class="msg ok">${t('Gespeichert – {n} Verbindung(en) gefunden:', { n: r.remotes.length })} ${r.remotes.map((x) => esc(x.name)).join(', ')}</div>`;
+            rcLoad(true);
+          } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+        };
+        const off = $('[data-a=rcoff]', root);
+        if (off) off.onclick = async () => {
+          if (!window.confirm(t('rclone-Einstellungen entfernen? (rclone und seine Konfiguration auf dem Rechner bleiben unverändert.)'))) return;
+          await api('rclone/config', { json: { clear: true } });
+          S.panes.forEach((p) => { if (isRc(p.host)) { p.host = null; p.entries = []; p.persist(); p.render(); } });
+          rcLoad(); drawRc();
+        };
+        if (c.host && !c.home) probe();
       };
 
       // --- Proxmox
@@ -2191,6 +2692,11 @@ async function configDialog(selectId, startTab) {
             <label><input type="radio" name="lang" value="en" ${LANG === 'en' ? 'checked' : ''}> English</label>
           </div>
           <p class="hint">${t('Die Seite wird nach dem Umschalten neu geladen.')}</p>
+          <h3 style="margin-top:26px">${t('Name oben links (neben der Uhr)')}</h3>
+          <div class="frow" style="align-items:flex-end">
+            <div class="field" style="flex:1"><label>${t('Eigener Name, z. B. „Mein Heimnetz“ (leer = SSH File Copy)')}</label><input name="brand" maxlength="40" value="${esc($('#brandName').textContent === BRAND_DEF ? '' : $('#brandName').textContent)}" placeholder="SSH File Copy"></div>
+            <div class="field" style="flex:none"><button class="btn primary" data-a="brand">${t('Übernehmen')}</button></div>
+          </div>
           <h3 style="margin-top:26px">${t('Design')}</h3>
           <div class="radio-row" style="margin-top:8px">
             <label><input type="radio" name="theme" value="dark" ${THEME.pref === 'dark' ? 'checked' : ''}> ${t('Dunkel')}</label>
@@ -2209,6 +2715,11 @@ async function configDialog(selectId, startTab) {
           </div>
           <p class="hint">${t('Gilt für diesen Browser.')}</p>
         </div>`;
+        const saveBrand = async () => {
+          try { const r = await api('settings', { json: { brand: $('[name=brand]', root).value } }); applyBrand(r.brand); toast(t('Gespeichert'), 'ok'); }
+          catch (e) { toast(e.message, 'err'); }
+        };
+        $('[data-a=brand]', root).onclick = saveBrand;
         root.querySelectorAll('input[name=tbtext]').forEach((r) => (r.onchange = () => { LS.set('tbText', r.value === '1'); applyTbLayout(); }));
         root.querySelectorAll('input[name=tbcols]').forEach((r) => (r.onchange = () => { LS.set('tbCols', +r.value); applyTbLayout(); }));
         root.querySelectorAll('input[name=lang]').forEach((r) => (r.onchange = async () => {
@@ -2359,6 +2870,156 @@ async function pveAction(g) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && PVE.enabled) pvePoll(); });
 
+// ------------------------------------------------------------------ rclone-Leiste
+// Unter der Proxmox-Leiste: je Verbindung aus der rclone.conf des rclone-Rechners ein Knopf
+// mit freiem Speicher. Klick = im aktiven Fenster öffnen; Ablegen = dorthin kopieren/hochladen.
+const RC = { enabled: false, remotes: [], about: {}, error: null, host: '', timer: null };
+async function rcLoad(force = false) {
+  try {
+    const r = await api('rclone' + (force ? '?force=1' : ''));
+    RC.enabled = !!r.enabled; RC.remotes = r.remotes || []; RC.error = r.error || null; RC.host = r.host || '';
+  } catch (e) { RC.enabled = false; RC.remotes = []; RC.error = null; }
+  S.rcHosts = RC.remotes.map((r) => ({ id: 'rc:' + r.name, name: r.name, rc: true, type: r.type, start: '/', user: 'rclone', host: r.type, port: '' }));
+  if (force) RC.about = {};
+  renderRc();
+  rcAbout(force);
+  S.panes.forEach((p) => { if (isRc(p.host)) p.render(); });
+}
+// Freien Speicher aller Verbindungen holen (Server merkt ihn sich 5 min).
+async function rcAbout(force = false) {
+  clearTimeout(RC.timer);
+  await Promise.all(RC.remotes.map(async (r) => {
+    try { RC.about[r.name] = await api('rclone/about?' + qs({ remote: r.name, ...(force ? { force: 1 } : {}) })); }
+    catch (e) { RC.about[r.name] = { error: e.message }; }
+  }));
+  renderRc();
+  RC.timer = setTimeout(() => { if (!document.hidden) rcAbout(); else RC.timer = setTimeout(rcAbout, 60000); }, 300000);
+}
+// rclone-Leiste zeichnen.
+function renderRc() {
+  const bar = $('#rcbar');
+  if (!bar) return;
+  if (!RC.enabled) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false;
+  const act = AP() && AP().host;
+  const hostName = S.hosts.find((h) => h.id === RC.host)?.name || '';
+  const chips = RC.remotes.map((r) => {
+    const a = RC.about[r.name];
+    const id = 'rc:' + r.name;
+    let free = '', meter = '', tip = `rclone: ${r.name} (${r.type})`;
+    if (a && !a.error && a.free != null) {
+      free = `<b class="rc-free">${fmtSize(a.free)} ${t('frei')}</b>`;
+      tip += `\n${t('Frei')}: ${fmtSize(a.free)}`;
+      if (a.total) {
+        const pct = Math.round((a.used || 0) * 100 / a.total);
+        const lvl = pct >= 90 ? 'hi' : pct >= 75 ? 'mid' : 'lo';
+        meter = `<i class="rc-meter"><i class="${lvl}" style="width:${pct}%"></i></i>`;
+        tip += ` · ${t('Belegt')}: ${fmtSize(a.used || 0)} / ${fmtSize(a.total)} (${pct} %)`;
+      }
+    } else if (a && a.error) tip += `\n${a.error}`;
+    else if (!a) free = '<b class="rc-free wait">…</b>';
+    tip += `\n\n${t('Klick = im aktiven Fenster öffnen · Dateien hierher ziehen = kopieren (Umschalt = verschieben)')}`;
+    return `<button class="rc-chip${act === id ? ' on' : ''}" data-id="${esc(id)}" title="${esc(tip)}"><span class="rc-n">${esc(r.name)}</span><em>${esc(r.type)}</em>${meter}${free}</button>`;
+  }).join('');
+  bar.innerHTML = `<span class="rc-title" title="${esc(t('rclone-Verbindungen auf {h}', { h: hostName }))}">☁ rclone</span>${chips}` +
+    (RC.error ? `<span class="pv-err" title="${esc(RC.error)}">⚠ ${esc(RC.error.slice(0, 100))}</span>` : '') +
+    (!RC.remotes.length && !RC.error ? `<span class="rc-empty">${t('Keine Verbindungen in der rclone-Konfiguration gefunden')}</span>` : '') +
+    `<button class="rc-reload" title="${t('rclone-Konfiguration neu einlesen')}">${svg('refresh')}</button>`;
+  $('.rc-reload', bar).onclick = () => rcLoad(true);
+  bar.querySelectorAll('.rc-chip').forEach((b) => {
+    const id = b.dataset.id;
+    b.onclick = () => AP().setHost(id);
+    b.addEventListener('dragover', (e) => { if (dsAccepts(e)) { e.preventDefault(); e.stopPropagation(); b.classList.add('over'); } });
+    b.addEventListener('dragleave', () => b.classList.remove('over'));
+    b.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      b.classList.remove('over');
+      dropOverlay(false);
+      const d = e.dataTransfer.getData('application/x-sfc');
+      if (d) { const src = JSON.parse(d); transferDialog(e.shiftKey ? 'move' : 'copy', { host: src.host, paths: src.paths }, { host: id, dir: '' }); return; }
+      const p = S.panes.find((x) => x.host === id);
+      const files = await collectDropped(e);
+      if (files.files.length || files.dirs.length) uploadFiles(id, p ? p.path : '/', files.files, files.dirs);
+    });
+  });
+}
+
+// ------------------------------------------------------------------ Favoriten-Leiste
+// Unter der rclone-Leiste: gemerkte Ordner (Name, Rechner, Pfad). Anlegen über das Kontextmenü
+// („Als Favorit hinzufügen …“), bearbeiten in Config → Favoriten.
+const FAV = { list: [] };
+async function favLoad() {
+  try { FAV.list = (await api('favorites')).favorites || []; } catch { FAV.list = []; }
+  renderFav();
+}
+async function favSave(list) {
+  const r = await api('favorites', { json: { favorites: list } });
+  FAV.list = r.favorites;
+  renderFav();
+  return FAV.list;
+}
+// Favorit im aktiven Fenster öffnen (anderer Rechner → Rechner wechseln).
+function favOpen(f, pane = AP()) {
+  if (!hostById(f.host)) { toast(t('Rechner des Favoriten „{n}“ gibt es nicht (mehr)', { n: f.name }), 'err'); return; }
+  if (pane.host === f.host) pane.open(f.path); else pane.setHost(f.host, f.path);
+}
+// Ordner als Favorit merken (fragt nach dem Namen).
+async function favAdd(host, path) {
+  if (!host || !path) return;
+  const name = await prompt_(t('Als Favorit hinzufügen'), t('Name des Favoriten ({h}: {p})', { h: hostById(host)?.name || host, p: path }), basename(path) || '/');
+  if (!name || !name.trim()) return;
+  try { await favSave([...FAV.list, { name: name.trim(), host, path }]); toast(t('Favorit „{n}“ hinzugefügt', { n: name.trim() }), 'ok'); }
+  catch (e) { toast(e.message, 'err'); }
+}
+function renderFav() {
+  const bar = $('#favbar');
+  if (!bar) return;
+  const act = AP();
+  const chips = FAV.list.map((f, i) => {
+    const h = hostById(f.host);
+    const on = act && act.host === f.host && act.path === f.path;
+    return `<button class="fav-chip${on ? ' on' : ''}${h ? '' : ' gone'}" data-i="${i}" title="${esc(`${f.name}\n${h ? h.name : f.host + ' – ' + t('Rechner fehlt')}: ${f.path}\n\n${t('Klick = öffnen · Rechtsklick = Menü · Dateien hierher ziehen = kopieren (Umschalt = verschieben)')}`)}">${svg('star')}<span>${esc(f.name)}</span></button>`;
+  }).join('');
+  bar.innerHTML = `<span class="fav-title">★ ${t('Favoriten')}</span>${chips || `<span class="fav-empty">${t('Noch keine Favoriten – Rechtsklick auf einen Ordner → „Als Favorit hinzufügen …“')}</span>`}` +
+    `<button class="fav-cfg" title="${t('Favoriten bearbeiten (Config → Favoriten)')}">${svg('rename')}</button>`;
+  $('.fav-cfg', bar).onclick = () => configDialog(null, 'fav');
+  bar.querySelectorAll('.fav-chip').forEach((b) => {
+    const f = FAV.list[+b.dataset.i];
+    b.onclick = () => favOpen(f);
+    b.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      const items = [['open', t('Öffnen'), () => favOpen(f)]];
+      if (otherPane()) items.push(['dual', t('Im anderen Fenster öffnen'), () => { setActive(1 - S.active); favOpen(f); }]);
+      if (hostById(f.host) && !isRc(f.host)) items.push(['term', t('Terminal in diesem Ordner'), () => termNew(f.host, f.path)]);
+      items.push('-');
+      items.push(['rename', t('Umbenennen …'), async () => {
+        const n = await prompt_(t('Favorit umbenennen'), t('Neuer Name'), f.name);
+        if (n && n.trim()) favSave(FAV.list.map((x) => (x === f ? { ...x, name: n.trim() } : x))).catch((e) => toast(e.message, 'err'));
+      }]);
+      items.push(['more', t('Favoriten bearbeiten …'), () => configDialog(null, 'fav')]);
+      items.push(['del', t('Entfernen'), async () => {
+        if (await confirm_(t('Favorit entfernen'), t('„{n}“ aus der Favoritenleiste entfernen? (Der Ordner selbst bleibt.)', { n: esc(f.name) }), t('Entfernen'), true))
+          favSave(FAV.list.filter((x) => x !== f)).catch((e) => toast(e.message, 'err'));
+      }, '', 'danger']);
+      popMenu(ev, items);
+    });
+    b.addEventListener('dragover', (e) => { if (dsAccepts(e)) { e.preventDefault(); e.stopPropagation(); b.classList.add('over'); } });
+    b.addEventListener('dragleave', () => b.classList.remove('over'));
+    b.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      b.classList.remove('over');
+      dropOverlay(false);
+      if (!hostById(f.host)) return;
+      const d = e.dataTransfer.getData('application/x-sfc');
+      if (d) { const src = JSON.parse(d); transferDialog(e.shiftKey ? 'move' : 'copy', { host: src.host, paths: src.paths }, { host: f.host, dir: f.path }); return; }
+      const files = await collectDropped(e);
+      if (files.files.length || files.dirs.length) uploadFiles(f.host, f.path, files.files, files.dirs);
+    });
+  });
+}
+
 // ------------------------------------------------------------------ Drop Save
 // Grünes Feld links in der oberen Leiste: Dateien/Ordner (aus einem Fenster oder vom eigenen PC)
 // darauf ablegen → werden im Hintergrund in EIN festes, verschlüsseltes 7z-Archiv aufgenommen.
@@ -2425,6 +3086,8 @@ async function dsBrowse() {
     <div class="ar-list"></div>
     <div class="mf"><span class="ar-info hint"></span><span style="flex:1"></span>
       <button class="btn" data-a="reload">${t('Aktualisieren')}</button>
+      <button class="btn" data-a="mkdir">${t('Neuer Ordner …')}</button>
+      <button class="btn" data-a="mv" disabled>${t('Verschieben nach …')}</button>
       <button class="btn" data-a="ren" disabled>${t('Umbenennen …')}</button>
       <button class="btn danger" data-a="del" disabled>${t('Löschen')}</button>
       <button class="btn primary" data-a="close">${t('Schließen')}</button></div>
@@ -2437,6 +3100,8 @@ async function dsBrowse() {
     if (ev.key === 'Escape') { ev.stopPropagation(); close(); }
     else if (ev.key === 'Delete' && ev.target.tagName !== 'INPUT' && sel.size) { ev.preventDefault(); doDel(); }
     else if (ev.key === 'F2' && sel.size === 1) { ev.preventDefault(); doRen(); }
+    else if (ev.key === 'F7') { ev.preventDefault(); doMkdir(); }
+    else if (ev.key === 'F6' && sel.size) { ev.preventDefault(); doMoveDlg(); }
     else if (ev.key === 'Backspace' && ev.target.tagName !== 'INPUT') { ev.preventDefault(); goUp(); }
   };
   document.addEventListener('keydown', onKey, true);
@@ -2474,11 +3139,13 @@ async function dsBrowse() {
     $('[data-a=del]', bg).disabled = !sel.size;
     $('[data-a=del]', bg).textContent = sel.size ? t('Löschen ({n})', { n: sel.size }) : t('Löschen');
     $('[data-a=ren]', bg).disabled = sel.size !== 1;
+    $('[data-a=mv]', bg).disabled = !sel.size;
+    $('[data-a=mv]', bg).textContent = sel.size > 1 ? t('Verschieben ({n}) nach …', { n: sel.size }) : t('Verschieben nach …');
   };
   const draw = () => {
     const crumbs = ['<span data-p="">/</span>'].concat(cwd.path.split('/').filter(Boolean).map((x, i, a) => `<span data-p="${esc(a.slice(0, i + 1).join('/'))}">${esc(x)}</span>`));
     $('.ar-path', bg).innerHTML = crumbs.join('<i>›</i>');
-    $('.ar-path', bg).querySelectorAll('span').forEach((s) => (s.onclick = () => { cwd = find(s.dataset.p); draw(); }));
+    $('.ar-path', bg).querySelectorAll('span').forEach((s) => { s.onclick = () => { cwd = find(s.dataset.p); draw(); }; dropTarget(s, s.dataset.p); });
     const f = fb.value.trim().toLowerCase();
     let items;
     if (f) {
@@ -2500,9 +3167,32 @@ async function dsBrowse() {
       cb.onchange = () => { cb.checked ? sel.add(n.path) : sel.delete(n.path); r.classList.toggle('sel', cb.checked); updBtns(); };
       r.onclick = (ev) => { if (ev.target !== cb) { cb.checked = !cb.checked; cb.onchange(); } };
       r.ondblclick = () => { if (n.dir) { cwd = n; fb.value = ''; draw(); } };
+      // Ziehen innerhalb des Archivs: auf einen Ordner (oder oben auf den Pfad) = dorthin verschieben
+      r.draggable = true;
+      r.addEventListener('dragstart', (ev) => {
+        if (!sel.has(n.path)) { sel.clear(); sel.add(n.path); draw(); }
+        ev.dataTransfer.setData('application/x-sfc-ds', JSON.stringify([...sel]));
+        ev.dataTransfer.effectAllowed = 'move';
+      });
+      if (n.dir) dropTarget(r, n.path);
     });
     updBtns();
   };
+  // Element als Ablageziel für gezogene Archiv-Einträge (Verschieben im Archiv)
+  function dropTarget(el, dest) {
+    el.addEventListener('dragover', (ev) => {
+      if (!ev.dataTransfer.types.includes('application/x-sfc-ds')) return;
+      ev.preventDefault(); ev.stopPropagation(); ev.dataTransfer.dropEffect = 'move'; el.classList.add('ds-over');
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('ds-over'));
+    el.addEventListener('drop', (ev) => {
+      if (!ev.dataTransfer.types.includes('application/x-sfc-ds')) return;
+      ev.preventDefault(); ev.stopPropagation(); el.classList.remove('ds-over');
+      let names = [];
+      try { names = JSON.parse(ev.dataTransfer.getData('application/x-sfc-ds')); } catch { /* */ }
+      doMove(names, dest);
+    });
+  }
   // Während einer Aktion Knöpfe sperren – „Schließen“ bleibt immer bedienbar
   const busy = (on) => {
     bg.querySelectorAll('.mf .btn:not([data-a=close])').forEach((x) => (x.disabled = on));
@@ -2535,6 +3225,51 @@ async function dsBrowse() {
     catch (err) { toast(err.message, 'err'); }
     await reload();
   };
+  // Neuer (leerer) Ordner im aktuellen Archivordner
+  const doMkdir = async () => {
+    if (!data.exists) { toast(t('Das Archiv gibt es noch nicht – zuerst Dateien auf „Drop Save“ ziehen.'), 'err'); return; }
+    const nn = await prompt_(t('Neuer Ordner im Archiv'), t('Name (in „/{d}“)', { d: cwd.path }), t('Neuer Ordner'));
+    if (!nn || !nn.trim()) return;
+    busy(true);
+    try { const r = await api('dropsave/mkdir', { json: { password: pw, parent: cwd.path, name: nn.trim() } }); sel.clear(); sel.add(r.name); toast(t('Ordner angelegt: {n}', { n: r.name }), 'ok'); }
+    catch (err) { toast(err.message, 'err'); }
+    await reload();
+  };
+  // Einträge im Archiv in einen anderen Archivordner verschieben
+  const doMove = async (names, dest) => {
+    names = names.filter((n) => dirname('/' + n).slice(1) !== dest);
+    if (!names.length) return;
+    if (names.some((n) => dest === n || dest.startsWith(n + '/'))) { toast(t('Ein Ordner kann nicht in sich selbst verschoben werden'), 'err'); return; }
+    busy(true);
+    try { const r = await api('dropsave/move', { json: { password: pw, names, dest } }); sel.clear(); toast(t('{n} verschoben nach /{d}', { n: r.moved, d: dest }), 'ok'); }
+    catch (err) { toast(err.message, 'err'); }
+    await reload();
+  };
+  const doMoveDlg = async () => {
+    const names = [...sel];
+    if (!names.length) return;
+    const dirs = [];
+    const walk = (n, depth) => { for (const k of [...n.kids.values()].filter((x) => x.dir).sort((a, b) => a.name.localeCompare(b.name, LOC, { numeric: true }))) { dirs.push([k.path, depth]); walk(k, depth + 1); } };
+    walk(root, 1);
+    const blocked = (p) => names.some((n) => p === n || p.startsWith(n + '/'));
+    const opts = [['', 0], ...dirs].map(([p, d]) => `<div class="dsm-it${blocked(p) ? ' off' : ''}" data-p="${esc(p)}" style="padding-left:${10 + d * 18}px">${svg('folder')} ${p ? esc(basename(p)) : t('/ (oberste Ebene)')}</div>`).join('');
+    const dest = await modal({
+      title: t('Verschieben im Archiv'),
+      body: `<p>${names.length === 1 ? `„${esc(names[0])}“` : t('{n} Elemente', { n: names.length })} ${t('verschieben nach:')}</p>
+        <div class="picker dsm-list">${opts}</div>
+        <p class="hint">${t('Tipp: Einträge lassen sich auch direkt auf einen Ordner oder oben auf den Pfad ziehen.')}</p>`,
+      buttons: [{ label: t('Neuer Ordner …'), left: true, value: '\u0000new' }, { label: t('Abbrechen'), value: null },
+        { label: t('Verschieben'), cls: 'primary', default: true, action: (m) => (m.querySelector('.dsm-it.on') ? true : (toast(t('Bitte einen Zielordner wählen'), 'err'), false)), value: (m) => m.querySelector('.dsm-it.on').dataset.p }],
+      onOpen: (m) => m.querySelectorAll('.dsm-it:not(.off)').forEach((el) => {
+        el.onclick = () => { m.querySelectorAll('.dsm-it').forEach((x) => x.classList.toggle('on', x === el)); };
+        el.ondblclick = () => { el.onclick(); m._default.click(); };
+      }),
+    });
+    if (dest === '\u0000new') { await doMkdir(); return; }
+    if (dest !== null && dest !== undefined) doMove(names, dest);
+  };
+  $('[data-a=mkdir]', bg).onclick = doMkdir;
+  $('[data-a=mv]', bg).onclick = doMoveDlg;
   $('[data-a=del]', bg).onclick = doDel;
   $('[data-a=ren]', bg).onclick = doRen;
   $('[data-a=reload]', bg).onclick = reload;
@@ -2604,7 +3339,7 @@ const HELP_TOOLS = {
 };
 const HELP_SECTIONS = [
   ['Linke Spalte', 'Left column', [
-    ['<b>Kopf</b>: Programmname und Uhr; Maus über der Uhr zeigt das Datum.', '<b>Header</b>: program name and clock; hovering over the clock shows the date.'],
+    ['<b>Kopf</b>: Name (in Config → Allgemein frei wählbar) und Uhr; Maus über der Uhr zeigt das Datum.', '<b>Header</b>: name (freely selectable in Config → General) and clock; hovering over the clock shows the date.'],
     ['<b>Rechner</b> (obere Hälfte, eigener Bildlauf): alle in Config eingetragenen PCs in der dort festgelegten Reihenfolge (▲▼ in Config). Nach je 7 Rechnern trennt eine Linie die Gruppen.', '<b>Hosts</b> (upper half, own scrolling): all PCs entered in Config in the order set there (▲▼ in Config). A line separates every group of 7 hosts.'],
     ['Klick auf einen Namen öffnet den Rechner im <b>aktiven</b> Fenster (blau umrandet) im eingestellten Startordner. Ein blauer Rahmen links markiert den Rechner des aktiven Fensters, <b>L</b>/<b>R</b> zeigt im Zwei-Fenster-Modus, wo er offen ist.', 'A click on a name opens the host in the <b>active</b> pane (blue frame) in its start folder. A blue bar on the left marks the host of the active pane, <b>L</b>/<b>R</b> shows in two-pane mode where it is open.'],
     ['Der Punkt rechts zeigt den Zustand: <span class="pv-dot run"></span> grün = verbunden bzw. SSH-Port erreichbar – <b>ein Klick auf den grünen Punkt öffnet sofort ein SSH-Terminal</b> (im Ordner des Fensters, falls der Rechner dort offen ist). Rot = Anmeldung/Verbindung fehlgeschlagen. Durchgestrichen + „aus“ = Rechner nicht erreichbar (ausgeschaltet?). Die Erreichbarkeit wird alle 30 s geprüft.', 'The dot on the right shows the state: <span class="pv-dot run"></span> green = connected or SSH port reachable – <b>a click on the green dot immediately opens an SSH terminal</b> (in the pane’s folder if the host is open there). Red = login/connection failed. Struck through + “off” = host not reachable (switched off?). Reachability is checked every 30 s.'],
@@ -2631,10 +3366,30 @@ const HELP_SECTIONS = [
     ['Klick auf eine Maschine: <b>Starten</b> bzw. <b>Herunterfahren</b> (außerdem Neustart / Hart ausschalten). Maus darüber zeigt Laufzeit, CPU und RAM.', 'Click on a machine: <b>start</b> or <b>shut down</b> (also reboot / force stop). Hovering shows uptime, CPU and RAM.'],
     ['Optional neben „PVE“: CPU-Last des Proxmox-Servers (je Node), alle 5 s aktualisiert.', 'Optionally next to “PVE”: CPU load of the Proxmox server (per node), updated every 5 s.'],
   ]],
+  ['Favoriten-Leiste', 'Favourites bar', [
+    ['Gemerkte Ordner beliebiger Rechner. Anlegen: Rechtsklick auf einen Ordner (oder auf eine freie Stelle im Fenster) → <b>„Als Favorit hinzufügen …“</b> und einen Namen vergeben.', 'Remembered folders of any host. Add one: right-click a folder (or an empty spot in the pane) → <b>“Add as favourite …”</b> and give it a name.'],
+    ['Klick öffnet den Ordner im aktiven Fenster (auch auf einem anderen Rechner). Rechtsklick: im anderen Fenster öffnen, Terminal, umbenennen, entfernen. Dateien auf einen Favoriten ziehen = dorthin kopieren (Umschalt = verschieben).', 'A click opens the folder in the active pane (also on another host). Right-click: open in the other pane, terminal, rename, remove. Drag files onto a favourite = copy there (Shift = move).'],
+    ['Bearbeiten unter Config → Favoriten: umbenennen, Rechner/Ordner ändern, kopieren, löschen, sortieren.', 'Edit them under Config → Favourites: rename, change host/folder, copy, delete, sort.'],
+  ]],
+  ['Editor', 'Editor', [
+    ['<b>Strg+O</b> öffnet eine andere Datei (Dateiauswahl, auch auf einem anderen Rechner), das Uhr-Symbol zeigt die <b>zuletzt geöffneten Dateien</b>. <b>Strg+Umschalt+S</b> = Speichern unter, <b>Strg+P</b> = Drucken (mit Zeilennummern).', '<b>Ctrl+O</b> opens another file (file chooser, also on another host), the clock icon shows the <b>recently opened files</b>. <b>Ctrl+Shift+S</b> = save as, <b>Ctrl+P</b> = print (with line numbers).'],
+    ['Python- und Shell-Skripte: <b>F5</b> speichert und startet das Skript auf dem Rechner (im Ordner der Datei, python3 -u bzw. bash). Die Ausgabe erscheint unten im Editor, Eingaben (input()) direkt dort. <b>Umschalt+F5</b> bricht ab (erst Strg+C, dann wird beendet).', 'Python and shell scripts: <b>F5</b> saves and runs the script on the host (in the file’s folder, python3 -u or bash). The output appears at the bottom of the editor, input (input()) goes right there. <b>Shift+F5</b> stops it (Ctrl+C first, then it is killed).'],
+    ['Editor, Notizen und Terminal haben einen <b>Vollbild</b>-Knopf.', 'Editor, notes and terminal have a <b>full screen</b> button.'],
+  ]],
+  ['Alias im Terminal', 'Terminal aliases', [
+    ['Config → Alias: Alias (z. B. ll = ls -alF) werden beim Öffnen jedes SSH-Terminals gesetzt – auf allen Rechnern gleich, nur für diese Sitzung; auf den Rechnern wird nichts gespeichert. Voraussetzung: bash als Anmelde-Shell.', 'Config → Alias: aliases (e.g. ll = ls -alF) are set whenever an SSH terminal is opened – the same on all hosts, only for that session; nothing is stored on the hosts. Requires bash as login shell.'],
+  ]],
+  ['rclone-Leiste (unter der Proxmox-Leiste)', 'rclone bar (below the Proxmox bar)', [
+    ['Einrichten unter Config → rclone: den Rechner wählen, auf dem rclone installiert ist, „rclone suchen“ zeigt Version und die gefundenen Konfigurationen; dann den Ordner des Benutzers wählen, dessen <code>~/.config/rclone/rclone.conf</code> benutzt wird (z. B. /root oder /home/user).', 'Set up under Config → rclone: choose the host on which rclone is installed, “Find rclone” shows the version and the configurations found; then choose the home folder of the user whose <code>~/.config/rclone/rclone.conf</code> is used (e.g. /root or /home/user).'],
+    ['Jede Verbindung (Remote) erscheint als Knopf mit Typ und – sofern der Speicher es meldet – freiem Platz samt Füllbalken. Klick öffnet sie im aktiven Fenster: Ordner anlegen, umbenennen, löschen, hochladen, herunterladen, Textdateien bearbeiten und Vorschau funktionieren wie bei einem Rechner. Rechte, Archive und Terminal gibt es dort nicht.', 'Each remote appears as a button with its type and – if the storage reports it – free space with a fill bar. A click opens it in the active pane: creating folders, renaming, deleting, uploading, downloading, editing text files and previews work as on a host. Permissions, archives and terminal are not available there.'],
+    ['Kopieren/Verschieben: Im Dialog „Kopieren nach …“ stehen die rclone-Speicher als eigene Gruppe in der Zielauswahl; Dateien lassen sich auch direkt auf einen Knopf der Leiste ziehen. Zwischen rclone-Speichern und dem rclone-Rechner arbeitet rclone selbst (mit Fortschritt); von anderen Rechnern laufen die Daten als Strom über den Server.', 'Copy/move: in the “Copy to …” dialog, the rclone storages are a separate group in the target selection; files can also be dragged directly onto a button in the bar. Between rclone storages and the rclone host, rclone itself does the work (with progress); from other hosts the data streams through the server.'],
+    ['⟳ rechts liest die rclone-Konfiguration neu ein (z. B. nach „rclone config“ auf dem Rechner). Der freie Speicher wird alle 5 Minuten aktualisiert.', '⟳ on the right reloads the rclone configuration (e.g. after “rclone config” on the host). Free space is refreshed every 5 minutes.'],
+  ]],
   ['Drop Save (grünes Feld oben links)', 'Drop Save (green field top left)', [
     ['Dateien/Ordner aus einem Fenster oder vom eigenen PC auf „Drop Save“ ziehen: Sie werden im Hintergrund in EIN festes 7z-Archiv aufgenommen, verschlüsselt mit AES-256 (auch die Dateinamen). Das normale Drag &amp; Drop bleibt unverändert.', 'Drag files/folders from a pane or from your own PC onto “Drop Save”: they are added in the background to ONE fixed 7z archive, encrypted with AES-256 (including file names). Normal drag &amp; drop is unchanged.'],
     ['Rechner, Archivpfad und Passwort stehen in Config → Drop Save (Klick auf das Feld öffnet die Einstellungen). Liegen die Dateien auf einem anderen Rechner, werden sie vorher in einen Zwischenordner neben dem Archiv kopiert und danach wieder gelöscht.', 'Host, archive path and password are set in Config → Drop Save (clicking the field opens the settings). Files on another host are first copied to a temporary folder next to the archive and removed afterwards.'],
     ['Linksklick auf „Drop Save“: nach Eingabe des Passworts erscheint der Inhalt des Archivs. Einträge anhaken und <b>Löschen</b> (Entf) oder einen Eintrag <b>Umbenennen</b> (F2); Doppelklick öffnet Ordner. Über „Einstellungen …“ im Passwortfenster geht es zur Config.', 'Left-click on “Drop Save”: after entering the password the archive contents are shown. Tick entries and <b>delete</b> them (Del) or <b>rename</b> one entry (F2); double-click opens folders. “Settings …” in the password window leads to the config.'],
+    ['Im Archivfenster: <b>Neuer Ordner …</b> (F7) legt einen leeren Ordner im Archiv an, <b>Verschieben nach …</b> (F6) verschiebt die angehakten Einträge in einen anderen Archivordner – oder Einträge einfach auf einen Ordner bzw. oben auf den Pfad ziehen.', 'In the archive window: <b>New folder …</b> (F7) creates an empty folder in the archive, <b>Move to …</b> (F6) moves the ticked entries to another archive folder – or simply drag entries onto a folder or onto the path at the top.'],
   ]],
   ['Werkzeugleiste', 'Toolbar', null],
   ['Dateiliste', 'File list', [
@@ -2661,6 +3416,7 @@ const HELP_SECTIONS = [
   ['Terminal', 'Terminal', [
     ['Farben wie xfce4-terminal in der Grundeinstellung: weiß auf schwarz mit der klassischen 16-Farben-Palette; im hellen Design schwarz auf weiß.', 'Colours as in xfce4-terminal by default: white on black with the classic 16-colour palette; black on white in the light design.'],
     ['Echte SSH-Shell im Browser. Markieren + Strg+C kopiert, Strg+V oder Rechtsklick fügt ein. „−“ blendet aus, die Sitzung läuft weiter.', 'Real SSH shell in the browser. Select + Ctrl+C copies, Ctrl+V or right-click pastes. “−” hides it, the session keeps running.'],
+    ['Solange ein Terminal ausgeblendet ist, wird der Punkt des Rechners in der linken Spalte <b>blau</b>. Ein Klick auf den blauen Punkt holt genau dieses Terminal wieder hervor (bei mehreren Sitzungen die zuletzt benutzte).', 'While a terminal is hidden, the host’s dot in the left column turns <b>blue</b>. A click on the blue dot brings back exactly that terminal (with several sessions the one used last).'],
   ]],
   ['Aufträge', 'Jobs', [
     ['Kopieren, Verschieben, Löschen, Packen, Entpacken und Hochladen laufen im Hintergrund; das Fenster unten rechts zeigt Fortschritt, Fehler und „Abbrechen“.', 'Copy, move, delete, pack, extract and upload run in the background; the box at the bottom right shows progress, errors and “Cancel”.'],
@@ -3194,7 +3950,8 @@ function termBuild() {
       <div class="fsz tm-fsz" title="${t('Schriftgröße')}"><div class="fb"><button data-d="-1">−</button><b class="tm-szv">${TERM.size}</b><button data-d="1">+</button></div></div>
       <button class="tm-btn" data-a="copy" title="${t('Markierung kopieren (Strg+Umschalt+C)')}">${svg('copy')}</button>
       <button class="tm-btn" data-a="paste" title="${t('Einfügen (Strg+Umschalt+V)')}">${svg('paste')}</button>
-      <button class="tm-btn" data-a="mode" title="${t('Vollbild / unten andocken')}">${svg('dual')}</button>
+      <button class="tm-btn" data-a="mode" title="${t('Groß / unten andocken')}">${svg('dual')}</button>
+      <button class="tm-btn" data-a="fs" data-fs>${svg('fullscreen')}</button>
       <button class="tm-btn" data-a="hide" title="${t('Ausblenden (Sitzungen laufen weiter)')}">${svg('minus')}</button>
     </div>
     <div class="tm-body"></div>
@@ -3223,6 +3980,8 @@ function termBuild() {
   };
   bg.querySelector('[data-a=mode]').onclick = () => { TERM.mode = TERM.mode === 'max' ? 'dock' : 'max'; LS.set('tmMode', TERM.mode); termLayout(); };
   bg.querySelector('[data-a=hide]').onclick = () => termShow(false);
+  bg.querySelector('[data-a=fs]').onclick = () => { fsToggle(bg, null); if (TERM.active) TERM.active.term.focus(); };
+  fsButtons();
   window.addEventListener('resize', () => termFit());
   return bg;
 }
@@ -3238,10 +3997,19 @@ function termLayout() {
 // Terminal-Fenster ein-/ausblenden (Sitzungen laufen weiter).
 function termShow(on) {
   const bg = termBuild();
+  if (!on && bg.classList.contains('fs-on')) fsToggle(bg, null, false);
   bg.hidden = !on;
   termLayout();
   if (on && TERM.active) setTimeout(() => TERM.active.term.focus(), 40);
   updateUI();
+  renderSidebar();
+}
+// Ausgeblendetes Terminal eines Rechners (zuletzt benutzte Sitzung) – sonst null.
+function termHiddenFor(hostId) {
+  if (!TERM.el || !TERM.el.hidden) return null;
+  const list = TERM.sessions.filter((s) => s.host === hostId);
+  if (!list.length) return null;
+  return list.reduce((a, b) => ((b.lastUse || 0) > (a.lastUse || 0) ? b : a));
 }
 // Terminalgröße an das Fenster anpassen.
 function termFit() {
@@ -3276,6 +4044,7 @@ function termRenderTabs() {
 // Sitzung in den Vordergrund holen.
 function termActivate(s) {
   TERM.active = s;
+  s.lastUse = Date.now();
   TERM.sessions.forEach((x) => (x.el.hidden = x !== s));
   termRenderTabs();
   setTimeout(() => { termFit(); s.term.focus(); }, 20);
@@ -3292,6 +4061,7 @@ function termClose(s) {
   if (TERM.active === s) TERM.active = TERM.sessions[TERM.sessions.length - 1] || null;
   if (TERM.active) termActivate(TERM.active);
   else { termRenderTabs(); termShow(false); }
+  renderSidebar();
 }
 
 // WebSocket zur Shell öffnen; Größe und Eingaben laufen als JSON, Ausgaben binär.
@@ -3316,6 +4086,7 @@ function termConnect(s) {
 function termNew(hostId, path) {
   const h = hostById(hostId);
   if (!h) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
+  if (h.rc) { toast(t('rclone-Speicher haben kein Terminal'), 'err'); return; }
   termBuild();
   const el = document.createElement('div');
   el.className = 'tm-term';
@@ -3369,7 +4140,7 @@ function termOpen() {
   const p = AP();
   if (TERM.el && !TERM.el.hidden && TERM.sessions.length) { termShow(false); return; }
   if (TERM.sessions.length) { termShow(true); return; }
-  if (p && p.host) termNew(p.host, p.path);
+  if (p && p.host && !isRc(p.host)) termNew(p.host, p.path);
   else if (S.hosts.length) termNew(S.hosts[0].id, '');
 }
 
@@ -3378,12 +4149,15 @@ async function init() {
   const st = await api('auth/state').catch(() => ({ ok: true, setup: true }));
   if (st.lang && st.lang !== LANG) { LS.set('lang', st.lang); location.reload(); return; }
   if (st.theme && st.theme !== THEME.pref) applyTheme(st.theme);
+  applyBrand(st.brand);
   if (!st.setup) { await setupDialog(); return; }
   if (!st.ok) { showLogin(); return; }
   await reloadHosts();
   reloadLinks();
+  const rcReady = rcLoad();
   for (const p of S.panes) {
-    if (p.host && hostById(p.host)) p.open(p.path || hostById(p.host).start || '~', { push: true });
+    if (isRc(p.host)) rcReady.then(() => (hostById(p.host) ? p.open(p.path || '/', { push: true }) : p.render()));
+    else if (p.host && hostById(p.host)) p.open(p.path || hostById(p.host).start || '~', { push: true });
     else p.render();
   }
   if (!S.hosts.length) configDialog('new');
@@ -3391,6 +4165,7 @@ async function init() {
   pollJobs();
   pvePoll();
   dsLoad();
+  favLoad();
 }
 
 S.panes = [new Pane(0), new Pane(1)];

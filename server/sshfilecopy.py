@@ -100,7 +100,9 @@ def save_cfg(cfg):
 
 
 def find_host(hid):
-    """Rechner-Eintrag zu einer ID holen, sonst HTTP 404."""
+    """Rechner-Eintrag zu einer ID holen, sonst HTTP 404 (rclone-Speicher: Pseudo-Eintrag "rc:<name>")."""
+    if is_rc(hid):
+        return {"id": hid, "name": hid[len(RC_PREFIX):], "host": "", "user": "", "start": "/", "rclone": True}
     for h in load_cfg()["hosts"]:
         if h["id"] == hid:
             return h
@@ -236,6 +238,13 @@ EN = {
     "Ungültiger Name": "Invalid name",
     "Datei existiert bereits": "File already exists",
     "Ziel existiert bereits": "Target already exists",
+    "Ungültiger Alias-Name: ": "Invalid alias name: ",
+    "Alias ohne Befehl: ": "Alias without command: ",
+    "Alias-Befehl muss einzeilig sein: ": "Alias command must be a single line: ",
+    "Beendet": "Finished",
+    "Abgebrochen": "Stopped",
+    "Ordner existiert bereits": "Folder already exists",
+    "Ein Ordner kann nicht in sich selbst verschoben werden": "A folder cannot be moved into itself",
     "Datei zu groß für den Editor (max. 2 MB)": "File too large for the editor (max. 2 MB)",
     "Passwort fehlt": "Password missing",
     "Notiz nicht gefunden": "Note not found",
@@ -270,6 +279,15 @@ EN = {
     "Zwischenordner konnte nicht angelegt werden": "Temporary folder could not be created",
     "Ungültiger Zwischenordner": "Invalid temporary folder",
     "übersprungen": "skipped",
+    "Für rclone-Speicher nicht möglich": "Not possible for rclone storage",
+    "rclone ist nicht eingerichtet (Config → rclone)": "rclone is not configured (Config → rclone)",
+    "rclone wurde auf dem Rechner nicht gefunden": "rclone was not found on the host",
+    "rclone-Speicher kennen keine Symlinks": "rclone storage has no symlinks",
+    "Bitte den Rechner mit rclone wählen": "Please choose the host with rclone",
+    "Speicherplatz wird von diesem Speicher nicht gemeldet": "This storage does not report its free space",
+    "rclone: Speicherplatz nicht ermittelbar": "rclone: free space unknown",
+    "Ordner aus rclone-Speichern bitte erst auf einen Rechner kopieren und dort herunterladen":
+        "Please copy folders from rclone storage to a host first and download them there",
 }
 EN_PREFIX = [
     ("Nicht gefunden: ", "Not found: "), ("Verbindungsfehler: ", "Connection error: "),
@@ -468,7 +486,13 @@ _conns_lock = threading.Lock()
 
 
 def conn(hid):
-    """Gemeinsame Conn für einen Rechner holen (neu, wenn sich die Einstellungen geändert haben)."""
+    """Gemeinsame Conn für einen Rechner holen (neu, wenn sich die Einstellungen geändert haben).
+    Für "rc:<name>" kommt eine RcConn (rclone-Speicher, Befehle laufen auf dem rclone-Rechner)."""
+    if is_rc(hid):
+        name = hid[len(RC_PREFIX):]
+        if not RC_NAME.match(name):
+            abort(404, "Host nicht gefunden")
+        return RcConn(name, rc_ready())
     h = find_host(hid)
     with _conns_lock:
         c = _conns.get(hid)
@@ -524,6 +548,527 @@ def entry_info(sftp, dirpath, a):
         "size": a.st_size or 0, "perms": perm_string(mode), "mode": stat.S_IMODE(mode),
         "mtime": a.st_mtime or 0, "uid": a.st_uid, "gid": a.st_gid, "link": link,
     }
+
+
+# ---------------------------------------------------------------- rclone-Speicher
+# rclone ist auf EINEM der SSH-Rechner installiert (Config → rclone). Jede Verbindung aus dessen
+# rclone.conf erscheint als Pseudo-Rechner "rc:<name>". Alle rclone-Befehle laufen per SSH auf
+# diesem Rechner. RcFS bildet die von den Dateifunktionen benutzten SFTP-Methoden nach
+# (listdir_attr, stat, open …), dadurch funktionieren Liste, Editor, Hoch-/Herunterladen und
+# Kopieren von/zu anderen Rechnern ohne Sonderwege.
+RC_PREFIX = "rc:"
+RC_NAME = re.compile(r"^[\w][\w.\- +@]{0,99}$")
+RC_NA = "Für rclone-Speicher nicht möglich"
+_RC_TS = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d(\.\d+)?\s+")
+
+
+def is_rc(hid):
+    """Ist die ID ein rclone-Speicher ("rc:<name>")?"""
+    return isinstance(hid, str) and hid.startswith(RC_PREFIX)
+
+
+def rc_settings(cfg=None):
+    """rclone-Einstellungen aus der Config: {host, home, bin}."""
+    return (cfg or load_cfg()).get("rclone") or {}
+
+
+def rc_conf_path(s):
+    """Pfad der rclone.conf: <home>/.config/rclone/rclone.conf (oder direkt angegebene .conf)."""
+    home = (s.get("home") or "").strip()
+    if home.endswith(".conf"):
+        return home
+    return (home.rstrip("/") or "") + "/.config/rclone/rclone.conf"
+
+
+def rc_ready(s=None):
+    """Einstellungen liefern oder HTTP 400, wenn rclone nicht eingerichtet ist."""
+    s = s or rc_settings()
+    if not s.get("host") or not s.get("home"):
+        abort(400, "rclone ist nicht eingerichtet (Config → rclone)")
+    return s
+
+
+def rc_base_cmd(s):
+    """rclone-Aufruf mit Konfigurationsdatei (ohne Unterbefehl)."""
+    q = shlex.quote
+    return f"{q(s.get('bin') or 'rclone')} --config {q(rc_conf_path(s))}"
+
+
+def rc_errmsg(err):
+    """Aussagekräftige Zeile aus der rclone-Fehlerausgabe (ohne Zeitstempel/Stufe)."""
+    lines = []
+    for ln in err.splitlines():
+        ln = _RC_TS.sub("", ln.strip())
+        ln = re.sub(r"^(ERROR|CRITICAL|NOTICE|INFO)\s*:\s*", "", ln)
+        if ln:
+            lines.append(ln)
+    if not lines:
+        return ""
+    msg = lines[-1]
+    return msg if msg.lower().startswith("rclone") else "rclone: " + msg
+
+
+def rc_raise(code, err, path=""):
+    """rclone-Fehler als Exception (nicht gefunden → FileNotFoundError)."""
+    msg = rc_errmsg(err) or f"rclone: Code {code}"
+    low = msg.lower()
+    if code == 127 or "not found" in low and ("command" in low or "rclone: rclone" in low):
+        raise RuntimeError(tr("rclone wurde auf dem Rechner nicht gefunden"))
+    if code in (3, 4) or "not found" in low or "doesn't exist" in low:
+        ex = FileNotFoundError(msg)
+        ex.filename = path
+        raise ex
+    raise OSError(msg)
+
+
+def _rc_time(s):
+    """ISO-Zeit von rclone (2026-12-02T10:11:12.123456789+01:00) → Unix-Zeit."""
+    if not s:
+        return 0
+    from datetime import datetime
+    m = re.match(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)?", s)
+    if not m:
+        return 0
+    try:
+        return int(datetime.fromisoformat(m.group(1) + (m.group(3) or "Z").replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        return 0
+
+
+def _rc_attr(d, name=None):
+    """lsjson-Eintrag → SFTPAttributes (Ordner 755, Dateien 644)."""
+    a = paramiko.SFTPAttributes()
+    a.filename = name or d.get("Name") or posixpath.basename(d.get("Path", ""))
+    a.st_mode = (stat.S_IFDIR | 0o755) if d.get("IsDir") else (stat.S_IFREG | 0o644)
+    sz = d.get("Size") or 0
+    a.st_size = sz if sz > 0 else 0
+    a.st_mtime = a.st_atime = _rc_time(d.get("ModTime"))
+    a.st_uid = a.st_gid = None
+    return a
+
+
+class RcConn:
+    """Ein rclone-Speicher. Befehle laufen über die SSH-Verbindung des rclone-Rechners."""
+    def __init__(self, remote, s):
+        self.remote = remote
+        self.s = s
+        self.hid = s["host"]
+        self.h = {"id": RC_PREFIX + remote, "name": remote, "rclone": True}
+
+    @property
+    def base(self):
+        """SSH-Verbindung des rclone-Rechners."""
+        return conn(self.hid)
+
+    def path(self, path):
+        """Pfad in der Oberfläche (/a/b) → "remote:a/b" (ungequotet)."""
+        p = posixpath.normpath("/" + (path or "").lstrip("/")).lstrip("/")
+        return f"{self.remote}:{p}"
+
+    def spec(self, path):
+        """Wie path(), aber für die Shell gequotet."""
+        return shlex.quote(self.path(path))
+
+    def cmd(self, args):
+        """Vollständiger rclone-Befehl."""
+        return rc_base_cmd(self.s) + " " + args
+
+    def rc(self, args, timeout=120, chan_cb=None, path=""):
+        """rclone-Befehl ausführen, Ausgabe liefern; Fehler → Exception."""
+        code, out, err = self.base.run(self.cmd(args), timeout=timeout, chan_cb=chan_cb)
+        if code != 0:
+            rc_raise(code, err, path)
+        return out
+
+    def sftp(self):
+        """SFTP-ähnliches Objekt für diesen Speicher."""
+        return RcFS(self)
+
+    def run(self, *a, **k):
+        """Shell-Befehle (tar, 7z, chmod …) gibt es auf rclone-Speichern nicht."""
+        raise RuntimeError(tr(RC_NA))
+
+    def open_channel(self):
+        """Kein Terminal auf rclone-Speichern."""
+        raise RuntimeError(tr(RC_NA))
+
+    def close(self):
+        """Nichts zu tun – die SSH-Verbindung gehört dem rclone-Rechner."""
+        pass
+
+
+class RcFS:
+    """SFTP-Nachbau auf rclone-Basis (mit kleinem Verzeichnis-Zwischenspeicher je Anfrage/Auftrag)."""
+    def __init__(self, rc):
+        self.rc = rc
+        self.cache = {}   # Ordnerpfad -> {name: SFTPAttributes}
+
+    def normalize(self, p):
+        """Pfad normalisieren; "", ".", "~" = Wurzel des Speichers."""
+        if not p or p in (".", "~"):
+            return "/"
+        if p.startswith("~/"):
+            p = p[1:]
+        return posixpath.normpath("/" + p.lstrip("/"))
+
+    def _put(self, path, a):
+        """Eintrag im Zwischenspeicher des Elternordners ergänzen."""
+        parent, name = posixpath.split(path)
+        if parent in self.cache:
+            a.filename = name
+            self.cache[parent][name] = a
+
+    def _drop(self, path):
+        """Pfad (und alles darunter) aus dem Zwischenspeicher nehmen."""
+        parent, name = posixpath.split(path)
+        if parent in self.cache:
+            self.cache[parent].pop(name, None)
+        for k in [k for k in self.cache if k == path or k.startswith(path.rstrip("/") + "/")]:
+            del self.cache[k]
+
+    def listdir_attr(self, path):
+        """Ordnerinhalt (rclone lsjson)."""
+        path = self.normalize(path)
+        if path not in self.cache:
+            out = self.rc.rc("lsjson --no-mimetype " + self.rc.spec(path), timeout=300, path=path)
+            d = {}
+            for x in json.loads(out.strip() or "[]"):
+                a = _rc_attr(x)
+                d[a.filename] = a
+            self.cache[path] = d
+        return list(self.cache[path].values())
+
+    def listdir(self, path):
+        """Nur die Namen."""
+        return [a.filename for a in self.listdir_attr(path)]
+
+    def stat(self, path):
+        """Infos zu einem Pfad (aus dem Zwischenspeicher oder rclone lsjson --stat)."""
+        path = self.normalize(path)
+        if path == "/":
+            return _rc_attr({"IsDir": True}, "/")
+        parent, name = posixpath.split(path)
+        if parent in self.cache:
+            a = self.cache[parent].get(name)
+            if a is None:
+                raise FileNotFoundError(2, "Nicht gefunden", path)
+            return a
+        out = self.rc.rc("lsjson --stat --no-mimetype " + self.rc.spec(path), path=path)
+        d = json.loads(out.strip() or "null")
+        if not d:
+            raise FileNotFoundError(2, "Nicht gefunden", path)
+        return _rc_attr(d, name)
+
+    lstat = stat
+
+    def readlink(self, path):
+        raise OSError(tr("rclone-Speicher kennen keine Symlinks"))
+
+    def symlink(self, target, path):
+        raise OSError(tr("rclone-Speicher kennen keine Symlinks"))
+
+    def chmod(self, path, mode):
+        """Rechte gibt es nicht – still ignorieren (beim Kopieren)."""
+        pass
+
+    def utime(self, path, times):
+        """Zeitstempel werden von rclone selbst gesetzt."""
+        pass
+
+    def mkdir(self, path, mode=0o777):
+        path = self.normalize(path)
+        self.rc.rc("mkdir " + self.rc.spec(path), path=path)
+        self._put(path, _rc_attr({"IsDir": True}))
+        self.cache.setdefault(path, {})
+
+    def remove(self, path):
+        path = self.normalize(path)
+        self.rc.rc("deletefile " + self.rc.spec(path), path=path)
+        self._drop(path)
+
+    def rmdir(self, path):
+        path = self.normalize(path)
+        self.rc.rc("rmdir " + self.rc.spec(path), path=path)
+        self._drop(path)
+
+    def purge(self, path, chan_cb=None):
+        """Ordner samt Inhalt löschen."""
+        path = self.normalize(path)
+        if path == "/":
+            raise OSError(tr("/ wird nicht gelöscht"))
+        self.rc.rc("purge " + self.rc.spec(path), timeout=None, chan_cb=chan_cb, path=path)
+        self._drop(path)
+
+    def posix_rename(self, src, dst):
+        """Umbenennen/Verschieben innerhalb des Speichers (rclone moveto)."""
+        src, dst = self.normalize(src), self.normalize(dst)
+        self.rc.rc(f"moveto {self.rc.spec(src)} {self.rc.spec(dst)}", timeout=None, path=src)
+        self.cache.clear()
+
+    rename = posix_rename
+
+    def open(self, path, mode="rb"):
+        path = self.normalize(path)
+        return RcWriter(self, path) if ("w" in mode or "a" in mode) else RcReader(self, path)
+
+    def tree_size(self, path, j=None):
+        """Gesamtgröße (eine rclone-Abfrage für den ganzen Baum; füllt den Zwischenspeicher)."""
+        path = self.normalize(path)
+        a = self.stat(path)
+        if not stat.S_ISDIR(a.st_mode):
+            return a.st_size
+        out = self.rc.rc("lsjson -R --no-mimetype " + self.rc.spec(path), timeout=None, path=path)
+        self.cache.setdefault(path, {})
+        total = 0
+        for x in json.loads(out.strip() or "[]"):
+            full = posixpath.join(path, x.get("Path", ""))
+            e = _rc_attr(x, posixpath.basename(full))
+            self.cache.setdefault(posixpath.dirname(full), {})[e.filename] = e
+            if x.get("IsDir"):
+                self.cache.setdefault(full, {})
+            else:
+                total += e.st_size
+        return total
+
+    def close(self):
+        pass
+
+
+def _drain_stderr(ch):
+    """Restliche Fehlerausgabe eines Kanals lesen."""
+    err = b""
+    while True:
+        b = ch.recv_stderr(65536)
+        if not b:
+            break
+        err += b
+    return err.decode("utf-8", "replace")
+
+
+class RcReader:
+    """Datei lesen über "rclone cat" (Datenstrom aus einem SSH-Kanal)."""
+    def __init__(self, fs, path):
+        self.path = path
+        self.ch = fs.rc.base.open_channel()
+        self.ch.exec_command(wrap(fs.rc.cmd("cat " + fs.rc.spec(path))))
+        self.buf = b""
+        self.started = False
+        self.eof = False
+
+    def _fill(self):
+        b = self.ch.recv(CHUNK)
+        if not b:
+            self.eof = True
+            code = self.ch.recv_exit_status()
+            if code != 0:
+                rc_raise(code, _drain_stderr(self.ch), self.path)
+            if not self.started:
+                self.buf = b""
+            return
+        self.buf += b
+        if not self.started:
+            i = self.buf.find(MARK)
+            if i >= 0:
+                self.buf = self.buf[i + len(MARK):]
+                self.started = True
+
+    def read(self, n=-1):
+        while not self.eof and (not self.started or n is None or n < 0 or len(self.buf) < n):
+            self._fill()
+        if n is None or n < 0:
+            out, self.buf = self.buf, b""
+        else:
+            out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def prefetch(self, *a, **k):
+        pass
+
+    def close(self):
+        self.ch.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+class RcWriter:
+    """Datei schreiben über "rclone rcat" (Daten gehen in die Standardeingabe)."""
+    def __init__(self, fs, path):
+        self.fs = fs
+        self.path = path
+        self.n = 0
+        self.ch = fs.rc.base.open_channel()
+        self.ch.exec_command(wrap(fs.rc.cmd("rcat " + fs.rc.spec(path))))
+
+    def set_pipelined(self, *a, **k):
+        pass
+
+    def write(self, b):
+        if b:
+            self.ch.sendall(b)
+            self.n += len(b)
+
+    def abort(self):
+        """Abbruch: Kanal schließen, ohne die Datei abzuschließen."""
+        self.ch.close()
+
+    def close(self):
+        if self.ch.closed:
+            return
+        self.ch.shutdown_write()
+        code = self.ch.recv_exit_status()
+        err = _drain_stderr(self.ch)
+        self.ch.close()
+        if code != 0:
+            if self.n == 0:
+                # leere Datei: manche Speicher mögen rcat ohne Daten nicht → touch
+                self.fs.rc.rc("touch " + self.fs.rc.spec(self.path), path=self.path)
+            else:
+                rc_raise(code, err, self.path)
+        a = _rc_attr({"Size": self.n})
+        a.st_mtime = a.st_atime = int(time.time())
+        self.fs._put(self.path, a)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, et, ev, tb):
+        if et is not None:
+            self.abort()
+        else:
+            self.close()
+
+
+def rc_spec_for(s, hid, path):
+    """Quelle/Ziel für die rclone-Kommandozeile: rclone-Speicher oder lokaler Pfad des rclone-Rechners."""
+    if is_rc(hid):
+        return RcConn(hid[len(RC_PREFIX):], s).spec(path)
+    return shlex.quote(path)
+
+
+_RC_UNITS = {"": 1, "B": 1, "K": 1024, "M": 1024 ** 2, "G": 1024 ** 3, "T": 1024 ** 4, "P": 1024 ** 5, "E": 1024 ** 6}
+_RC_STATS = re.compile(r"([\d.]+)\s*([KMGTPE]?)i?B\s*/\s*([\d.]+)\s*([KMGTPE]?)i?B,\s*(\d+)%")
+_RC_COPIED = re.compile(r"INFO\s*:\s*(.+?):\s*(Copied|Moved)")
+
+
+def rc_progress_run(j, s, args):
+    """rclone-Befehl auf dem rclone-Rechner mit Fortschrittsanzeige (--stats) und Abbruch ausführen."""
+    c = conn(s["host"])
+    ch = c.open_channel()
+    ch.exec_command(wrap(rc_base_cmd(s) + " -v --stats 1s --stats-one-line --stats-log-level NOTICE " + args))
+    base_done, base_total = j["done"], j["total"]
+    tail = []
+    buf = b""
+    try:
+        while True:
+            if j["cancel"]:
+                raise Cancelled()
+            got = False
+            if ch.recv_stderr_ready():
+                b = ch.recv_stderr(65536)
+                got = True
+                buf += b
+                *lines, buf = buf.split(b"\n")
+                for ln in lines:
+                    ln = ln.decode("utf-8", "replace")
+                    m = _RC_STATS.search(ln)
+                    if m:
+                        done = float(m.group(1)) * _RC_UNITS[m.group(2)]
+                        tot = float(m.group(3)) * _RC_UNITS[m.group(4)]
+                        j["indeterminate"] = False
+                        j["done"] = base_done + int(done)
+                        j["total"] = max(j["total"], base_total + int(tot))
+                        continue
+                    m = _RC_COPIED.search(ln)
+                    if m:
+                        j["current"] = m.group(1)
+                        continue
+                    if ln.strip():
+                        tail = (tail + [ln])[-20:]
+            if ch.recv_ready():
+                ch.recv(65536)
+                got = True
+            if not got and ch.exit_status_ready() and not ch.recv_stderr_ready() and not ch.recv_ready():
+                break
+            if not got:
+                time.sleep(0.05)
+        code = ch.recv_exit_status()
+    finally:
+        ch.close()
+    if code != 0:
+        errs = [x for x in tail if "ERROR" in x or "Failed" in x or "CRITICAL" in x] or tail
+        raise RuntimeError(rc_errmsg("\n".join(errs[-1:])) or f"rclone: Code {code}")
+
+
+def rc_delete(j, hid, fs, path):
+    """Datei/Ordner löschen – auf rclone-Speichern (purge/deletefile) oder per rm -rf."""
+    if is_rc(hid):
+        a = fs.lstat(path)
+        if stat.S_ISDIR(a.st_mode):
+            fs.purge(path)
+        else:
+            fs.remove(path)
+    else:
+        run_cmd_checked(j, conn(hid), f"command rm -rf -- {shlex.quote(path)}")
+
+
+def job_transfer_rc(j, op, src_hid, items, dst_hid, dst_dir, conflict, s):
+    """Kopieren/Verschieben, bei dem rclone selbst arbeitet: zwischen rclone-Speichern oder
+    zwischen einem rclone-Speicher und dem rclone-Rechner (kein Umweg über diesen Server)."""
+    sfs = conn(src_hid).sftp()
+    dfs = sfs if src_hid == dst_hid else conn(dst_hid).sftp()
+    try:
+        dst_dir = resolve(dfs, dst_dir)
+        j["dst_dir"] = dst_dir
+        j["indeterminate"] = True
+        for p in items:
+            check_cancel(j)
+            name = posixpath.basename(p.rstrip("/"))
+            dst = posixpath.join(dst_dir, name)
+            j["current"] = p
+            if src_hid == dst_hid and (dst == p or dst.startswith(p.rstrip("/") + "/")):
+                if dst == p and op == "copy":
+                    dst = posixpath.join(dst_dir, unique_name(dfs, dst_dir, name))
+                else:
+                    j["errors"].append(f"{p}: {tr('Ziel liegt im Quellordner')}")
+                    continue
+            ex = exists(dfs, dst)
+            if ex and conflict == "skip":
+                j["errors"].append(f"{name}: {tr('existiert bereits – übersprungen')}")
+                continue
+            if ex and conflict == "rename":
+                dst = posixpath.join(dst_dir, unique_name(dfs, dst_dir, name))
+                ex = False
+            try:
+                isdir = stat.S_ISDIR(sfs.lstat(p).st_mode)
+                sp, dp = rc_spec_for(s, src_hid, p), rc_spec_for(s, dst_hid, dst)
+                # Ordner: copy/move (Inhalt von Quelle → Zielordner, leere Ordner mit); Dateien: copyto/moveto
+                if op == "move" and src_hid == dst_hid:
+                    # gleicher Speicher: serverseitig verschieben
+                    if isdir:
+                        rc_progress_run(j, s, f"move --create-empty-src-dirs --delete-empty-src-dirs {sp} {dp}")
+                        try:
+                            sfs.rmdir(p)
+                        except Exception:
+                            pass
+                    else:
+                        rc_progress_run(j, s, f"moveto {sp} {dp}")
+                else:
+                    rc_progress_run(j, s, f"copy --create-empty-src-dirs {sp} {dp}" if isdir else f"copyto {sp} {dp}")
+                    if op == "move":
+                        rc_delete(j, src_hid, sfs, p)
+                j["files"] += 1
+            except Cancelled:
+                raise
+            except Exception as ex2:
+                j["errors"].append(f"{p}: {ex2}")
+    finally:
+        sfs.close()
+        if dfs is not sfs:
+            dfs.close()
 
 
 # ---------------------------------------------------------------- Aufträge (Kopieren/Verschieben/Löschen)
@@ -585,6 +1130,8 @@ def exists(sftp, path):
 
 def tree_size(sftp, path, j):
     """Gesamtgröße eines Ordners rekursiv (für die Fortschrittsanzeige)."""
+    if isinstance(sftp, RcFS):
+        return sftp.tree_size(path, j)
     a = sftp.lstat(path)
     if stat.S_ISDIR(a.st_mode):
         total = 0
@@ -688,7 +1235,12 @@ def run_cmd_checked(j, c, cmd):
 
 
 def job_transfer(j, op, src_hid, items, dst_hid, dst_dir, conflict):
-    """Kopieren/Verschieben: gleicher Rechner → cp/rename dort, verschiedene Rechner → SFTP-Strom."""
+    """Kopieren/Verschieben: gleicher Rechner → cp/rename dort, verschiedene Rechner → SFTP-Strom.
+    Mit rclone-Speichern: rclone selbst kopiert, wenn beide Seiten rclone bzw. der rclone-Rechner sind."""
+    if is_rc(src_hid) or is_rc(dst_hid):
+        s = rc_ready()
+        if all(is_rc(h) or h == s["host"] for h in (src_hid, dst_hid)):
+            return job_transfer_rc(j, op, src_hid, items, dst_hid, dst_dir, conflict, s)
     sc = conn(src_hid)
     dc = conn(dst_hid)
     s_sftp = sc.sftp()
@@ -735,7 +1287,7 @@ def job_transfer(j, op, src_hid, items, dst_hid, dst_dir, conflict):
                     stream_copy(j, s_sftp, d_sftp, p, dst, overwrite=True)
                     if op == "move":
                         if len(j["errors"]) == before:
-                            run_cmd_checked(j, sc, f"command rm -rf -- {shlex.quote(p)}")
+                            rc_delete(j, src_hid, s_sftp, p)
                         else:
                             j["errors"].append(f"{p}: {tr('wegen Fehlern nicht gelöscht')}")
             except Cancelled:
@@ -749,9 +1301,10 @@ def job_transfer(j, op, src_hid, items, dst_hid, dst_dir, conflict):
 
 
 def job_delete(j, hid, items):
-    """Löschen per "rm -rf" auf dem Rechner ("/" wird nie gelöscht)."""
+    """Löschen per "rm -rf" auf dem Rechner ("/" wird nie gelöscht); rclone: purge/deletefile."""
     c = conn(hid)
     j["indeterminate"] = True
+    fs = c.sftp() if is_rc(hid) else None
     for p in items:
         check_cancel(j)
         if p.rstrip("/") in ("", "/"):
@@ -759,7 +1312,7 @@ def job_delete(j, hid, items):
             continue
         j["current"] = p
         try:
-            run_cmd_checked(j, c, f"command rm -rf -- {shlex.quote(p)}")
+            rc_delete(j, hid, fs, p)
             j["files"] += 1
         except Cancelled:
             raise
@@ -842,7 +1395,7 @@ def auth_state():
     need = bool(cfg.get("access_password"))
     return jsonify(protected=need, ok=(not need) or bool(session.get("ok")),
                    setup=bool(cfg.get("setup_done") or need), lang=cfg.get("lang") or "de",
-                   theme=cfg.get("theme") or "dark")
+                   theme=cfg.get("theme") or "dark", brand=cfg.get("brand") or "SSH File Copy")
 
 
 @app.post("/api/auth/setup")
@@ -876,8 +1429,12 @@ def settings_set():
         cfg["lang"] = d["lang"]
     if d.get("theme") in ("dark", "light", "auto"):
         cfg["theme"] = d["theme"]
+    if "brand" in d:
+        # Eigener Name oben links (neben der Uhr); leer = „SSH File Copy“
+        cfg["brand"] = " ".join(str(d["brand"] or "").split())[:40]
     save_cfg(cfg)
-    return jsonify(ok=True, lang=cfg.get("lang", "de"), theme=cfg.get("theme", "dark"))
+    return jsonify(ok=True, lang=cfg.get("lang", "de"), theme=cfg.get("theme", "dark"),
+                   brand=cfg.get("brand") or "SSH File Copy")
 
 
 @app.post("/api/auth/login")
@@ -1077,6 +1634,74 @@ def links_set():
     return jsonify(links=links)
 
 
+# --- Favoriten (Leiste unter der rclone-Leiste): Name + Rechner + Ordner
+@app.get("/api/favorites")
+def favorites_get():
+    """Favoriten-Ordner."""
+    return jsonify(favorites=load_cfg().get("favorites", []))
+
+
+@app.post("/api/favorites")
+def favorites_set():
+    """Favoriten speichern (komplette Liste, Reihenfolge wie übergeben)."""
+    favs = []
+    for f in body().get("favorites", []):
+        name = " ".join(str(f.get("name", "")).split())[:60]
+        host, path = str(f.get("host", "")).strip(), str(f.get("path", "")).strip()
+        if not name or not host or not path:
+            continue
+        favs.append({"name": name, "host": host, "path": path})
+    cfg = load_cfg()
+    cfg["favorites"] = favs
+    save_cfg(cfg)
+    return jsonify(favorites=favs)
+
+
+# --- Alias: werden beim Öffnen eines SSH-Terminals nur für diese Sitzung gesetzt
+ALIAS_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:+@%-]*$")
+
+
+@app.get("/api/aliases")
+def aliases_get():
+    """Alias-Liste."""
+    return jsonify(aliases=load_cfg().get("aliases", []))
+
+
+@app.post("/api/aliases")
+def aliases_set():
+    """Alias-Liste speichern; ungültige Namen werden abgewiesen."""
+    out = []
+    for a in body().get("aliases", []):
+        name, cmd = str(a.get("name", "")).strip(), str(a.get("cmd", "")).strip()
+        if not name and not cmd:
+            continue
+        if not ALIAS_NAME.match(name):
+            abort(400, tr("Ungültiger Alias-Name: ") + name)
+        if not cmd:
+            abort(400, tr("Alias ohne Befehl: ") + name)
+        if "\n" in cmd or "\r" in cmd:
+            abort(400, tr("Alias-Befehl muss einzeilig sein: ") + name)
+        out.append({"name": name, "cmd": cmd, "on": bool(a.get("on", True))})
+    cfg = load_cfg()
+    cfg["aliases"] = out
+    save_cfg(cfg)
+    return jsonify(aliases=out)
+
+
+def alias_rc(aliases):
+    """Startdatei für bash: Anmelde-Dateien wie bei einer Login-Shell lesen, dann die Alias setzen."""
+    lines = [
+        "[ -r /etc/profile ] && . /etc/profile",
+        "if [ -r ~/.bash_profile ]; then . ~/.bash_profile; elif [ -r ~/.bash_login ]; then . ~/.bash_login; "
+        "elif [ -r ~/.profile ]; then . ~/.profile; fi",
+    ]
+    for a in aliases:
+        if a.get("on", True) and ALIAS_NAME.match(a.get("name", "")) and a.get("cmd"):
+            lines.append(f"alias {a['name']}={shlex.quote(a['cmd'])}")
+    lines.append("exec 3<&-")
+    return "\n".join(lines)
+
+
 # --- Dateien
 @app.get("/api/ls")
 def ls():
@@ -1091,6 +1716,9 @@ def ls():
         home = sftp.normalize(".")
     finally:
         sftp.close()
+    if is_rc(hid):
+        for e in entries:
+            e["perms"] = ""
     return jsonify(path=path, entries=entries, home=home)
 
 
@@ -1116,6 +1744,21 @@ def find():
     if not q:
         return jsonify(results=[])
     pat = q if any(ch in q for ch in "*?[") else f"*{q}*"
+    if isinstance(c, RcConn):
+        import fnmatch
+        path = posixpath.normpath("/" + path.lstrip("/"))
+        out = c.rc("lsjson -R --no-mimetype " + c.spec(path), timeout=300, path=path)
+        res = []
+        for x in json.loads(out.strip() or "[]"):
+            if not fnmatch.fnmatch(x.get("Name", "").lower(), pat.lower()):
+                continue
+            p = posixpath.join(path, x.get("Path", ""))
+            res.append({"path": p, "name": x.get("Name", ""), "type": "dir" if x.get("IsDir") else "file",
+                        "dir": bool(x.get("IsDir")), "size": max(0, x.get("Size") or 0),
+                        "mtime": _rc_time(x.get("ModTime")), "perms": "", "mode": 0})
+            if len(res) >= 1000:
+                break
+        return jsonify(results=res)
     cmd = (f"find {shlex.quote(path)} -xdev -iname {shlex.quote(pat)} "
            "-printf '%y\\t%s\\t%T@\\t%m\\t%p\\n' 2>/dev/null | head -n 1000")
     _, out, _ = c.run(cmd, timeout=120)
@@ -1145,6 +1788,8 @@ def download():
     from urllib.parse import quote
     if stat.S_ISDIR(a.st_mode):
         sftp.close()
+        if is_rc(hid):
+            abort(400, "Ordner aus rclone-Speichern bitte erst auf einen Rechner kopieren und dort herunterladen")
         t = c.transport_()
         ch = c.open_channel()
         parent = posixpath.dirname(path.rstrip("/")) or "/"
@@ -1283,6 +1928,8 @@ def rename():
 def chmod():
     """Rechte ändern, auf Wunsch rekursiv (chmod -R auf dem Rechner)."""
     d = body()
+    if is_rc(d["host"]):
+        abort(400, RC_NA)
     c = conn(d["host"])
     mode = int(str(d["mode"]), 8)
     if d.get("recursive"):
@@ -1333,6 +1980,11 @@ def write_text():
 @app.get("/api/df")
 def disk_free():
     """Belegten/freien Platz des Dateisystems zum Pfad (df auf dem Rechner, Werte in Bytes)."""
+    if is_rc(request.args["host"]):
+        a = rc_about(request.args["host"][len(RC_PREFIX):])
+        if a.get("error") or a.get("free") is None:
+            abort(502, a.get("error") or "rclone: Speicherplatz nicht ermittelbar")
+        return jsonify(total=a.get("total") or 0, used=a.get("used") or 0, free=a["free"], mount="rclone")
     c = conn(request.args["host"])
     path = request.args.get("path") or "."
     if path.startswith("~"):
@@ -1412,6 +2064,155 @@ def exists_many():
     finally:
         sftp.close()
     return jsonify(existing=found, dir=ddir)
+
+
+# --- rclone (Leiste mit den Verbindungen aus rclone.conf, Einstellungen)
+_rc_cache = {"key": None, "t": 0, "remotes": None}
+_rc_about = {}   # name -> (zeit, dict)
+_rc_lock = threading.Lock()
+
+
+def rc_public(s):
+    """rclone-Einstellungen für den Browser."""
+    return {"host": s.get("host", ""), "home": s.get("home", ""), "bin": s.get("bin", ""),
+            "conf": rc_conf_path(s) if s.get("home") else "",
+            "enabled": bool(s.get("host") and s.get("home"))}
+
+
+def rc_remotes(s, force=False):
+    """Verbindungen aus der rclone.conf (rclone listremotes --long), 60 s zwischengespeichert."""
+    key = json.dumps(s, sort_keys=True)
+    with _rc_lock:
+        if not force and _rc_cache["key"] == key and time.time() - _rc_cache["t"] < 60:
+            return _rc_cache["remotes"]
+    c = conn(s["host"])
+    code, out, err = c.run(rc_base_cmd(s) + " listremotes --long", timeout=30)
+    if code != 0:
+        rc_raise(code, err)
+    res = []
+    for ln in out.splitlines():
+        m = re.match(r"^(.+?):\s+(\S+)\s*$", ln.strip())
+        if m and RC_NAME.match(m.group(1)):
+            res.append({"name": m.group(1), "type": m.group(2)})
+    with _rc_lock:
+        _rc_cache.update(key=key, t=time.time(), remotes=res)
+        _rc_about.clear() if force else None
+    return res
+
+
+def rc_about(name, force=False):
+    """Speicherplatz einer Verbindung (rclone about --json), 5 min zwischengespeichert."""
+    with _rc_lock:
+        hit = _rc_about.get(name)
+        if hit and not force and time.time() - hit[0] < 300:
+            return hit[1]
+    s = rc_ready()
+    rc = RcConn(name, s)
+    try:
+        d = json.loads(rc.rc("about --json " + shlex.quote(name + ":"), timeout=60).strip() or "{}")
+        res = {"total": d.get("total"), "used": d.get("used"), "free": d.get("free"), "trashed": d.get("trashed")}
+        if res["free"] is None and res["total"] is not None and res["used"] is not None:
+            res["free"] = max(0, res["total"] - res["used"])
+    except Exception as ex:
+        msg = str(ex)
+        if "doesn't support about" in msg or "not supported" in msg:
+            msg = tr("Speicherplatz wird von diesem Speicher nicht gemeldet")
+        res = {"error": msg}
+    with _rc_lock:
+        _rc_about[name] = (time.time(), res)
+    return res
+
+
+@app.get("/api/rclone")
+def rclone_bar():
+    """Verbindungen für die rclone-Leiste."""
+    s = rc_settings()
+    pub = rc_public(s)
+    if not pub["enabled"]:
+        return jsonify(enabled=False, remotes=[])
+    try:
+        remotes = rc_remotes(s, force=request.args.get("force") == "1")
+        return jsonify(enabled=True, host=s["host"], remotes=remotes)
+    except Exception as ex:
+        return jsonify(enabled=True, host=s["host"], remotes=[], error=tr(str(ex)))
+
+
+@app.get("/api/rclone/about")
+def rclone_about():
+    """Freier Speicher einer rclone-Verbindung."""
+    name = request.args.get("remote", "")
+    if not RC_NAME.match(name):
+        abort(400, "Ungültiger Name")
+    return jsonify(rc_about(name, force=request.args.get("force") == "1"))
+
+
+@app.get("/api/rclone/config")
+def rclone_config_get():
+    """rclone-Einstellungen."""
+    return jsonify(rc_public(rc_settings()))
+
+
+@app.post("/api/rclone/config")
+def rclone_config_set():
+    """rclone-Einstellungen speichern ({clear: true} entfernt sie) und die Verbindungen prüfen."""
+    d = body()
+    cfg = load_cfg()
+    if d.get("clear"):
+        cfg.pop("rclone", None)
+        save_cfg(cfg)
+        _rc_cache["key"] = None
+        return jsonify(rc_public({}))
+    host = str(d.get("host") or "")
+    home = str(d.get("home") or "").strip()
+    rbin = str(d.get("bin") or "").strip()
+    if not host or not any(h["id"] == host for h in cfg["hosts"]):
+        abort(400, "Bitte den Rechner mit rclone wählen")
+    if not home.startswith("/"):
+        abort(400, "Bitte einen vollständigen Pfad angeben (/… oder ~/…)")
+    if rbin and not rbin.startswith("/"):
+        abort(400, "Bitte einen vollständigen Pfad angeben (/… oder ~/…)")
+    s = {"host": host, "home": home.rstrip("/") or "/"}
+    if rbin:
+        s["bin"] = rbin
+    cfg["rclone"] = s
+    save_cfg(cfg)
+    _rc_about.clear()
+    pub = rc_public(s)
+    try:
+        pub["remotes"] = rc_remotes(s, force=True)
+    except Exception as ex:
+        pub["error"] = tr(str(ex))
+    return jsonify(pub)
+
+
+@app.post("/api/rclone/probe")
+def rclone_probe():
+    """Auf einem Rechner nach rclone und vorhandenen rclone.conf suchen (für die Ordnerauswahl)."""
+    hid = body().get("host") or ""
+    c = conn(hid)
+    cmd = ('B=$(command -v rclone 2>/dev/null); '
+           'if [ -z "$B" ]; then for p in /usr/bin/rclone /usr/local/bin/rclone /snap/bin/rclone "$HOME/bin/rclone" "$HOME/.local/bin/rclone"; do '
+           '[ -x "$p" ] && B=$p && break; done; fi; '
+           'echo "BIN=$B"; [ -n "$B" ] && echo "VER=$("$B" version 2>/dev/null | head -n 1)"; '
+           'echo "HOME=$HOME"; echo "USER=$(id -un)"; '
+           'for f in /root/.config/rclone/rclone.conf /home/*/.config/rclone/rclone.conf; do '
+           '[ -e "$f" ] && { [ -r "$f" ] && echo "CONF=$f" || echo "NOREAD=$f"; }; done; true')
+    code, out, err = c.run(cmd, timeout=20)
+    r = {"bin": "", "version": "", "home": "", "user": "", "homes": [], "unreadable": []}
+    for ln in out.splitlines():
+        k, _, v = ln.partition("=")
+        v = v.strip()
+        if k == "BIN":
+            r["bin"] = v
+        elif k == "VER":
+            r["version"] = v
+        elif k == "HOME":
+            r["home"] = v
+        elif k == "USER":
+            r["user"] = v
+        elif k in ("CONF", "NOREAD") and v.endswith("/.config/rclone/rclone.conf"):
+            (r["homes"] if k == "CONF" else r["unreadable"]).append(v[:-len("/.config/rclone/rclone.conf")] or "/")
+    return jsonify(r)
 
 
 # --- Proxmox VE (VMs und LXC-Container in der oberen Leiste)
@@ -2186,6 +2987,77 @@ def dropsave_rename():
     return jsonify(ok=True, name=target)
 
 
+def ds_clean_path(p):
+    """Pfad innerhalb des Archivs prüfen und normalisieren ("" = oberste Ebene)."""
+    parts = [x for x in str(p or "").split("/") if x]
+    if any(x in (".", "..") for x in parts):
+        abort(400, "Ungültiger Name")
+    return "/".join(parts)
+
+
+@app.post("/api/dropsave/mkdir")
+def dropsave_mkdir():
+    """Neuen (leeren) Ordner im Drop-Save-Archiv anlegen: leeren Ordner in einem
+    Zwischenordner erzeugen und mit seinem relativen Pfad ins Archiv aufnehmen."""
+    d = body()
+    parent = ds_clean_path(d.get("parent"))
+    name = str(d.get("name", "")).strip()
+    if not name or "/" in name or name in (".", ".."):
+        abort(400, "Ungültiger Name")
+    target = f"{parent}/{name}" if parent else name
+    c, b, arch, pw, there = ds_open(d)
+    q = shlex.quote
+    with _dropsave_lock:
+        if there and target in {e["name"] for e in ds_entries(c, b, arch, pw)}:
+            abort(409, "Ordner existiert bereits")
+        code, out, err = c.run("mktemp -d -t sfc-ds-XXXXXXXX", timeout=30)
+        tmp = (out or "").strip().splitlines()[-1] if code == 0 and out.strip() else ""
+        if not tmp.startswith("/") or "sfc-ds-" not in tmp:
+            abort(502, (err or "").strip() or "Zwischenordner konnte nicht angelegt werden")
+        try:
+            ds_run(c, f"mkdir -p -- {q(posixpath.join(tmp, target))} && cd {q(tmp)} && mkdir -p -- {q(posixpath.dirname(arch))} && "
+                      f"{b} a -t7z -mhe=on -y {q('-p' + pw)} -- {q(arch)} {q(target)} >/dev/null", pw)
+        finally:
+            c.run(f"command rm -rf -- {q(tmp)}", timeout=60)
+    return jsonify(ok=True, name=target)
+
+
+@app.post("/api/dropsave/move")
+def dropsave_move():
+    """Einträge im Drop-Save-Archiv in einen anderen Ordner des Archivs verschieben
+    (dest "" = oberste Ebene); Ordner samt Inhalt."""
+    d = body()
+    names = [ds_clean_path(n) for n in d.get("names", [])]
+    names = [n for n in names if n]
+    dest = ds_clean_path(d.get("dest"))
+    if not names:
+        abort(400, "Nichts ausgewählt")
+    c, b, arch, pw, there = ds_open(d)
+    if not there:
+        abort(404, "Nicht gefunden: " + arch)
+    q = shlex.quote
+    with _dropsave_lock:
+        all_names = [e["name"] for e in ds_entries(c, b, arch, pw)]
+        have = set(all_names)
+        pairs, moved = [], 0
+        for old in names:
+            if old not in have:
+                abort(404, "Nicht gefunden: " + old)
+            if dest == old or dest.startswith(old + "/"):
+                abort(400, "Ein Ordner kann nicht in sich selbst verschoben werden")
+            if posixpath.dirname(old) == dest:
+                continue
+            target = posixpath.join(dest, posixpath.basename(old)) if dest else posixpath.basename(old)
+            if target in have:
+                abort(409, "Ziel existiert bereits")
+            pairs += [(n, target + n[len(old):]) for n in all_names if n == old or n.startswith(old + "/")]
+            moved += 1
+        for i in range(0, len(pairs), 200):
+            args = " ".join(f"{q(a)} {q(z)}" for a, z in pairs[i:i + 200])
+            ds_run(c, f"{b} rn -t7z -y {q('-p' + pw)} -- {q(arch)} {args} >/dev/null", pw)
+    return jsonify(ok=True, moved=moved)
+
+
 @app.post("/api/dropsave")
 def dropsave():
     """Drop-Save-Auftrag starten: items vom Rechner src_host (oder hochgeladen nach tmp)."""
@@ -2384,6 +3256,8 @@ def quit_app():
 
 
 # --- Terminal (WebSocket <-> SSH-Shell mit PTY)
+RUNNERS = {"py": "python3 -u", "sh": "bash"}   # Editor: Skript starten (F5)
+
 @app.route("/api/term", websocket=True)
 def term():
     """Terminal: WebSocket ↔ SSH-Shell mit PTY. Nachrichten vom Browser: {"t":"i","d":…} = Eingabe, {"t":"r","c":…,"r":…} = Größe."""
@@ -2396,14 +3270,31 @@ def term():
     cols = int(request.args.get("cols", 100))
     rows = int(request.args.get("rows", 30))
     path = request.args.get("path", "")
+    run = request.args.get("run", "")
+    q = shlex.quote
+    if run:
+        # Skript aus dem Editor starten (im Ordner der Datei), nur bekannte Interpreter
+        interp = RUNNERS.get(request.args.get("lang", ""))
+        if not interp or not run.startswith("/"):
+            abort(400, "Ungültige Anfrage")
+        # Bildschirm zuerst leeren (falls ~/.bashrc des Rechners Text ausgibt)
+        cmd = (f"cd {q(posixpath.dirname(run))} 2>/dev/null; printf '\\033[H\\033[2J\\033[3J\\033[90m$ %s\\033[0m\\r\\n' {q(interp + ' ' + run)}; "
+               f"exec {interp} {q(run)}")
+    else:
+        cmd = ""
+        if path:
+            cmd = f"cd {q(path)} 2>/dev/null; "
+        als = [a for a in load_cfg().get("aliases", []) if a.get("on", True)]
+        if als:
+            # Alias nur für diese Sitzung: bash mit eigener Startdatei (über fd 3, keine Datei auf dem Rechner)
+            cmd += ('case "${SHELL##*/}" in bash) exec "$SHELL" --rcfile /dev/fd/3 -i 3<<\'SFC_RC_EOF\'\n'
+                    + alias_rc(als) + "\nSFC_RC_EOF\n;; esac\n")
+        cmd += 'exec "${SHELL:-/bin/sh}" -l'
     c = conn(hid)
     ws = simple_websocket.Server(request.environ, ping_interval=25)
     try:
         ch = c.open_channel()
         ch.get_pty(term="xterm-256color", width=cols, height=rows)
-        cmd = 'exec "${SHELL:-/bin/sh}" -l'
-        if path:
-            cmd = f"cd {shlex.quote(path)} 2>/dev/null; " + cmd
         ch.exec_command(cmd)
     except Exception as ex:
         ws.send(f"\r\n\x1b[31mVerbindung fehlgeschlagen: {ex}\x1b[0m\r\n".encode())
@@ -2421,7 +3312,13 @@ def term():
         except Exception:
             pass
         try:
-            ws.send(b"\r\n\x1b[90m[Verbindung beendet]\x1b[0m\r\n")
+            if run:
+                ch.status_event.wait(3)
+                rc = ch.exit_status if ch.exit_status_ready() else -1
+                msg = f"{tr('Beendet')} – Exit-Code {rc}" if rc >= 0 else tr("Abgebrochen")
+                ws.send(f"\r\n\x1b[{'90' if rc == 0 else '33'}m[{msg}]\x1b[0m\r\n".encode())
+            else:
+                ws.send(b"\r\n\x1b[90m[Verbindung beendet]\x1b[0m\r\n")
             ws.close()
         except Exception:
             pass

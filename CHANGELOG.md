@@ -1,5 +1,18 @@
 # Änderungen / Changelog
 
+## 1.4 – 2026-12-05
+- Favoritenleiste unter der rclone-Leiste: Rechtsklick auf einen Ordner (oder freie Stelle) → „Als Favorit hinzufügen …“ mit eigenem Namen; Klick öffnet den Ordner (auch auf anderem Rechner), Rechtsklick-Menü, Dateien darauf ziehen = kopieren. Config → Favoriten: umbenennen, Rechner/Ordner ändern, kopieren, löschen, sortieren
+- Name oben links neben der Uhr in Config → Allgemein frei wählbar, 10 % größer, gelb (dunkel) / schwarz (hell)
+- Dateiliste: neue Spalte „Typ“; Größe/Berechtigungen (−10 %)/Typ/Geändert nur so breit wie die Überschrift
+- Rechnerfeld oben im Fenster zeigt zusätzlich die letzte Zahl der IP-Adresse
+- Vollbild-Knopf für Editor, Notizen und Terminal
+- Drop Save: im Archivfenster „Neuer Ordner …“ (F7) und „Verschieben nach …“ (F6), Einträge auch per Ziehen auf Ordner/Pfad verschieben
+- Editor: Python-/Shell-Skripte mit F5 starten (Ausgabe und Eingabe unten im Editor), Umschalt+F5 bricht ab; Strg+O Datei öffnen mit Dateiauswahl; zuletzt geöffnete Dateien; Speichern unter (Strg+Umschalt+S); Drucken (Strg+P)
+- Config → Alias: Alias, die beim Öffnen jedes SSH-Terminals nur für diese Sitzung gesetzt werden (bash)
+- rclone: Config → rclone (Rechner mit rclone wählen, „rclone suchen“, Ordner der Konfiguration /root oder /home/user). Eigene, bläulich abgesetzte Leiste unter der Proxmox-Leiste mit allen Verbindungen aus der rclone.conf samt freiem Speicher. Klick öffnet den Speicher im aktiven Fenster (Liste, Ordner anlegen, Umbenennen, Löschen, Hoch-/Herunterladen, Editor, Vorschau, Suche). Kopieren/Verschieben von allen Rechnern dorthin (Zielauswahl „rclone-Speicher“ oder Ziehen auf einen Knopf); zwischen rclone-Speichern und dem rclone-Rechner kopiert rclone selbst mit Fortschritt
+- Kopieren/Verschieben: Ordnerauswahl mit Haken „Versteckte Ordner anzeigen“ (wird gemerkt)
+- Terminal: Solange ein Terminal ausgeblendet ist, wird der Punkt des Rechners blau; Klick darauf holt genau dieses Terminal zurück
+
 ## 1.2 – 2026-12-01
 - Drop Save: grünes Feld oben links (links neben „PVE“). Darauf gezogene Dateien/Ordner (aus einem Fenster oder vom eigenen PC) werden im Hintergrund in EIN festes 7z-Archiv aufgenommen (AES-256, Dateinamen verschlüsselt). Einstellungen: Config → Drop Save (Rechner, Archivpfad, Passwort)
 - Dateiliste: Jahr zweistellig (01.12.26 14:05)
