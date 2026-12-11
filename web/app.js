@@ -166,9 +166,25 @@ function toast(msg, kind = '') {
   el.textContent = msg;
   $('#toasts').appendChild(el);
   setTimeout(() => el.remove(), kind === 'err' ? 6000 : 3000);
+  statusFlash(msg, kind);
 }
-// Text links in der Statusleiste.
-function status(msg) { $('#status').textContent = msg || ''; }
+// Statusleiste links: Grundtext (Rechner: Pfad) – Meldungen erscheinen dort kurz mit Uhrzeit.
+const STATUS = { base: '', until: 0, timer: 0 };
+function status(msg) {
+  STATUS.base = msg || '';
+  if (Date.now() >= STATUS.until) { const el = $('#status'); el.className = ''; el.textContent = STATUS.base; el.title = STATUS.base; }
+}
+function statusFlash(msg, kind = '', ms = kind === 'err' ? 12000 : 8000) {
+  const el = $('#status');
+  if (!el || !msg) return;
+  const tm = new Date().toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  el.textContent = `${tm}  ${msg}`;
+  el.title = el.textContent;
+  el.className = kind ? 'flash-' + kind : '';
+  STATUS.until = Date.now() + ms;
+  clearTimeout(STATUS.timer);
+  STATUS.timer = setTimeout(() => { STATUS.until = 0; status(STATUS.base); }, ms);
+}
 
 // ------------------------------------------------------------------ Uhr
 function tickClock() {
@@ -228,15 +244,58 @@ const S = {
   fontSize: LS.get('fs', 15),
   links: [],
 };
-// Schriftgröße der Dateiliste anwenden (CSS-Variable --name-size) und merken.
+// Seiten-Zoom: „Schrift − 15 +“ skaliert die ganze Oberfläche (CSS-Variable --z, 15 = 100 %).
+// Gemerkt in localStorage, also je Browser/Gerät eigen (TV groß, PC normal).
+// Terminal, Editor und Notizen haben zusätzlich ihre eigene Größe; der Zoom wird darauf multipliziert.
+const ZF = () => S.fontSize / 15;
 function applyFont() {
   S.fontSize = Math.max(9, Math.min(32, S.fontSize));
-  document.documentElement.style.setProperty('--name-size', S.fontSize + 'px');
+  document.documentElement.style.setProperty('--z', String(ZF()));
   LS.set('fs', S.fontSize);
   const v = $('#fszVal');
   if (v) v.textContent = S.fontSize;
+  window.dispatchEvent(new Event('sfc-zoom'));
 }
 applyFont();
+// Spaltenbreiten (Größe, Typ, Datum) – per Ziehen an der Überschrift, je Browser gemerkt (in px bei 100 %).
+const COLW = LS.get('colW', {});
+function applyColW() {
+  for (const k of ['size', 'type', 'date']) {
+    if (COLW[k]) document.documentElement.style.setProperty('--cw-' + k, `calc(${COLW[k]} * var(--u))`);
+    else document.documentElement.style.removeProperty('--cw-' + k);
+  }
+}
+applyColW();
+// Griff links an einer Spaltenüberschrift: nach links ziehen = Spalte breiter.
+function colGrip(g) {
+  const k = g.dataset.c;
+  g.onclick = (ev) => ev.stopPropagation();
+  g.ondblclick = (ev) => { ev.stopPropagation(); delete COLW[k]; LS.set('colW', COLW); applyColW(); };
+  g.onpointerdown = (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const cell = g.parentElement;
+    const w0 = cell.getBoundingClientRect().width / ZF(), x0 = ev.clientX;
+    g.classList.add('drag'); document.body.classList.add('col-drag');
+    S.colDragged = true;
+    const move = (e) => {
+      COLW[k] = Math.round(Math.max(28, Math.min(600, w0 - (e.clientX - x0) / ZF())));
+      applyColW();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      document.body.classList.remove('col-drag');
+      document.querySelectorAll('.cgrip.drag').forEach((x) => x.classList.remove('drag'));
+      LS.set('colW', COLW);
+      setTimeout(() => { S.colDragged = false; }, 50);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+}
 const isRc = (id) => typeof id === 'string' && id.startsWith('rc:');
 const hostById = (id) => S.hosts.find((h) => h.id === id) || (isRc(id) ? (S.rcHosts || []).find((h) => h.id === id) : undefined);
 
@@ -279,12 +338,13 @@ class Pane {
         <button class="nbtn b-fwd" title="${t('Vor (Alt+→)')}">${svg('fwd')}</button>
         <button class="nbtn b-up" title="${t('Übergeordneter Ordner (Backspace)')}">${svg('up')}</button>
         <button class="nbtn b-home" title="${t('Persönlicher Ordner')}">${svg('home')}</button>
+        <button class="nbtn b-reload" title="${t('Neu laden (Strg+R)')}">${svg('refresh')}</button>
         <input class="pathbox" spellcheck="false" placeholder="/">
         <input class="filterbox" hidden placeholder="${t('Filtern – Enter = rekursiv suchen')}">
       </div>
       <div class="cols">
-        <div data-k="name">${t('Name')}</div><div class="r" data-k="size">${t('Größe')}</div>
-        <div class="c perm-h" data-k="perms">${t('Berechtigungen')}</div><div class="c" data-k="type">${t('Typ')}</div><div class="r" data-k="mtime">${t('Geändert')}</div>
+        <div data-k="name">${t('Name')}</div><div class="r" data-k="size" data-c="size">${t('Größe')}</div>
+        <div class="c" data-k="type" data-c="type">${t('Typ')}</div><div class="r" data-k="mtime" data-c="date">${t('Geändert')}</div>
       </div>
       <div class="list" tabindex="0"></div>`;
     this.list = $('.list', el);
@@ -295,6 +355,14 @@ class Pane {
     $('.b-fwd', el).onclick = () => this.go(1);
     $('.b-up', el).onclick = () => this.up();
     $('.b-home', el).onclick = () => this.host && this.open('~');
+    $('.b-reload', el).onclick = async (ev) => {
+      if (!this.host) return;
+      const b = ev.currentTarget;
+      b.classList.add('spin');
+      await this.refresh();
+      setTimeout(() => b.classList.remove('spin'), 300);
+      diskInfo(this, true);
+    };
     $('.pane-host', el).onclick = () => { setActive(this.idx); };
     this.pathbox.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { this.open(this.pathbox.value.trim() || '/'); this.list.focus(); }
@@ -308,6 +376,7 @@ class Pane {
     });
     el.querySelectorAll('.cols div').forEach((d) => {
       d.onclick = () => {
+        if (S.colDragged) return;
         const k = d.dataset.k;
         this.sort = { key: k, dir: this.sort.key === k ? -this.sort.dir : 1 };
         this.persist();
@@ -449,10 +518,12 @@ class Pane {
     $('.b-back', this.el).disabled = this.hpos <= 0;
     $('.b-fwd', this.el).disabled = this.hpos >= this.hist.length - 1;
     $('.b-up', this.el).disabled = !this.path || this.path === '/';
-    this.el.querySelectorAll('.cols div').forEach((d) => {
+    this.el.querySelectorAll('.cols > div').forEach((d) => {
       const base = d.textContent.replace(/[▲▼]/g, '').trim();
-      d.innerHTML = esc(base) + (this.sort.key === d.dataset.k ? `<span class="sort-ind">${this.sort.dir > 0 ? '▲' : '▼'}</span>` : '');
+      d.innerHTML = esc(base) + (this.sort.key === d.dataset.k ? `<span class="sort-ind">${this.sort.dir > 0 ? '▲' : '▼'}</span>` : '') +
+        (d.dataset.c ? `<i class="cgrip" data-c="${d.dataset.c}" title="${t('Spaltenbreite ziehen · Doppelklick = Standard')}"></i>` : '');
     });
+    this.el.querySelectorAll('.cgrip').forEach(colGrip);
 
     if (!this.host) {
       this.list.innerHTML = `<div class="empty">${S.hosts.length ? t('Links einen Rechner auswählen.') : t('Noch kein Rechner eingerichtet – unten links auf <b>Config</b> klicken.')}</div>`;
@@ -467,7 +538,7 @@ class Pane {
     const cut = S.clip && S.clip.op === 'move' && S.clip.host === this.host ? new Set(S.clip.paths) : null;
     if (!this.search && this.path && this.path !== '/') {
       parts.push(`<div class="row parent" data-key=".." title="${t('Übergeordneter Ordner')}: ${esc(dirname(this.path))}">
-        <div class="name"><div class="ficon dir">${svg('folder')}</div><span>..</span></div><div></div><div></div><div></div><div></div></div>`);
+        <div class="name"><div class="ficon dir">${svg('folder')}</div><span>..</span></div><div></div><div></div><div></div></div>`);
     }
     for (const e of items) {
       const cls = ['row'];
@@ -478,10 +549,9 @@ class Pane {
       if (e.dir) cls.push('is-dir');
       parts.push(`<div class="${cls.join(' ')}" data-key="${esc(e.full)}">
         <div class="name"><div class="ficon ${icCls}${e.type === 'link' ? ' link' : ''}">${svg(e.dir ? 'folder' : 'file')}</div>
-          <span class="${e.name.startsWith('.') ? 'hidden-file ' : ''}${e.dir ? '' : icCls.slice(5)}" title="${esc(e.full)}${e.link ? ' → ' + esc(e.link) : ''}">${esc(e.name)}</span>
+          <span class="${e.name.startsWith('.') ? 'hidden-file ' : ''}${e.dir ? '' : icCls.slice(5)}" title="${esc(e.full)}${e.link ? ' → ' + esc(e.link) : ''}${e.perms ? '\n' + esc(e.perms) : ''}">${esc(e.name)}</span>
           ${e.sub ? `<span class="sub">${esc(e.sub)}</span>` : e.link ? `<span class="lt">→ ${esc(e.link)}</span>` : ''}</div>
         <div class="size r">${e.dir ? '' : fmtSize(e.size)}</div>
-        <div class="perm c">${esc(e.perms)}</div>
         <div class="type c" title="${esc(fileTypeLong(e))}">${esc(fileType(e))}</div>
         <div class="date" title="${esc(fmtDateLong(e.mtime))}">${fmtDate(e.mtime)}</div>
       </div>`);
@@ -731,7 +801,7 @@ const TOOLS = [
 // Werkzeugleiste (senkrecht links): mit/ohne Text, 1 oder 2 Spalten – je Browser in localStorage.
 function applyTbLayout() {
   document.body.classList.toggle('tb-2col', LS.get('tbCols', 2) === 2);
-  document.body.classList.toggle('tb-notext', !LS.get('tbText', true));
+  document.body.classList.toggle('tb-notext', !LS.get('tbText', false));
 }
 // Werkzeugleiste aus TOOLS erzeugen.
 function buildToolbar() {
@@ -743,7 +813,7 @@ function buildToolbar() {
     if (tl.special === 'font') {
       const f = document.createElement('div');
       f.className = 'fsz';
-      f.title = t('Schriftgröße der Dateiliste (Strg + / Strg −)');
+      f.title = t('Zoom: Schriftgröße der ganzen Oberfläche (Strg + / Strg −) – wird je Browser/Gerät gemerkt');
       f.innerHTML = `<div class="fb"><button data-d="-1" title="${t('Kleiner')}">−</button><b id="fszVal">${S.fontSize}</b><button data-d="1" title="${t('Größer')}">+</button></div><span>${t('Schrift')}</span>`;
       f.querySelectorAll('button').forEach((b) => (b.onclick = () => { S.fontSize += +b.dataset.d; applyFont(); }));
       box.appendChild(f);
@@ -1271,17 +1341,18 @@ function openEditor(p, e, text) {
     <div class="ed-foot"><span class="lines"></span><span class="mut pos"></span><span class="mut ed-lang"></span><span class="sp"></span>
       <span class="mut">${t('Größe')}</span><input type="range" min="10" max="32" value="${size}"><span class="szv">${size}px</span></div>
   </div>`;
-  $('#modalRoot').appendChild(bg);
+  $('#areaRoot').appendChild(bg);
   const ed = $('.ed', bg), ta = $('textarea', bg), hl = $('.ed-hl', bg), li = $('.li', bg), cur = $('.ed-curline', bg);
   const gut = $('.ed-gutter', bg), gi = $('.gi', bg), findBar = $('.ed-find', bg), fq = $('.f-q', bg), fr = $('.f-r', bg);
   ta.value = text;
   let big = text.length > 300000;
 
-  const lineH = () => Math.round(size * 1.9);
+  const zsize = () => Math.round(size * ZF());   // Editorgröße × Seiten-Zoom
+  const lineH = () => Math.round(zsize() * 1.9);
   const applySize = () => {
-    const lh = lineH();
-    [hl, ta].forEach((x) => { x.style.fontSize = size + 'px'; x.style.lineHeight = lh + 'px'; });
-    gi.style.fontSize = size + 'px'; gi.style.lineHeight = lh + 'px';
+    const lh = lineH(), fs = zsize();
+    [hl, ta].forEach((x) => { x.style.fontSize = fs + 'px'; x.style.lineHeight = lh + 'px'; });
+    gi.style.fontSize = fs + 'px'; gi.style.lineHeight = lh + 'px';
     cur.style.height = lh + 'px';
     $('.szv', bg).textContent = size + 'px';
     LS.set('edSize', size);
@@ -1291,7 +1362,7 @@ function openEditor(p, e, text) {
   const renderGutter = (n, curLine) => {
     if (n !== lastLines) {
       gi.innerHTML = Array.from({ length: n }, (_, i) => `<div>${i + 1}</div>`).join('');
-      gut.style.width = (String(n).length * size * 0.62 + 30) + 'px';
+      gut.style.width = (String(n).length * zsize() * 0.62 + 30 * ZF()) + 'px';
       lastLines = n;
     }
     gi.querySelector('.cur')?.classList.remove('cur');
@@ -1490,7 +1561,10 @@ function openEditor(p, e, text) {
     if (bg.classList.contains('fs-on')) fsToggle(bg, null, false);
     bg.remove();
     document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('sfc-zoom', onZoom);
   };
+  const onZoom = () => { lastLines = -1; applySize(); };
+  window.addEventListener('sfc-zoom', onZoom);
   const paste = async () => {
     try { const tx = await navigator.clipboard.readText(); exec('insertText', tx); }
     catch { ta.focus(); toast(t('Zum Einfügen bitte Strg+V drücken (Browser erlaubt den Zugriff nur über die Tastatur)')); }
@@ -1604,6 +1678,7 @@ function openEditor(p, e, text) {
   const onKey = (ev) => {
     if ($('#ctxmenu') && !$('#ctxmenu').hidden && ev.key === 'Escape') { hideCtx(); ev.stopPropagation(); return; }
     if (document.querySelector('.modal-bg, .nt-bg')) return;   // Dialog/Notizen darüber (z. B. Gehe zu Zeile)
+    if (ev.target.closest && ev.target.closest('.tm-bg')) return; // Tasten im Terminal gehören dem Terminal
     const c = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
     const inRun = !!(ev.target.closest && ev.target.closest('.ed-run'));
     let handled = true;
@@ -1729,7 +1804,7 @@ document.addEventListener('drop', (e) => {
   dropOverlay(false);
   const p = AP();
   if (!p || !p.host) { toast(t('Zuerst links einen Rechner öffnen'), 'err'); return; }
-  if ($('#modalRoot').children.length) return;
+  if ($('#modalRoot').children.length || $('#areaRoot').children.length) return;
   handleDrop(e, p, p.path);
 });
 document.addEventListener('dragend', () => dropOverlay(false));
@@ -1841,9 +1916,37 @@ function refreshOthers(src, host, path) {
   S.panes.forEach((p) => { if (p !== src && p.host === host && p.path === path) p.refresh(); });
 }
 
+// Aufträge kurz in der Statusleiste: laufende mit Fortschritt, sonst das zuletzt beendete (30 s lang).
+function jobStatus(all) {
+  const box = $('#jobinfo');
+  const run = all.filter((j) => j.state === 'running');
+  let html = '';
+  if (run.length) {
+    const j = run[run.length - 1];
+    const tot = run.reduce((a, x) => a + (x.total || 0), 0), done = run.reduce((a, x) => a + (x.done || 0), 0);
+    const pct = tot ? Math.min(100, (done / tot) * 100) : 0;
+    const ind = !tot || run.some((x) => x.indeterminate);
+    const more = run.length > 1 ? ` (+${run.length - 1})` : '';
+    html = `⏵ ${esc(j.label)}${more}${j.current ? ' · ' + esc(j.current) : ''} <i class="sb-bar${ind ? ' ind' : ''}"><i style="width:${pct.toFixed(1)}%"></i></i>` +
+      (tot ? ` ${pct.toFixed(0)} % · ${fmtSize(done)} / ${fmtSize(tot)}` : (j.files ? ' ' + t('{n} erledigt', { n: j.files }) : ''));
+  } else {
+    const last = all.filter((j) => j.finished).sort((a, b) => b.finished - a.finished)[0];
+    if (last && Date.now() / 1000 - last.finished < 30) {
+      html = last.state === 'done' ? `<span class="ok">✓</span> ${esc(last.label)} – ${t('Fertig')}`
+        : `<span class="bad">✗</span> ${esc(last.label)} – ${esc(last.state === 'cancelled' ? t('Abgebrochen') : (last.error || t('Fehler')))}`;
+      clearTimeout(S.jobInfoT);
+      S.jobInfoT = setTimeout(() => jobStatus([...serverJobs, ...uploads]), 31000 - (Date.now() / 1000 - last.finished) * 1000);
+    }
+  }
+  if (box.innerHTML !== html) box.innerHTML = html;
+  box.title = run.length ? t('Aufträge anzeigen') : '';
+}
+$('#jobinfo').onclick = () => { S.jobsHidden = false; renderJobs(); };
+
 // Auftragsliste unten rechts zeichnen.
 function renderJobs() {
   const all = [...serverJobs, ...uploads];
+  jobStatus(all);
   const box = $('#jobs');
   // Ausgeblendet: erst wieder zeigen, wenn ein neuer Auftrag dazukommt
   if (S.jobsHidden && all.some((j) => !S.jobsHiddenIds.has(j.id))) S.jobsHidden = false;
@@ -2000,14 +2103,14 @@ async function notesDialog(opts = {}) {
           <button class="btn primary" data-a="save">${t('Speichern')} (${t('Strg+S')})</button></div>
       </div>
     </div></div>`;
-  $('#modalRoot').appendChild(bg);
+  $('#areaRoot').appendChild(bg);
   const ta = $('textarea', bg), title = $('.n-title', bg), fg = $('.n-fg', bg), bgc = $('.n-bg', bg), enc = $('.n-enc', bg);
   const lock = $('.nt-lock', bg), empty = $('.nt-empty', bg), list = $('.items', bg), st = $('.st', bg);
 
   const setDirty = (v) => { dirty = v; st.innerHTML = v ? `<span class="dirty">● ${t('nicht gespeichert')}</span>` : (cur && cur.mtime ? t('Gespeichert {d}', { d: new Date(cur.mtime * 1000).toLocaleString(LOC) }) : ''); };
   const applyLook = () => {
     if (!cur) return;
-    Object.assign(ta.style, { color: cur.fg, background: cur.bg, caretColor: cur.fg, fontSize: cur.size + 'px' });
+    Object.assign(ta.style, { color: cur.fg, background: cur.bg, caretColor: cur.fg, fontSize: Math.round(cur.size * ZF()) + 'px' });
     fg.value = cur.fg; bgc.value = cur.bg; $('.n-szv', bg).textContent = cur.size;
   };
   const renderList = () => {
@@ -2082,14 +2185,17 @@ async function notesDialog(opts = {}) {
     if (bg.classList.contains('fs-on')) fsToggle(bg, null, false);
     bg.remove();
     document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('sfc-zoom', applyLook);
   };
   const onKey = (ev) => {
     if (document.querySelector('.modal-bg')) return;
+    if (ev.target.closest && ev.target.closest('.tm-bg')) return;   // Tasten im Terminal gehören dem Terminal
     const c = ev.ctrlKey || ev.metaKey;
     if (c && ev.key.toLowerCase() === 's') { ev.preventDefault(); ev.stopPropagation(); save(); }
     else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); }
   };
   document.addEventListener('keydown', onKey, true);
+  window.addEventListener('sfc-zoom', applyLook);
 
   $('.nt-lock form', bg).onsubmit = async (ev) => {
     ev.preventDefault();
@@ -2134,7 +2240,7 @@ async function quitApp() {
 
 // ------------------------------------------------------------------ Tastatur
 document.addEventListener('keydown', (e) => {
-  if ($('#modalRoot').children.length || $('.login')) return;
+  if ($('#modalRoot').children.length || $('#areaRoot').children.length || $('.login')) return;
   if (TERM.el && !TERM.el.hidden && (TERM.mode === 'max' || e.target.closest('.tm-bg'))) return;
   const t = e.target;
   if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
@@ -2706,8 +2812,8 @@ async function configDialog(selectId, startTab) {
           <p class="hint">${t('Gilt sofort und für alle Browser, die diese Oberfläche öffnen.')}</p>
           <h3 style="margin-top:26px">${t('Werkzeugleiste (links)')}</h3>
           <div class="radio-row" style="margin-top:8px">
-            <label><input type="radio" name="tbtext" value="1" ${LS.get('tbText', true) ? 'checked' : ''}> ${t('Mit Text')}</label>
-            <label><input type="radio" name="tbtext" value="0" ${LS.get('tbText', true) ? '' : 'checked'}> ${t('Nur Symbole')}</label>
+            <label><input type="radio" name="tbtext" value="1" ${LS.get('tbText', false) ? 'checked' : ''}> ${t('Mit Text')}</label>
+            <label><input type="radio" name="tbtext" value="0" ${LS.get('tbText', false) ? '' : 'checked'}> ${t('Nur Symbole')}</label>
           </div>
           <div class="radio-row" style="margin-top:8px">
             <label><input type="radio" name="tbcols" value="1" ${LS.get('tbCols', 2) === 1 ? 'checked' : ''}> ${t('Eine Spalte')}</label>
@@ -3326,12 +3432,12 @@ const HELP_TOOLS = {
   pack: ['Erstellt aus der Auswahl ein Archiv: tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst oder tar. Formate, deren Programm auf dem Rechner fehlt, sind ausgegraut.', 'Creates an archive from the selection: tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst or tar. Formats whose program is missing on the host are greyed out.'],
   unpack: ['Öffnet das markierte Archiv: Inhalt ansehen, einzelne Dateien anzeigen, ganz oder teilweise entpacken.', 'Opens the selected archive: browse the contents, view single files, extract all or part of it.'],
   search: ['Filtert die Liste beim Tippen; Enter sucht rekursiv in allen Unterordnern (auch mit * und ?).', 'Filters the list while typing; Enter searches recursively in all subfolders (also with * and ?).'],
-  font: ['Schriftgröße der Dateiliste (auch Strg + / Strg −).', 'Font size of the file list (also Ctrl + / Ctrl −).'],
+  font: ['Zoom der ganzen Oberfläche wie beim Seiten-Zoom (15 = 100 %, auch Strg + / Strg −). Wird je Browser/Gerät gespeichert – so passt es auf dem TV wie auf dem PC.', 'Zoom of the whole interface like page zoom (15 = 100 %, also Ctrl + / Ctrl −). Stored per browser/device – so it fits on the TV as well as on the PC.'],
   view: ['Umschalten zwischen Liste und Kacheln.', 'Switch between list and tiles.'],
   hidden: ['Versteckte Dateien (Name beginnt mit „.“) ein-/ausblenden.', 'Show/hide hidden files (name starts with “.”).'],
   slides: ['Zeigt alle Bilder des Ordners als Diaschau im Vollbild. Wechsel alle 5, 10, 20 oder 30 Sekunden; Pfeiltasten blättern, Leertaste = Pause, Esc beendet.', 'Shows all images of the folder as a full-screen slideshow. Change every 5, 10, 20 or 30 seconds; arrow keys browse, space = pause, Esc ends.'],
   refresh: ['Liest den Ordner neu ein.', 'Reloads the folder.'],
-  term: ['Öffnet ein SSH-Terminal zum Rechner im aktiven Fenster (im aktuellen Ordner). Mehrere Terminals als Reiter, Vollbild oder unten angedockt.', 'Opens an SSH terminal to the host in the active pane (in the current folder). Several terminals as tabs, full screen or docked at the bottom.'],
+  term: ['Öffnet ein SSH-Terminal zum Rechner im aktiven Fenster (im aktuellen Ordner). Es erscheint links neben dem Datei-Explorer, die Breite lässt sich am Trenner ziehen (Doppelklick = Hälfte). Mehrere Terminals als Reiter; in der Kopfleiste Schriftgröße, Kopieren/Einfügen, Explorer aus-/einblenden, Vollbild und Minimieren. Minimiert laufen die Sitzungen weiter – der blaue Punkt beim Rechner holt sie zurück.', 'Opens an SSH terminal to the host in the active pane (in the current folder). It appears to the left of the file explorer; drag the divider to change its width (double-click = half). Several terminals as tabs; the header holds font size, copy/paste, hide/show explorer, full screen and minimise. Minimised sessions keep running – the blue dot next to the host brings them back.'],
   dual: ['Zwei Fenster nebeneinander – links und rechts verschiedene Rechner, ideal zum Kopieren von PC zu PC. Tab wechselt das aktive Fenster.', 'Two panes side by side – different hosts left and right, ideal for copying from PC to PC. Tab switches the active pane.'],
   notes: ['Notizzettel anlegen, bearbeiten und löschen – klassisch schwarz auf gelb, Schriftgröße und Farben je Notiz einstellbar. Mit Haken „Verschlüsselt“ wird der Text mit einem eigenen Passwort verschlüsselt gespeichert (Titel bleibt lesbar; Passwort vergessen = Text verloren). Auch im Editor oben über das Notiz-Symbol, markierter Text wird übernommen.', 'Create, edit and delete sticky notes – classic black on yellow, font size and colours per note. With “Encrypted” ticked the text is stored encrypted with its own password (the title stays readable; forgotten password = text lost). Also available in the editor via the note icon at the top; selected text is taken over.'],
   help: ['Diese Übersicht (F1).', 'This overview (F1).'],
@@ -3374,7 +3480,7 @@ const HELP_SECTIONS = [
   ['Editor', 'Editor', [
     ['<b>Strg+O</b> öffnet eine andere Datei (Dateiauswahl, auch auf einem anderen Rechner), das Uhr-Symbol zeigt die <b>zuletzt geöffneten Dateien</b>. <b>Strg+Umschalt+S</b> = Speichern unter, <b>Strg+P</b> = Drucken (mit Zeilennummern).', '<b>Ctrl+O</b> opens another file (file chooser, also on another host), the clock icon shows the <b>recently opened files</b>. <b>Ctrl+Shift+S</b> = save as, <b>Ctrl+P</b> = print (with line numbers).'],
     ['Python- und Shell-Skripte: <b>F5</b> speichert und startet das Skript auf dem Rechner (im Ordner der Datei, python3 -u bzw. bash). Die Ausgabe erscheint unten im Editor, Eingaben (input()) direkt dort. <b>Umschalt+F5</b> bricht ab (erst Strg+C, dann wird beendet).', 'Python and shell scripts: <b>F5</b> saves and runs the script on the host (in the file’s folder, python3 -u or bash). The output appears at the bottom of the editor, input (input()) goes right there. <b>Shift+F5</b> stops it (Ctrl+C first, then it is killed).'],
-    ['Editor, Notizen und Terminal haben einen <b>Vollbild</b>-Knopf.', 'Editor, notes and terminal have a <b>full screen</b> button.'],
+    ['Editor und Notizen öffnen sich im Bereich des Datei-Explorers (rechts), das Terminal links bleibt dabei nutzbar. Editor, Notizen und Terminal haben einen <b>Vollbild</b>-Knopf.', 'Editor and notes open in the file explorer area (right); the terminal on the left stays usable. Editor, notes and terminal have a <b>full screen</b> button.'],
   ]],
   ['Alias im Terminal', 'Terminal aliases', [
     ['Config → Alias: Alias (z. B. ll = ls -alF) werden beim Öffnen jedes SSH-Terminals gesetzt – auf allen Rechnern gleich, nur für diese Sitzung; auf den Rechnern wird nichts gespeichert. Voraussetzung: bash als Anmelde-Shell.', 'Config → Alias: aliases (e.g. ll = ls -alF) are set whenever an SSH terminal is opened – the same on all hosts, only for that session; nothing is stored on the hosts. Requires bash as login shell.'],
@@ -3397,8 +3503,8 @@ const HELP_SECTIONS = [
     ['Markieren mit Klick, Strg+Klick (einzeln dazu), Umschalt+Klick (Bereich), Strg+A (alles).', 'Select with click, Ctrl+click (add single), Shift+click (range), Ctrl+A (all).'],
     ['Rechtsklick: Kontextmenü mit allen Aktionen für die Auswahl bzw. den Ordner.', 'Right-click: context menu with all actions for the selection or the folder.'],
     ['Ziehen in das andere Fenster oder auf einen Ordner = Kopieren (mit Umschalt = Verschieben).', 'Drag into the other pane or onto a folder = copy (with Shift = move).'],
-    ['Statusleiste unten: links Rechner und Ordner, in der Mitte belegter und freier Speicherplatz des Laufwerks (in MB, per df auf dem Rechner, alle 30 s neu; Maus darüber = Einhängepunkt und Gesamtgröße), rechts die Auswahl.', 'Status bar at the bottom: host and folder on the left, used and free space of the drive in the middle (in MB, via df on the host, refreshed every 30 s; hover = mount point and total size), selection on the right.'],
-    ['Spaltenköpfe anklicken sortiert; im Pfadfeld kann man einen Pfad eintippen; „..“ = eine Ebene hoch.', 'Click column headers to sort; type a path into the path field; “..” = one level up.'],
+    ['Statusleiste ganz unten über die volle Breite: links Rechner und Ordner bzw. kurz die letzte Meldung (mit Uhrzeit), daneben laufende Aufträge (Kopieren, Packen, Hochladen …) mit Fortschritt – Klick zeigt die Auftragsliste –, dann belegter und freier Speicherplatz des Laufwerks (in MB, per df auf dem Rechner, alle 30 s neu; Maus darüber = Einhängepunkt und Gesamtgröße), rechts die Auswahl.', 'Status bar at the very bottom across the full width: host and folder on the left, or briefly the latest message (with time), next to it running jobs (copy, pack, upload …) with progress – click to show the job list –, then used and free space of the drive (in MB, via df on the host, refreshed every 30 s; hover = mount point and total size), selection on the right.'],
+    ['Spaltenköpfe anklicken sortiert; die Breite von Größe, Typ und Geändert lässt sich am linken Rand der Überschrift ziehen (Doppelklick = Standard). Die Berechtigungen stehen im Tooltip des Namens und werden über „Rechte“ geändert. Im Pfadfeld kann man einen Pfad eintippen; „..“ = eine Ebene hoch; der Knopf neben dem Haus lädt den Ordner neu.', 'Click column headers to sort; the width of Size, Type and Modified can be dragged at the left edge of the header (double-click = default). Permissions are shown in the name tooltip and changed via “Permissions”. Type a path into the path field; “..” = one level up; the button next to the house reloads the folder.'],
   ]],
   ['Archive', 'Archives', [
     ['zip, tar, tar.gz/xz/bz2/zst, 7z, rar, iso und .gz per Doppelklick öffnen: Ordner durchblättern, filtern, Textdateien und Bilder direkt ansehen.', 'Open zip, tar, tar.gz/xz/bz2/zst, 7z, rar, iso and .gz by double-click: browse folders, filter, view text files and images directly.'],
@@ -3904,7 +4010,9 @@ function showLogin() {
 }
 
 // ------------------------------------------------------------------ Terminal (SSH-Shell im Browser)
-const TERM = { sessions: [], active: null, size: LS.get('tmSize', 15), mode: LS.get('tmMode', 'max'), el: null };
+// mode: 'dock' = links neben dem Explorer (Breite ziehbar, LS tmW = Anteil), 'max' = Terminal über die ganze Breite
+const TERM = { sessions: [], active: null, size: LS.get('tmSize', 15), mode: LS.get('tmMode2', 'dock'), el: null };
+const termFont = () => Math.max(6, Math.round(TERM.size * ZF()));   // eigene Größe × Seiten-Zoom
 window.TERM_READY = true;
 
 // Farbschemata für xterm.js – passend zum dunklen bzw. hellen Design
@@ -3948,17 +4056,19 @@ function termBuild() {
       <button class="tm-add" title="${t('Neues Terminal')}">${svg('plus')}</button>
       <span class="tm-sp"></span>
       <div class="fsz tm-fsz" title="${t('Schriftgröße')}"><div class="fb"><button data-d="-1">−</button><b class="tm-szv">${TERM.size}</b><button data-d="1">+</button></div></div>
+      <span class="tm-hsep"></span>
       <button class="tm-btn" data-a="copy" title="${t('Markierung kopieren (Strg+Umschalt+C)')}">${svg('copy')}</button>
       <button class="tm-btn" data-a="paste" title="${t('Einfügen (Strg+Umschalt+V)')}">${svg('paste')}</button>
-      <button class="tm-btn" data-a="mode" title="${t('Groß / unten andocken')}">${svg('dual')}</button>
+      <span class="tm-hsep"></span>
+      <button class="tm-btn" data-a="mode" title="${t('Datei-Explorer aus-/einblenden (Terminal über die ganze Breite)')}">${svg('dual')}</button>
       <button class="tm-btn" data-a="fs" data-fs>${svg('fullscreen')}</button>
-      <button class="tm-btn" data-a="hide" title="${t('Ausblenden (Sitzungen laufen weiter)')}">${svg('minus')}</button>
+      <button class="tm-btn" data-a="hide" title="${t('Minimieren – Sitzungen laufen weiter (blauer Punkt beim Rechner holt sie zurück)')}">${svg('minus')}</button>
     </div>
-    <div class="tm-body"></div>
-    <div class="tm-foot"><span class="tm-info"></span><span class="tm-sp"></span><span>${t('Strg+C kopiert, wenn etwas markiert ist · Strg+V / Strg+Umschalt+V fügt ein · Rechtsklick = Einfügen')}</span></div>
+    <div class="tm-body" title=""></div>
   </div>`;
   $('#termRoot').appendChild(bg);
   TERM.el = bg;
+  $('.tm-body', bg).title = t('Strg+C kopiert, wenn etwas markiert ist · Strg+V / Strg+Umschalt+V fügt ein · Rechtsklick = Einfügen');
   $('.tm-add', bg).onclick = (ev) => {
     const items = S.hosts.map((h) => ['term', h.name, () => termNew(h.id, AP().host === h.id ? AP().path : '')]);
     popMenu(ev, items);
@@ -3967,9 +4077,10 @@ function termBuild() {
     TERM.size = Math.max(9, Math.min(32, TERM.size + +b.dataset.d));
     LS.set('tmSize', TERM.size);
     $('.tm-szv', bg).textContent = TERM.size;
-    TERM.sessions.forEach((s) => { s.term.options.fontSize = TERM.size; });
+    TERM.sessions.forEach((s) => { s.term.options.fontSize = termFont(); });
     termFit();
   }));
+  window.addEventListener('sfc-zoom', () => { TERM.sessions.forEach((s) => { s.term.options.fontSize = termFont(); }); termFit(); });
   bg.querySelector('[data-a=copy]').onclick = () => { const s = TERM.active; if (s) { termCopy(s.term.getSelection()); s.term.focus(); } };
   bg.querySelector('[data-a=paste]').onclick = async () => {
     const s = TERM.active;
@@ -3978,22 +4089,54 @@ function termBuild() {
     catch { toast(t('Bitte Strg+V im Terminal drücken (Browser erlaubt den Zugriff nur über die Tastatur)')); }
     s.term.focus();
   };
-  bg.querySelector('[data-a=mode]').onclick = () => { TERM.mode = TERM.mode === 'max' ? 'dock' : 'max'; LS.set('tmMode', TERM.mode); termLayout(); };
+  bg.querySelector('[data-a=mode]').onclick = () => { TERM.mode = TERM.mode === 'max' ? 'dock' : 'max'; LS.set('tmMode2', TERM.mode); termLayout(); };
   bg.querySelector('[data-a=hide]').onclick = () => termShow(false);
   bg.querySelector('[data-a=fs]').onclick = () => { fsToggle(bg, null); if (TERM.active) TERM.active.term.focus(); };
   fsButtons();
-  window.addEventListener('resize', () => termFit());
+  // Größe folgt dem Platz (Fenster, Trenner, Zoom)
+  let fitT = 0;
+  new ResizeObserver(() => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(termFit); }).observe($('.tm-body', bg));
   return bg;
 }
 
-// Vollbild oder unten angedockt.
+// Links neben dem Explorer oder über die ganze Breite.
 function termLayout() {
   const bg = TERM.el;
   if (!bg) return;
-  bg.classList.toggle('dock', TERM.mode === 'dock');
-  document.body.classList.toggle('tm-docked', TERM.mode === 'dock' && !bg.hidden);
+  document.body.classList.toggle('tm-on', !bg.hidden);
+  document.body.classList.toggle('tm-max', TERM.mode === 'max');
+  bg.querySelector('[data-a=mode]').classList.toggle('on', TERM.mode === 'max');
+  const w = LS.get('tmW', 0.5);
+  document.documentElement.style.setProperty('--tm-w', (Math.max(0.1, Math.min(0.9, w)) * 100).toFixed(2) + '%');
   setTimeout(termFit, 30);
 }
+// Trenner zwischen Terminal und Explorer: Breite ziehen (Anteil je Browser gemerkt), Doppelklick = Hälfte.
+(() => {
+  const sp = $('#tmSplit');
+  sp.title = t('Breite ziehen · Doppelklick = Hälfte');
+  sp.ondblclick = () => { LS.set('tmW', 0.5); termLayout(); };
+  sp.onpointerdown = (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    const row = $('#mainRow').getBoundingClientRect();
+    sp.classList.add('drag'); document.body.classList.add('split-drag');
+    const move = (e) => {
+      const w = Math.max(0.12, Math.min(0.85, (e.clientX - row.left) / row.width));
+      document.documentElement.style.setProperty('--tm-w', (w * 100).toFixed(2) + '%');
+      LS.set('tmW', w);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      sp.classList.remove('drag'); document.body.classList.remove('split-drag');
+      termFit();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+})();
 // Terminal-Fenster ein-/ausblenden (Sitzungen laufen weiter).
 function termShow(on) {
   const bg = termBuild();
@@ -4033,12 +4176,11 @@ function termRenderTabs() {
     tab.className = 'tm-tab' + (s === TERM.active ? ' on' : '') + (s.alive ? '' : ' dead');
     const oct = ipOctet(hostById(s.host)?.host);
     tab.innerHTML = `<i></i><span>${esc(s.title)}</span>${oct ? `<b class="ip" title="${esc(hostById(s.host).host)}">${oct}</b>` : ''}<button title="${t('Terminal schließen')}">×</button>`;
+    tab.title = `${hostById(s.host)?.user || ''}@${hostById(s.host)?.host || ''} · ${s.term.cols}×${s.term.rows}${s.alive ? '' : t(' · getrennt – Enter verbindet neu')}`;
     tab.onclick = () => termActivate(s);
     $('button', tab).onclick = (ev) => { ev.stopPropagation(); termClose(s); };
     box.appendChild(tab);
   }
-  const s = TERM.active;
-  $('.tm-info', TERM.el).textContent = s ? `${hostById(s.host)?.user || ''}@${hostById(s.host)?.host || ''} · ${s.term.cols}×${s.term.rows}${s.alive ? '' : t(' · getrennt – Enter verbindet neu')}` : '';
 }
 
 // Sitzung in den Vordergrund holen.
@@ -4092,7 +4234,7 @@ function termNew(hostId, path) {
   el.className = 'tm-term';
   $('.tm-body', TERM.el).appendChild(el);
   const term = new Terminal({
-    fontSize: TERM.size,
+    fontSize: termFont(),
     fontFamily: '"DejaVu Sans Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace',
     cursorBlink: true,
     scrollback: 10000,

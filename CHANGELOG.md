@@ -1,5 +1,14 @@
 # Änderungen / Changelog
 
+## 1.5 – 2026-12-11
+- Neues Layout: Terminal links neben Werkzeugleiste und Datei-Explorer, Breite am Trenner ziehbar (Doppelklick = Hälfte, je Browser gemerkt)
+- Terminal-Werkzeuge (Schriftgröße, Kopieren/Einfügen, Explorer aus/ein, Vollbild, Minimieren) in der Kopfleiste; minimiert laufen die Sitzungen weiter (blauer Punkt beim Rechner holt sie mit Inhalt zurück)
+- Editor und Notizen öffnen sich im Bereich des Datei-Explorers, das Terminal bleibt nutzbar
+- „Schrift − 15 +“ wirkt als Seiten-Zoom auf die ganze Oberfläche (auch Terminal, Editor, Notizen), je Browser/Gerät gespeichert (TV/PC)
+- Werkzeugleiste schmaler, Standard nur Symbole
+- Explorer: Knopf „Neu laden“ neben dem Haus, Navigationsknöpfe enger; Spalten Größe/Typ/Geändert in der Breite ziehbar (Doppelklick = Standard); Berechtigungen nicht mehr als Spalte (Tooltip am Namen, Ändern über „Rechte“); in schmalen Fenstern werden Typ/Datum automatisch ausgeblendet
+- Statusleiste ganz unten über die volle Breite, kleine Schrift: letzte Meldung mit Uhrzeit, laufende Aufträge (Kopieren, Packen, Hochladen …) mit Fortschritt, Speicherplatz, Auswahl
+
 ## 1.4 – 2026-12-05
 - Favoritenleiste unter der rclone-Leiste: Rechtsklick auf einen Ordner (oder freie Stelle) → „Als Favorit hinzufügen …“ mit eigenem Namen; Klick öffnet den Ordner (auch auf anderem Rechner), Rechtsklick-Menü, Dateien darauf ziehen = kopieren. Config → Favoriten: umbenennen, Rechner/Ordner ändern, kopieren, löschen, sortieren
 - Name oben links neben der Uhr in Config → Allgemein frei wählbar, 10 % größer, gelb (dunkel) / schwarz (hell)

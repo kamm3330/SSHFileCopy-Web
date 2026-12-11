@@ -13,6 +13,13 @@ const LOC = LANG === 'en' ? 'en-GB' : 'de-DE';
 document.documentElement.lang = LANG;
 
 const I18N_EN = {
+  'Neu laden (Strg+R)': 'Reload (Ctrl+R)',
+  'Spaltenbreite ziehen · Doppelklick = Standard': 'Drag column width · double-click = default',
+  'Zoom: Schriftgröße der ganzen Oberfläche (Strg + / Strg −) – wird je Browser/Gerät gemerkt': 'Zoom: font size of the whole interface (Ctrl + / Ctrl −) – remembered per browser/device',
+  'Aufträge anzeigen': 'Show jobs',
+  'Datei-Explorer aus-/einblenden (Terminal über die ganze Breite)': 'Hide/show file explorer (terminal across the full width)',
+  'Minimieren – Sitzungen laufen weiter (blauer Punkt beim Rechner holt sie zurück)': 'Minimise – sessions keep running (the blue dot next to the host brings them back)',
+  'Breite ziehen · Doppelklick = Hälfte': 'Drag width · double-click = half',
   'Fehler {n}': 'Error {n}',
   'Rechner wechseln: links in der Leiste auswählen': 'Change host: pick one in the left bar',
   'Zurück (Alt+←)': 'Back (Alt+←)',

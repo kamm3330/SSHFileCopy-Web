@@ -23,6 +23,7 @@
 </script>
 </head>
 <body>
+<div id="app">
 <aside id="sidebar">
   <div class="brand"><span id="brandName">SSH File Copy</span><span id="clockTime">--:--:--</span></div>
   <nav id="hostlist"></nav>
@@ -35,21 +36,31 @@
 <main id="main">
   <div id="pvebar"><button id="dropSave" title="Drop Save">Drop Save</button><div id="pveInner"></div></div>
   <div id="rcbar" hidden></div>
-  <div id="favbar"></div>
+  <!-- Zeile: links Terminal (in der Breite verschiebbar), rechts Werkzeugleiste + Datei-Explorer -->
   <div id="mainRow">
-    <header id="toolbar">
-      <div id="tbActions"></div>
-    </header>
-    <div id="work">
-      <div id="panes"></div>
-      <footer id="statusbar"><span id="status"></span><span id="diskinfo"></span><span id="selinfo"></span></footer>
+    <div id="termRoot"></div>
+    <div id="tmSplit"></div>
+    <div id="rightCol">
+      <div id="favbar"></div>
+      <div id="rightRow">
+        <header id="toolbar">
+          <div id="tbActions"></div>
+        </header>
+        <div id="work">
+          <div id="panes"></div>
+        </div>
+        <!-- Editor und Notizen erscheinen hier, über Werkzeugleiste und Datei-Explorer -->
+        <div id="areaRoot"></div>
+      </div>
     </div>
   </div>
 </main>
+</div>
+<!-- Statusleiste über die ganze Breite: was gerade passiert -->
+<footer id="statusbar"><span id="status"></span><span id="jobinfo"></span><span id="diskinfo"></span><span id="selinfo"></span></footer>
 
 <div id="jobs" hidden></div>
 <div id="ctxmenu" hidden></div>
-<div id="termRoot"></div>
 <div id="modalRoot"></div>
 <div id="toasts"></div>
 <input type="file" id="fileInput" multiple hidden>

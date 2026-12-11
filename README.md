@@ -40,7 +40,10 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
   zuletzt geöffnete Dateien, Speichern unter, Drucken, Vollbild
 - **Alias**: in der Config festgelegte Alias gelten in jedem SSH-Terminal (nur für die Sitzung)
 - Dateiliste mit Spalte **Typ**, Name oben links frei wählbar, Vollbild für Editor/Notizen/Terminal
-- **Werkzeugleiste senkrecht links**, wahlweise mit Text oder nur Symbolen, ein- oder zweispaltig
+- **Layout**: Terminal links (Breite ziehbar), schmale senkrechte Werkzeugleiste, Datei-Explorer rechts;
+  Editor/Notizen erscheinen im Explorer-Bereich; Statusleiste unten mit Aufträgen und Speicherplatz
+- **Seiten-Zoom** (Schrift − 15 +) für die ganze Oberfläche, je Browser/Gerät gespeichert (TV/PC);
+  Spaltenbreiten in der Dateiliste ziehbar
 - **Proxmox VE**: ausgewählte VMs/LXC oben in der Leiste mit grünem/rotem Punkt, Klick =
   Starten bzw. Herunterfahren; optional CPU-Last des Servers
 - Rekursive Suche, Rechte ändern (auch rekursiv), Liste/Kacheln, Schriftgröße, versteckte Dateien
@@ -156,7 +159,10 @@ shut down VMs.
   save as, print, full screen
 - **Aliases**: aliases defined in the config apply in every SSH terminal (session only)
 - File list with **type** column, custom name at the top left, full screen for editor/notes/terminal
-- **Vertical toolbar on the left**, with text or icons only, one or two columns
+- **Layout**: terminal on the left (resizable), narrow vertical toolbar, file explorer on the right;
+  editor/notes open in the explorer area; status bar at the bottom with jobs and disk space
+- **Page zoom** (font − 15 +) for the whole interface, stored per browser/device (TV/PC);
+  resizable columns in the file list
 - **Proxmox VE**: selected VMs/LXC in the top bar with green/red dot, click = start or
   shut down; optional CPU load of the server
 - Recursive search, permissions (also recursive), list/tiles, font size, hidden files
