@@ -1,5 +1,14 @@
 # Änderungen / Changelog
 
+## 1.6 – 2026-12-16
+- TextClipboard (Werkzeugleiste unter „Hilfe“): kleines Fenster mit Textfeld; beim Schließen wird der Text zur Zwischenablage des laufenden Linux-Desktops auf dem Rechner der aktuellen SSH-Verbindung (X11 per xclip/xsel, Wayland per wl-copy; dort mit Strg+V einfügbar) und des Browsers; „Ins Terminal“ fügt den Text ohne Desktop direkt in die SSH-Sitzung ein; Einfügen-Knopf/Rechtsklick im Terminal nutzt den Text auch über http
+- Taschenrechner „Calc“: Ganzzahlen beliebiger Größe, DEC/HEX/BIN/OCT, AND/OR/XOR/NOT/Schieben/MOD/Potenz, ASC (Zeichen → Codes) und CHR (Codes → Zeichen), Ergebnis in allen Basen; Kommazahlen (DEC), sin/cos/tan (DEG/RAD), log, ln, √, x², π, Prozent wie am Tischrechner, Grad-Eingabe 12°30'15" und Anzeige Grad° Min′ Sek″
+- TransCode: Original-Text, Passwort, verschlüsselter Text; AES-256-GCM, ChaCha20-Poly1305, AES-256-CBC (openssl-kompatibel), OpenPGP (gpg), Fernet, XOR, Base64/Base32/Hex/URL/ROT13
+- Die drei Fenster sind klein, verschiebbar, in der Größe änderbar und nicht modal (mehrere gleichzeitig möglich)
+- SSH-Terminal schließt ohne Rückfrage
+- Gelber/blauer Farbbalken links an Favoriten- und rclone-Leiste entfernt
+- Docker-Image enthält gpg und gpg-agent (für TransCode/OpenPGP)
+
 ## 1.5 – 2026-12-11
 - Neues Layout: Terminal links neben Werkzeugleiste und Datei-Explorer, Breite am Trenner ziehbar (Doppelklick = Hälfte, je Browser gemerkt)
 - Terminal-Werkzeuge (Schriftgröße, Kopieren/Einfügen, Explorer aus/ein, Vollbild, Minimieren) in der Kopfleiste; minimiert laufen die Sitzungen weiter (blauer Punkt beim Rechner holt sie mit Inhalt zurück)

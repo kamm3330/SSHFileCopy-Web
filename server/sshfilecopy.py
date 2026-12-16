@@ -229,6 +229,20 @@ def migrate_secrets():
 
 # ---------------------------------------------------------------- Sprache (Meldungen des Servers)
 EN = {
+    "rclone-Speicher haben keinen Desktop": "rclone storages have no desktop",
+    "Text zu lang (höchstens 64 KB)": "Text too long (max. 64 KB)",
+    "Text zu lang (höchstens 1 MB)": "Text too long (max. 1 MB)",
+    "Auf dem Rechner fehlt xclip/xsel bzw. wl-clipboard – bitte installieren (z. B. apt install xclip wl-clipboard)": "xclip/xsel or wl-clipboard is missing on the host – please install (e.g. apt install xclip wl-clipboard)",
+    "Kein laufender Linux-Desktop für diesen Benutzer gefunden": "No running Linux desktop found for this user",
+    "Unbekanntes Verfahren": "Unknown method",
+    "Bitte ein Passwort eingeben": "Please enter a password",
+    "Entschlüsseln fehlgeschlagen – falsches Passwort, falsches Verfahren oder beschädigter Text": "Decryption failed – wrong password, wrong method or damaged text",
+    "XOR mit Passwort (Base64, schwach)": "XOR with password (Base64, weak)",
+    "Base64 (ohne Passwort)": "Base64 (no password)",
+    "Base32 (ohne Passwort)": "Base32 (no password)",
+    "Hex (ohne Passwort)": "Hex (no password)",
+    "URL-Kodierung (ohne Passwort)": "URL encoding (no password)",
+    "ROT13 (ohne Passwort)": "ROT13 (no password)",
     "Host nicht gefunden": "Host not found",
     "Anmeldung erforderlich": "Login required",
     "Ungültige Anfrage": "Invalid request",
@@ -294,6 +308,8 @@ EN_PREFIX = [
     ("SFTP-Fehler: ", "SFTP error: "), ("Feld '", "Field '"),
     ("Auf dem Rechner fehlt ", "Missing on the host: "),
     ("Proxmox nicht erreichbar: ", "Proxmox not reachable: "),
+    ("Zwischenablage konnte nicht gesetzt werden: ", "Could not set the clipboard: "),
+    ("Verschlüsseln fehlgeschlagen: ", "Encryption failed: "),
     ("SFTP gestört", "SFTP disturbed: the host probably prints text in ~/.bashrc or similar. "
                      "Only allow output there for interactive shells ([[ $- == *i* ]]).#"),
 ]
@@ -3345,6 +3361,224 @@ def term():
     finally:
         ch.close()
     return Response()
+
+
+# --- Text-Zwischenablage: Text als Clipboard des laufenden Linux-Desktops auf dem Rechner setzen
+# Über SSH gibt es kein DISPLAY. Das Skript sucht deshalb in /proc nach Prozessen mit DISPLAY bzw.
+# WAYLAND_DISPLAY (als normaler Benutzer nur die eigenen, als root alle) und setzt den Text je
+# gefundenem Desktop mit wl-copy (Wayland) und xclip/xsel (X11/Xwayland). xclip/wl-copy bleiben
+# im Hintergrund, bis ein anderes Programm die Zwischenablage übernimmt – so funktioniert Strg+V.
+CLIP_MAX = 64 * 1024
+CLIP_SCRIPT = r'''
+B=%s
+put() { printf %%s "$B" | base64 -d; }
+have() { command -v "$1" >/dev/null 2>&1; }
+list=$(grep -saz -H -E '^(DISPLAY|XAUTHORITY|WAYLAND_DISPLAY|XDG_RUNTIME_DIR)=' /proc/[0-9]*/environ 2>/dev/null | tr '\0' '\n' |
+  awk -F: '{f=$1; sub(/^[^:]*:/,""); i=index($0,"="); k=substr($0,1,i-1); v=substr($0,i+1); e[f,k]=v; fs[f]=1}
+  END {for (f in fs) { d=e[f,"DISPLAY"]; w=e[f,"WAYLAND_DISPLAY"]; if (d=="" && w=="") continue;
+       r=e[f,"XDG_RUNTIME_DIR"]; key=d "|" w "|" r; if (!(key in s) || (s[key]=="" && e[f,"XAUTHORITY"]!="")) s[key]=e[f,"XAUTHORITY"] }
+       for (k in s) print k "|" s[k] }')
+if [ -z "$list" ]; then
+  for x in /tmp/.X11-unix/X*; do [ -S "$x" ] && list="$list
+:${x##*/X}|||$HOME/.Xauthority"; done
+fi
+done_x=" "; done_w=" "
+printf '%%s\n' "$list" | while IFS='|' read -r d w r a; do
+  [ -z "$d$w" ] && continue
+  if [ -n "$w" ] && [ -n "$r" ]; then
+    case "$done_w" in *" $r/$w "*) ;; *)
+      done_w="$done_w$r/$w "
+      if have wl-copy; then
+        if put | XDG_RUNTIME_DIR="$r" WAYLAND_DISPLAY="$w" setsid wl-copy >/dev/null 2>&1; then echo "OK wayland $w"; else echo "FAIL wayland $w"; fi
+      else echo "NOTOOL wayland $w"; fi ;;
+    esac
+  fi
+  if [ -n "$d" ]; then
+    case "$done_x" in *" $d "*) continue ;; esac
+    done_x="$done_x$d "
+    [ -n "$a" ] || a="$HOME/.Xauthority"
+    if have xclip; then
+      if put | DISPLAY="$d" XAUTHORITY="$a" setsid xclip -selection clipboard >/dev/null 2>&1; then echo "OK x11 $d"; else echo "FAIL x11 $d"; fi
+    elif have xsel; then
+      if put | DISPLAY="$d" XAUTHORITY="$a" setsid xsel -b -i >/dev/null 2>&1; then echo "OK x11 $d"; else echo "FAIL x11 $d"; fi
+    else echo "NOTOOL x11 $d"; fi
+  fi
+done
+echo END
+'''
+
+
+@app.post("/api/clipboard")
+def clipboard_set():
+    """Text auf dem Rechner in die Zwischenablage des laufenden Desktops (X11/Wayland) legen."""
+    import base64
+    b = body()
+    hid = b.get("host") or ""
+    text = b.get("text") or ""
+    if is_rc(hid):
+        abort(400, "rclone-Speicher haben keinen Desktop")
+    data = text.encode("utf-8")
+    if len(data) > CLIP_MAX:
+        abort(413, "Text zu lang (höchstens 64 KB)")
+    c = conn(hid)
+    code, out, err = c.run(CLIP_SCRIPT % shlex.quote(base64.b64encode(data).decode()), timeout=30)
+    ok, notool, fail = [], [], []
+    for line in out.splitlines():
+        p = line.split(" ", 2)
+        if len(p) == 3:
+            {"OK": ok, "NOTOOL": notool, "FAIL": fail}.get(p[0], []).append(f"{p[1]} {p[2]}")
+    if ok:
+        return jsonify(ok=True, displays=ok)
+    if notool:
+        abort(424, "Auf dem Rechner fehlt xclip/xsel bzw. wl-clipboard – bitte installieren (z. B. apt install xclip wl-clipboard)")
+    if fail:
+        abort(502, "Zwischenablage konnte nicht gesetzt werden: " + ", ".join(fail))
+    abort(404, "Kein laufender Linux-Desktop für diesen Benutzer gefunden")
+
+
+# --- TransCode: Text mit Passwort ver-/entschlüsseln oder kodieren (läuft hier auf dem Server,
+# weil die Seite meist über http läuft und der Browser dann kein WebCrypto anbietet).
+TC_ROUNDS = 200000
+TC_ALGOS = [
+    # id, Bezeichnung, braucht Passwort
+    ("aes-gcm", "AES-256-GCM (PBKDF2-SHA256)", True),
+    ("chacha", "ChaCha20-Poly1305 (PBKDF2-SHA256)", True),
+    ("openssl", "AES-256-CBC (openssl enc -pbkdf2 -a)", True),
+    ("gpg", "OpenPGP AES-256 (gpg -c --armor)", True),
+    ("fernet", "Fernet (AES-128-CBC + HMAC)", True),
+    ("xor", "XOR mit Passwort (Base64, schwach)", True),
+    ("base64", "Base64 (ohne Passwort)", False),
+    ("base32", "Base32 (ohne Passwort)", False),
+    ("hex", "Hex (ohne Passwort)", False),
+    ("url", "URL-Kodierung (ohne Passwort)", False),
+    ("rot13", "ROT13 (ohne Passwort)", False),
+]
+
+
+def _tc_key(pw, salt, n=32, rounds=TC_ROUNDS):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    return PBKDF2HMAC(algorithm=hashes.SHA256(), length=n, salt=salt, iterations=rounds).derive(pw.encode("utf-8"))
+
+
+def _b64d(s):
+    import base64
+    s = re.sub(r"\s+", "", s)
+    return base64.b64decode(s + "=" * (-len(s) % 4), validate=False)
+
+
+def _tc_gpg(enc_, text, pw):
+    import tempfile
+    with tempfile.TemporaryDirectory() as home:
+        r, w = os.pipe()
+        os.write(w, pw.encode("utf-8"))
+        os.close(w)
+        try:
+            args = ["gpg", "--homedir", home, "--batch", "--yes", "--quiet", "--pinentry-mode", "loopback",
+                    "--passphrase-fd", str(r)]
+            args += ["--symmetric", "--armor", "--cipher-algo", "AES256"] if enc_ else ["--decrypt"]
+            p = subprocess.run(args, input=text.encode("utf-8"), capture_output=True, timeout=30, pass_fds=(r,))
+        finally:
+            os.close(r)
+    if p.returncode != 0:
+        raise ValueError(p.stderr.decode("utf-8", "replace").strip()[-200:])
+    return p.stdout.decode("utf-8")
+
+
+def transcode(algo, enc_, text, pw):
+    """Eine Umwandlung ausführen; ValueError bei falschem Passwort/Format."""
+    import base64
+    import urllib.parse as up
+    if algo in ("aes-gcm", "chacha"):
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
+        cls = AESGCM if algo == "aes-gcm" else ChaCha20Poly1305
+        if enc_:
+            salt, nonce = os.urandom(16), os.urandom(12)
+            ct = cls(_tc_key(pw, salt)).encrypt(nonce, text.encode("utf-8"), None)
+            return base64.b64encode(salt + nonce + ct).decode()
+        raw = _b64d(text)
+        if len(raw) < 44:
+            raise ValueError("zu kurz")
+        return cls(_tc_key(pw, raw[:16])).decrypt(raw[16:28], raw[28:], None).decode("utf-8")
+    if algo == "openssl":
+        # Gleiches Format wie: openssl enc -aes-256-cbc -pbkdf2 -a  (PBKDF2-SHA256, 10000 Runden)
+        from cryptography.hazmat.primitives import padding
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        if enc_:
+            salt = os.urandom(8)
+            ki = _tc_key(pw, salt, 48, 10000)
+            pd = padding.PKCS7(128).padder()
+            data = pd.update(text.encode("utf-8")) + pd.finalize()
+            e = Cipher(algorithms.AES(ki[:32]), modes.CBC(ki[32:])).encryptor()
+            b = base64.b64encode(b"Salted__" + salt + e.update(data) + e.finalize()).decode()
+            return "\n".join(b[i:i + 64] for i in range(0, len(b), 64))
+        raw = _b64d(text)
+        if not raw.startswith(b"Salted__") or len(raw) < 32:
+            raise ValueError("kein openssl-Format")
+        ki = _tc_key(pw, raw[8:16], 48, 10000)
+        d = Cipher(algorithms.AES(ki[:32]), modes.CBC(ki[32:])).decryptor()
+        data = d.update(raw[16:]) + d.finalize()
+        up_ = padding.PKCS7(128).unpadder()
+        return (up_.update(data) + up_.finalize()).decode("utf-8")
+    if algo == "gpg":
+        return _tc_gpg(enc_, text, pw)
+    if algo == "fernet":
+        from cryptography.fernet import Fernet
+        if enc_:
+            salt = os.urandom(16)
+            f = Fernet(base64.urlsafe_b64encode(_tc_key(pw, salt)))
+            return base64.urlsafe_b64encode(salt).decode().rstrip("=") + ":" + f.encrypt(text.encode("utf-8")).decode()
+        s, _, tok = re.sub(r"\s+", "", text).partition(":")
+        salt = base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+        return Fernet(base64.urlsafe_b64encode(_tc_key(pw, salt))).decrypt(tok.encode()).decode("utf-8")
+    if algo == "xor":
+        k = pw.encode("utf-8")
+        data = text.encode("utf-8") if enc_ else _b64d(text)
+        out = bytes(c ^ k[i % len(k)] for i, c in enumerate(data))
+        return base64.b64encode(out).decode() if enc_ else out.decode("utf-8")
+    if algo == "base64":
+        return base64.b64encode(text.encode("utf-8")).decode() if enc_ else _b64d(text).decode("utf-8")
+    if algo == "base32":
+        if enc_:
+            return base64.b32encode(text.encode("utf-8")).decode()
+        s = re.sub(r"\s+", "", text).upper()
+        return base64.b32decode(s + "=" * (-len(s) % 8)).decode("utf-8")
+    if algo == "hex":
+        return text.encode("utf-8").hex() if enc_ else bytes.fromhex(re.sub(r"[\s:]|0x", "", text)).decode("utf-8")
+    if algo == "url":
+        return up.quote(text, safe="") if enc_ else up.unquote(text)
+    if algo == "rot13":
+        import codecs
+        return codecs.encode(text, "rot13")
+    raise ValueError("unbekanntes Verfahren")
+
+
+@app.get("/api/transcode")
+def transcode_algos():
+    """Verfügbare Verfahren für TransCode (gpg nur, wenn installiert)."""
+    import shutil
+    have_gpg = bool(shutil.which("gpg"))
+    return jsonify(algos=[{"id": i, "label": tr(lb), "pw": pw} for i, lb, pw in TC_ALGOS if i != "gpg" or have_gpg])
+
+
+@app.post("/api/transcode")
+def transcode_run():
+    """Text ver- oder entschlüsseln: {algo, op: enc|dec, text, password}."""
+    b = body()
+    algo, op, text, pw = b.get("algo"), b.get("op"), b.get("text") or "", b.get("password") or ""
+    spec = next((a for a in TC_ALGOS if a[0] == algo), None)
+    if not spec or op not in ("enc", "dec"):
+        abort(400, "Unbekanntes Verfahren")
+    if len(text) > 1024 * 1024:
+        abort(413, "Text zu lang (höchstens 1 MB)")
+    if spec[2] and not pw:
+        abort(400, "Bitte ein Passwort eingeben")
+    try:
+        return jsonify(text=transcode(algo, op == "enc", text, pw))
+    except Exception as ex:  # falsches Passwort, beschädigter Text, falsches Format …
+        if op == "enc":
+            abort(500, f"Verschlüsseln fehlgeschlagen: {ex}")
+        abort(422, "Entschlüsseln fehlgeschlagen – falsches Passwort, falsches Verfahren oder beschädigter Text")
 
 
 # --- Statische Dateien (nur für Betrieb ohne nginx)

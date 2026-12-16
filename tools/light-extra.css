@@ -64,7 +64,7 @@ html[data-theme=light] #dropSave.over { background: #2fd174; color: #06200f; box
 html[data-theme=light] #dropSave.off { background: #7fbf98; color: #f2fff6; }
 
 /* rclone-Leiste: hellblau abgesetzt */
-html[data-theme=light] #rcbar { background: #e6effb; border-bottom-color: #c9d8ee; box-shadow: inset 3px 0 0 #2f6fd6; }
+html[data-theme=light] #rcbar { background: #e6effb; border-bottom-color: #c9d8ee; }
 html[data-theme=light] .rc-title { color: #2f6fd6; }
 html[data-theme=light] .rc-chip { background: #ffffff; border-color: #bfd0ea; color: #1b2a40; }
 html[data-theme=light] .rc-chip:hover { background: #f2f7ff; border-color: #8fb0e0; }
@@ -84,7 +84,7 @@ html[data-theme=light] .side-item .dot.term-hidden { background: #2f6fd6; box-sh
 /* Name oben links: im dunklen Design gelb, im hellen schwarz */
 html[data-theme=light] #brandName { color: #000000; }
 /* Favoriten-Leiste: hellgelb abgesetzt */
-html[data-theme=light] #favbar { background: #fff8db; border-bottom-color: #eadfae; box-shadow: inset 3px 0 0 #e0b000; }
+html[data-theme=light] #favbar { background: #fff8db; border-bottom-color: #eadfae; }
 html[data-theme=light] .fav-title { color: #8a6a00; }
 html[data-theme=light] .fav-chip { background: #ffffff; border-color: #e3d39a; color: #3d3000; }
 html[data-theme=light] .fav-chip svg { fill: #d9a400; }

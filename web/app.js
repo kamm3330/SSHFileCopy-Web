@@ -82,6 +82,9 @@ const P = {
   print: 'M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z',
   fsexit: 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z',
   saveas: 'M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7.5v-2H5V5h11.17L19 7.83V12h2V7l-4-4zm-5 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 6h9v4H6V6zm10.5 9.5V14h1.5v1.5h1.5V17H18v1.5h-1.5V17H15v-1.5h1.5z',
+  clipboard: 'M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z',
+  calc: 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5.97 4.06L14.09 6l1.41 1.41L16.91 6l1.06 1.06-1.41 1.41 1.41 1.41-1.06 1.06-1.41-1.4-1.41 1.41-1.06-1.06 1.41-1.41-1.41-1.42zm-6.78.66h5v1.5h-5v-1.5zM11.5 16h-2v2H8v-2H6v-1.5h2v-2h1.5v2h2V16zm6.5 1.25h-5v-1.5h5v1.5zm0-2.5h-5v-1.5h5v1.5z',
+  key: 'M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z',
   power: 'M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7A6.995 6.995 0 0 1 7.58 6.58L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24"><path d="${P[name]}"/></svg>`;
@@ -796,6 +799,9 @@ const TOOLS = [
   { id: 'dual', icon: 'dual', label: t('Zwei Fenster'), title: t('Zwei Fenster nebeneinander (für Kopieren von PC zu PC)'), run: () => { S.dual = !S.dual; LS.set('dual', S.dual); layoutPanes(); } },
   { id: 'notes', icon: 'note', label: t('Notizen'), title: t('Notizen erstellen und bearbeiten (auch mit Passwort verschlüsselt)'), run: () => notesDialog() },
   { id: 'help', icon: 'help', label: t('Hilfe'), title: t('Hilfe – Beschreibung aller Funktionen (F1)'), run: () => helpDialog() },
+  { id: 'clip', icon: 'clipboard', label: 'TextClip', title: t('TextClipboard: Text eingeben/einfügen – beim Schließen wird er zur Zwischenablage des Rechners (Linux-Desktop, Strg+V)'), run: () => clipWin() },
+  { id: 'calc', icon: 'calc', label: 'Calc', title: t('Taschenrechner: HEX / DEC / BIN / OCT, ASC / CHR, sin / cos / tan, log, %, Grad'), run: () => calcWin() },
+  { id: 'tcode', icon: 'key', label: 'TransCode', title: t('TransCode: Text mit Passwort ver- und entschlüsseln (AES, ChaCha20, OpenSSL, GPG …)'), run: () => transcodeWin() },
 ];
 
 // Werkzeugleiste (senkrecht links): mit/ohne Text, 1 oder 2 Spalten – je Browser in localStorage.
@@ -2243,6 +2249,7 @@ document.addEventListener('keydown', (e) => {
   if ($('#modalRoot').children.length || $('#areaRoot').children.length || $('.login')) return;
   if (TERM.el && !TERM.el.hidden && (TERM.mode === 'max' || e.target.closest('.tm-bg'))) return;
   const t = e.target;
+  if (t.closest && t.closest('.fw')) return;
   if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
   const p = AP();
   if (!p) return;
@@ -3441,6 +3448,9 @@ const HELP_TOOLS = {
   dual: ['Zwei Fenster nebeneinander – links und rechts verschiedene Rechner, ideal zum Kopieren von PC zu PC. Tab wechselt das aktive Fenster.', 'Two panes side by side – different hosts left and right, ideal for copying from PC to PC. Tab switches the active pane.'],
   notes: ['Notizzettel anlegen, bearbeiten und löschen – klassisch schwarz auf gelb, Schriftgröße und Farben je Notiz einstellbar. Mit Haken „Verschlüsselt“ wird der Text mit einem eigenen Passwort verschlüsselt gespeichert (Titel bleibt lesbar; Passwort vergessen = Text verloren). Auch im Editor oben über das Notiz-Symbol, markierter Text wird übernommen.', 'Create, edit and delete sticky notes – classic black on yellow, font size and colours per note. With “Encrypted” ticked the text is stored encrypted with its own password (the title stays readable; forgotten password = text lost). Also available in the editor via the note icon at the top; selected text is taken over.'],
   help: ['Diese Übersicht (F1).', 'This overview (F1).'],
+  clip: ['TextClipboard: öffnet ein kleines Fenster mit Textfeld zum Tippen oder Einfügen. Beim Schließen (×, Esc, „Übernehmen“ oder Strg+Enter) wird der Text zur Zwischenablage des gewählten Rechners – vorbelegt ist die aktuelle SSH-Verbindung (sichtbares Terminal, sonst aktives Fenster). Läuft dort ein Linux-Desktop (X11 oder Wayland), lässt er sich dort mit Strg+V einfügen; nötig ist xclip oder xsel (X11) bzw. wl-clipboard (Wayland) und derselbe Benutzer wie am Desktop (oder root). „Ins Terminal“ (oder Strg+Umschalt+Enter) fügt den Text direkt in die SSH-Sitzung dieses Rechners ein, wie getippt und ohne Enter – dafür braucht es keinen Desktop; ist kein Terminal offen, wird eins geöffnet. In jedem Fall liegt der Text danach in der Zwischenablage des Browsers und des Terminals (Strg+V, Einfügen-Knopf, Rechtsklick). „Verwerfen“ schließt ohne Übernahme.', 'TextClipboard: opens a small window with a text field for typing or pasting. When it is closed (×, Esc, “Apply” or Ctrl+Enter) the text becomes the clipboard of the selected host – preset is the current SSH connection (visible terminal, otherwise active pane). If a Linux desktop (X11 or Wayland) is running there, paste it with Ctrl+V; this needs xclip or xsel (X11) or wl-clipboard (Wayland) and the same user as on the desktop (or root). “Into terminal” (or Ctrl+Shift+Enter) pastes the text straight into the SSH session of that host, as if typed and without Enter – no desktop needed; if no terminal is open, one is opened. In any case the text is afterwards in the clipboard of the browser and the terminal (Ctrl+V, paste button, right click). “Discard” closes without applying.'],
+  calc: ['Taschenrechner: Basis DEC/HEX/BIN/OCT umschalten, das Ergebnis erscheint gleichzeitig in allen Basen, als Zeichen (CHR) und in DEC als Grad° Minuten′ Sekunden″; Klick auf eine Zeile kopiert sie. Ganzzahlen rechnen exakt (beliebig groß), Kommazahlen mit Punkt (nur DEC). Funktionen sin, cos, tan (auch asin/acos/atan getippt), log (Basis 10), ln, √, x², xʸ, π; DEG/RAD schaltet Grad/Bogenmaß um. % rechnet wie ein Tischrechner (200 + 10% = 220, 200 * 10% = 20), MOD ist der Rest der Division. Grad-Eingabe 12°30\'15" ergibt Dezimalgrad. Dazu AND/OR/XOR/NOT und Schieben; 0x…, 0b…, 0o…, 0d… und \'A\' gehen in jeder Basis. ASC wandelt die Zeichen im Feld „Text“ in Zahlencodes, CHR die Zahlen (mit Komma getrennt) in Zeichen.', 'Calculator: switch base DEC/HEX/BIN/OCT, the result is shown in all bases at once, as a character (CHR) and in DEC as degrees° minutes′ seconds″; click a line to copy it. Integers are exact (any size), decimals with a point (DEC only). Functions sin, cos, tan (asin/acos/atan typed), log (base 10), ln, √, x², xʸ, π; DEG/RAD switches degrees/radians. % works like a desk calculator (200 + 10% = 220, 200 * 10% = 20), MOD is the remainder. Degree input 12°30\'15" gives decimal degrees. Also AND/OR/XOR/NOT and shifts; 0x…, 0b…, 0o…, 0d… and \'A\' work in every base. ASC turns the characters in the “Text” field into codes, CHR turns numbers (comma separated) into characters.'],
+  tcode: ['TransCode: Original-Text, Passwort und verschlüsselter Text in einem kleinen Fenster. Verfahren im Auswahlfeld: AES-256-GCM, ChaCha20-Poly1305, AES-256-CBC im openssl-Format (entschlüsselbar mit „openssl enc -d -aes-256-cbc -pbkdf2 -a“), OpenPGP/GPG, Fernet, XOR sowie Kodierungen ohne Passwort (Base64, Base32, Hex, URL, ROT13). Gerechnet wird auf dem SSH-File-Copy-Server; Text und Passwort werden nicht gespeichert.', 'TransCode: original text, password and encrypted text in a small window. Methods in the drop-down: AES-256-GCM, ChaCha20-Poly1305, AES-256-CBC in openssl format (decrypt with “openssl enc -d -aes-256-cbc -pbkdf2 -a”), OpenPGP/GPG, Fernet, XOR and encodings without password (Base64, Base32, Hex, URL, ROT13). Computation happens on the SSH File Copy server; text and password are not stored.'],
   quit: ['Roter Knopf ganz rechts: schließt alle Terminals und SSH-Verbindungen, meldet ab und beendet die Oberfläche. Der Dienst auf dem Server läuft weiter, „Neu starten“ lädt die Seite wieder.', 'Red button on the far right: closes all terminals and SSH connections, logs out and ends the interface. The service on the server keeps running; “Restart” reloads the page.'],
 };
 const HELP_SECTIONS = [
@@ -4085,7 +4095,7 @@ function termBuild() {
   bg.querySelector('[data-a=paste]').onclick = async () => {
     const s = TERM.active;
     if (!s) return;
-    try { s.term.paste(await navigator.clipboard.readText()); }
+    try { s.term.paste(await clipRead()); }
     catch { toast(t('Bitte Strg+V im Terminal drücken (Browser erlaubt den Zugriff nur über die Tastatur)')); }
     s.term.focus();
   };
@@ -4192,9 +4202,8 @@ function termActivate(s) {
   setTimeout(() => { termFit(); s.term.focus(); }, 20);
 }
 
-// Sitzung schließen (mit Rückfrage, wenn sie noch läuft).
+// Sitzung schließen (ohne Rückfrage; laufende Programme werden beendet).
 function termClose(s) {
-  if (s.alive && !window.confirm(t('Terminal „{n}“ schließen? Laufende Programme werden beendet.', { n: s.title }))) return;
   s.closing = true;
   try { s.ws && s.ws.close(); } catch { /* */ }
   s.term.dispose();
@@ -4214,7 +4223,11 @@ function termConnect(s) {
   const ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
   s.ws = ws;
-  ws.onopen = () => { s.alive = true; termRenderTabs(); ws.send(JSON.stringify({ t: 'r', c: s.term.cols, r: s.term.rows })); };
+  ws.onopen = () => {
+    s.alive = true; termRenderTabs(); ws.send(JSON.stringify({ t: 'r', c: s.term.cols, r: s.term.rows }));
+    // Text aus TextClipboard („Ins Terminal“) einfügen, sobald die Shell bereit ist
+    if (s.pendingPaste) { const tx = s.pendingPaste; s.pendingPaste = null; setTimeout(() => { if (s.alive) { s.term.paste(tx); s.term.focus(); } }, 900); }
+  };
   ws.onmessage = (ev) => s.term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
   ws.onclose = () => {
     if (s.closing) return;
@@ -4268,7 +4281,7 @@ function termNew(hostId, path) {
   el.addEventListener('contextmenu', async (ev) => {
     ev.preventDefault();
     if (term.hasSelection()) { termCopy(term.getSelection()); term.clearSelection(); toast(t('Kopiert')); return; }
-    try { term.paste(await navigator.clipboard.readText()); } catch { toast(t('Einfügen mit Strg+V')); }
+    try { term.paste(await clipRead()); } catch { toast(t('Einfügen mit Strg+V')); }
   });
 
   termShow(true);
@@ -4284,6 +4297,464 @@ function termOpen() {
   if (TERM.sessions.length) { termShow(true); return; }
   if (p && p.host && !isRc(p.host)) termNew(p.host, p.path);
   else if (S.hosts.length) termNew(S.hosts[0].id, '');
+}
+
+// ------------------------------------------------------------------ Kleine schwebende Fenster
+// Text-Zwischenablage, Taschenrechner und TransCode öffnen kleine, verschiebbare Fenster über der
+// Oberfläche (nicht modal – man kann daneben weiterarbeiten, mehrere gleichzeitig offen haben).
+// #floatRoot liegt mit eigener Stapelebene über Editor/Notizen/Terminal, aber unter Dialogen.
+const FW = { n: 0, z: 1 };
+function floatWin({ title, icon, body, cls = '', w = 420, onClose }) {
+  let root = $('#floatRoot');
+  if (!root) { root = document.createElement('div'); root.id = 'floatRoot'; document.body.appendChild(root); }
+  const el = document.createElement('div');
+  el.className = 'fw ' + cls;
+  el.style.width = `calc(${w} * var(--u))`;
+  el.innerHTML = `<div class="fw-head">${icon ? svg(icon) : ''}<span class="fw-title">${esc(title)}</span><button class="fw-x" title="${t('Schließen')}">${svg('close')}</button></div><div class="fw-body">${body}</div>`;
+  root.appendChild(el);
+  const off = (FW.n++ % 8) * 28;
+  const r0 = el.getBoundingClientRect();
+  el.style.left = Math.max(4, Math.min(innerWidth - r0.width - 8, innerWidth / 2 - r0.width / 2 + off)) + 'px';
+  el.style.top = Math.max(4, Math.min(innerHeight - r0.height - 8, innerHeight / 2 - r0.height / 2 - 60 + off)) + 'px';
+  const front = () => { el.style.zIndex = ++FW.z; };
+  front();
+  el.addEventListener('pointerdown', front, true);
+  // Verschieben an der Kopfleiste
+  const head = $('.fw-head', el);
+  head.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.fw-x')) return;
+    e.preventDefault();
+    const sx = e.clientX - el.offsetLeft, sy = e.clientY - el.offsetTop;
+    const mv = (ev) => {
+      el.style.left = Math.max(-el.offsetWidth + 60, Math.min(innerWidth - 60, ev.clientX - sx)) + 'px';
+      el.style.top = Math.max(0, Math.min(innerHeight - 30, ev.clientY - sy)) + 'px';
+    };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', up);
+  });
+  let closing = false;
+  const close = async (how = 'x') => {
+    if (closing) return;
+    closing = true;
+    try { if (onClose && (await onClose(el, how)) === false) { closing = false; return; } } catch (e) { closing = false; toast(e.message, 'err'); return; }
+    el.remove();
+  };
+  $('.fw-x', el).onclick = () => close('x');
+  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close('x'); } });
+  return { el, close };
+}
+
+// Rechner der „aktuellen SSH-Verbindung“: sichtbares Terminal, sonst das aktive Datei-Fenster.
+function currentSshHost() {
+  if (TERM.active && TERM.el && !TERM.el.hidden && hostById(TERM.active.host)) return TERM.active.host;
+  const p = AP();
+  return p && p.host && !isRc(p.host) ? p.host : (S.hosts[0] && S.hosts[0].id) || '';
+}
+
+// ---- Text-Zwischenablage: Text tippen/einfügen. Beim Schließen wird er zur Zwischenablage des
+// Linux-Desktops auf dem Rechner (X11/Wayland, dort mit Strg+V einfügbar) und des Browsers.
+// „Ins Terminal“ fügt ihn direkt in die SSH-Sitzung des Rechners ein – dafür braucht es keinen Desktop.
+// TCLIP merkt sich den Text zusätzlich für den Einfügen-Knopf/Rechtsklick im Terminal (über http
+// darf der Browser die System-Zwischenablage dort nicht lesen).
+const TCLIP = { text: '' };
+async function clipRead() {
+  try { return await navigator.clipboard.readText(); } catch (e) { if (TCLIP.text) return TCLIP.text; throw e; }
+}
+// Text in ein Terminal des Rechners einfügen (wie getippt, ohne Enter); gibt es keins, wird eins geöffnet.
+function termPasteTo(hid, text) {
+  const s = TERM.active && TERM.active.host === hid && TERM.active.alive ? TERM.active : TERM.sessions.find((x) => x.host === hid && x.alive);
+  if (s) { termShow(true); termActivate(s); s.term.paste(text); setTimeout(() => s.term.focus(), 30); return; }
+  termNew(hid, '');
+  const n = TERM.sessions[TERM.sessions.length - 1];
+  if (n && n.host === hid) n.pendingPaste = text;
+}
+function clipWin() {
+  const cur = currentSshHost();
+  const opts = S.hosts.map((h) => `<option value="${h.id}" ${h.id === cur ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('');
+  const { el, close } = floatWin({
+    title: 'TextClipboard', icon: 'clipboard', cls: 'fw-clip', w: 470,
+    body: `<div class="fw-row"><label>${t('Rechner')}</label><select class="cb-host">${opts}</select></div>
+      <textarea class="cb-text" spellcheck="false" placeholder="${t('Text hier eintippen oder einfügen (Strg+V) …')}"></textarea>
+      <div class="fw-msg">${t('Schließen/„Übernehmen“: Zwischenablage des Desktops auf dem Rechner und des Browsers. „Ins Terminal“: Text in die SSH-Sitzung einfügen – auch ohne Desktop.')}</div>
+      <div class="fw-foot"><button class="btn cb-drop">${t('Verwerfen')}</button><span class="fw-sp"></span>
+        <button class="btn cb-term" title="${t('Text ins SSH-Terminal dieses Rechners einfügen (ohne Enter); ist keins offen, wird eins geöffnet')}">${svg('term')} ${t('Ins Terminal')}</button>
+        <button class="btn primary cb-ok">${t('Übernehmen')}</button></div>`,
+    onClose: async (w, how) => {
+      const text = $('.cb-text', w).value;
+      if (how === 'drop' || !text) return true;
+      termCopy(text); // Zwischenablage des Browsers (muss vor dem ersten await laufen)
+      TCLIP.text = text;
+      const hid = $('.cb-host', w).value;
+      if (how === 'term') { termPasteTo(hid, text); return true; }
+      const msg = $('.fw-msg', w);
+      msg.className = 'fw-msg';
+      msg.textContent = t('Setze Zwischenablage …');
+      try {
+        const r = await api('clipboard', { json: { host: hid, text } });
+        toast(t('Zwischenablage auf {h} gesetzt ({d})', { h: hostById(hid)?.name || hid, d: r.displays.join(', ') }), 'ok');
+      } catch (e) {
+        // Kein Desktop o. Ä.: Text steht trotzdem für Terminal (Strg+V / Einfügen) und Browser bereit
+        toast(e.message + ' – ' + t('Text liegt für Terminal und Browser bereit (Strg+V).'), [404, 424, 400].includes(e.status) ? '' : 'err');
+      }
+      return true;
+    },
+  });
+  $('.cb-ok', el).onclick = () => close('ok');
+  $('.cb-term', el).onclick = () => close('term');
+  $('.cb-drop', el).onclick = () => close('drop');
+  $('.cb-text', el).addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); close(e.shiftKey ? 'term' : 'ok'); } });
+  $('.cb-text', el).focus();
+}
+
+// ---- Taschenrechner: DEC/HEX/BIN/OCT, ASC/CHR, sin/cos/tan, log/ln, √, %, Grad (DEG/RAD, °′″).
+// Ganzzahlen rechnen exakt mit BigInt (beliebig groß); Kommazahlen (nur DEC, Punkt als Komma),
+// Funktionen und Brüche ergeben Gleitkommazahlen. 0x…, 0b…, 0o…, 0d… und 'A' gehen immer.
+// Mehrere Werte mit Komma trennen (z. B. Ergebnis von ASC) – die Anzeige zeigt dann Listen.
+// Prozent wie beim Tischrechner: 200 + 10% = 220, 200 * 10% = 20. Grad: 12°30'15" = 12,504…°
+const CALC_BASES = { 10: 'DEC', 16: 'HEX', 2: 'BIN', 8: 'OCT' };
+const CALC_FN = /^(asin|acos|atan|sin|cos|tan|log|ln|sqrt|√|pi|π)/i;
+function calcEval(src, base, deg) {
+  const s = src.replace(/\s+/g, ' ');
+  let i = 0, pctFlag = false, termPct = false;
+  const DIG = { 2: /[01_]/i, 8: /[0-7_]/i, 10: /[0-9_]/, 16: /[0-9a-f_]/i };
+  const isB = (v) => typeof v === 'bigint';
+  const N = (v) => (isB(v) ? Number(v) : v);
+  const B = (v) => { if (isB(v)) return v; if (Number.isInteger(v)) return BigInt(v); throw new Error(t('Nur mit ganzen Zahlen möglich')); };
+  const div0 = () => new Error(t('Division durch 0'));
+  const ar = (a, b, op) => {
+    if (isB(a) && isB(b)) {
+      if (op === '+') return a + b;
+      if (op === '-') return a - b;
+      if (op === '*') return a * b;
+      if (op === '/') { if (b === 0n) throw div0(); return base === 10 && a % b !== 0n ? Number(a) / Number(b) : a / b; }
+      if (op === 'mod') { if (b === 0n) throw div0(); return a % b; }
+      if (op === '**') {
+        if (b < 0n) { if (base === 10) return Number(a) ** Number(b); throw new Error(t('Negativer Exponent')); }
+        if (b > 100000n) throw new Error(t('Exponent zu groß'));
+        return a ** b;
+      }
+    }
+    const x = N(a), y = N(b);
+    if (op === '+') return x + y;
+    if (op === '-') return x - y;
+    if (op === '*') return x * y;
+    if (op === '/') { if (y === 0) throw div0(); return x / y; }
+    if (op === 'mod') { if (y === 0) throw div0(); return x % y; }
+    return x ** y;
+  };
+  const fn = (name, x) => {
+    x = N(x);
+    const r = deg ? Math.PI / 180 : 1;
+    let v;
+    switch (name) {
+      case 'sin': v = Math.sin(x * r); break;
+      case 'cos': v = Math.cos(x * r); break;
+      case 'tan':
+        if (Math.abs(Math.cos(x * r)) < 1e-15) throw new Error(t('tan ist hier nicht definiert'));
+        v = Math.tan(x * r); break;
+      case 'asin': v = Math.asin(x) / r; break;
+      case 'acos': v = Math.acos(x) / r; break;
+      case 'atan': v = Math.atan(x) / r; break;
+      case 'log': v = Math.log10(x); break;
+      case 'ln': v = Math.log(x); break;
+      default: v = Math.sqrt(x);
+    }
+    if (!Number.isFinite(v)) throw new Error(t('Ungültiger Wert für {f}', { f: name }));
+    return Math.abs(v) < 1e-14 ? 0 : v;
+  };
+  const sp = () => { while (s[i] === ' ') i++; };
+  const peek = (...ops) => { sp(); for (const o of ops) if (s.slice(i, i + o.length).toLowerCase() === o) return o; return null; };
+  // Dezimalzahl (mit Punkt) ab Stelle i; null, wenn keine da ist
+  const decimal = () => {
+    const m = /^(\d[\d_]*)?(\.\d*)?/.exec(s.slice(i));
+    if (!m || !m[0] || m[0] === '.') return null;
+    i += m[0].length;
+    return m[2] && m[2].length > 1 ? Number(m[0].replace(/_/g, '')) : m[2] ? Number(m[1].replace(/_/g, '')) : BigInt(m[1].replace(/_/g, ''));
+  };
+  const num = () => {
+    sp();
+    const w = CALC_FN.exec(s.slice(i));
+    if (w) {
+      const name = w[1].toLowerCase();
+      i += w[1].length;
+      if (name === 'pi' || name === 'π') return Math.PI;
+      return fn(name === '√' ? 'sqrt' : name, postfix());
+    }
+    if (s[i] === "'") { // Zeichen-Literal
+      const cp = s.codePointAt(i + 1);
+      if (cp === undefined) throw new Error(t('Zeichen fehlt'));
+      i += 1 + String.fromCodePoint(cp).length;
+      if (s[i] === "'") i++;
+      return BigInt(cp);
+    }
+    let b = base;
+    const pre = s.slice(i, i + 2).toLowerCase();
+    if (pre === '0x') { b = 16; i += 2; } else if (pre === '0o') { b = 8; i += 2; } else if (base !== 16 && pre === '0b') { b = 2; i += 2; } else if (base !== 16 && pre === '0d') { b = 10; i += 2; }
+    if (b === 10) {
+      const v = decimal();
+      if (v === null) throw new Error(t('Zahl erwartet bei Stelle {n}', { n: i + 1 }));
+      if (s[i] !== '°') return v;
+      // Grad°Minuten'Sekunden" → Dezimalgrad
+      i++;
+      let d = N(v);
+      const part = (marks, div) => {
+        sp();
+        const k = i, m = decimal();
+        if (m === null) return;
+        sp();
+        if (marks.includes(s[i])) { i++; d += N(m) / div; } else i = k;
+      };
+      part("'′", 60);
+      part('"″', 3600);
+      return d;
+    }
+    let j = i;
+    while (j < s.length && DIG[b].test(s[j])) j++;
+    const d = s.slice(i, j).replace(/_/g, '');
+    if (!d) throw new Error(t('Zahl erwartet bei Stelle {n}', { n: i + 1 }));
+    if (s[j] === '.') throw new Error(t('Kommazahlen nur im DEC-Modus'));
+    i = j;
+    return BigInt({ 2: '0b', 8: '0o', 16: '0x' }[b] + d);
+  };
+  const atom = () => {
+    if (peek('(')) { i++; const v = or(); if (!peek(')')) throw new Error(t('„)“ fehlt')); i++; return v; }
+    return num();
+  };
+  const postfix = () => {
+    let v = atom();
+    pctFlag = false;
+    while (peek('%')) { i++; v = ar(v, 100n, '/'); pctFlag = true; }
+    return v;
+  };
+  const power = () => {
+    const a = postfix();
+    if (peek('**')) { i += 2; return ar(a, unary(), '**'); }
+    return a;
+  };
+  const unary = () => {
+    const o = peek('-', '+', '~');
+    if (o) { i++; const v = unary(); return o === '-' ? (isB(v) ? -v : -v) : o === '~' ? ~B(v) : v; }
+    return power();
+  };
+  const mul = () => {
+    let v = unary(), single = pctFlag, o;
+    while ((o = peek('*', '/', 'mod')) && !s.startsWith('**', i)) {
+      i += o.length;
+      v = ar(v, unary(), o);
+      single = false;
+    }
+    termPct = single;
+    return v;
+  };
+  const add = () => {
+    let v = mul(), o;
+    while ((o = peek('+', '-'))) {
+      i++;
+      let r = mul();
+      if (termPct) r = ar(v, r, '*'); // 200 + 10% = 200 + 200·10/100
+      v = ar(v, r, o);
+    }
+    return v;
+  };
+  const shift = () => { let v = add(), o; while ((o = peek('<<', '>>'))) { i += 2; const r = B(add()); v = o === '<<' ? B(v) << r : B(v) >> r; } return v; };
+  const and = () => { let v = shift(); while (peek('&')) { i++; v = B(v) & B(shift()); } return v; };
+  const xor = () => { let v = and(); while (peek('^')) { i++; v = B(v) ^ B(and()); } return v; };
+  const or = () => { let v = xor(); while (peek('|')) { i++; v = B(v) | B(xor()); } return v; };
+  // Endergebnis: Rundungsrauschen weg (0.1 + 0.2 = 0.3), ganze Gleitkommazahlen wieder als BigInt
+  const fin = (v) => {
+    if (isB(v)) return v;
+    if (!Number.isFinite(v)) throw new Error(t('Ergebnis ist ungültig oder zu groß'));
+    v = Number(v.toPrecision(15));
+    return Number.isInteger(v) && Math.abs(v) <= Number.MAX_SAFE_INTEGER ? BigInt(v) : v;
+  };
+  const list = [];
+  for (;;) {
+    list.push(fin(or()));
+    sp();
+    if (s[i] === ',') { i++; continue; }
+    if (i < s.length) throw new Error(t('Unerwartetes Zeichen „{c}“ bei Stelle {n}', { c: s[i], n: i + 1 }));
+    return list;
+  }
+}
+const calcGroup = (d, n, sep) => d.replace(new RegExp(`\\B(?=(.{${n}})+$)`, 'g'), sep);
+// Wert für die Anzeige (gruppiert); Gleitkommazahlen nur in DEC
+function calcFmt(v, b) {
+  if (typeof v !== 'bigint') {
+    if (b !== 10) return Number.isInteger(v) ? calcFmt(BigInt(v), b) : '–';
+    const [m, e] = String(v).split('e');
+    const [ip, fp] = m.split('.');
+    return calcGroup(ip.replace('-', ''), 3, ' ').replace(/^/, ip.startsWith('-') ? '-' : '') + (fp ? '.' + fp : '') + (e ? ' × 10^' + e.replace('+', '') : '');
+  }
+  const neg = v < 0n, a = neg ? -v : v;
+  let d = a.toString(b).toUpperCase();
+  if (b === 2) d = calcGroup(d.padStart(Math.ceil(d.length / 4) * 4, '0'), 4, ' ');
+  if (b === 16 && d.length > 4) d = calcGroup(d.padStart(Math.ceil(d.length / 2) * 2, '0'), 2, ' ');
+  if (b === 10) d = calcGroup(d, 3, ' ');
+  return (neg ? '-' : '') + d;
+}
+// Wert zum Weiterrechnen/Kopieren (ohne Gruppierung)
+function calcRaw(v, b) {
+  if (typeof v !== 'bigint') return b === 10 ? String(v) : Number.isInteger(v) ? calcRaw(BigInt(v), b) : '';
+  return (v < 0n ? '-' : '') + (v < 0n ? -v : v).toString(b).toUpperCase();
+}
+// Dezimalgrad → Grad° Minuten′ Sekunden″
+function calcDms(v) {
+  const x = Number(v), a = Math.abs(x);
+  if (a >= 1e9) return '–';
+  let d = Math.floor(a), m = Math.floor((a - d) * 60), s = Math.round(((a - d) * 60 - m) * 60 * 1000) / 1000;
+  if (s >= 60) { s -= 60; m++; }
+  if (m >= 60) { m -= 60; d++; }
+  return `${x < 0 ? '-' : ''}${d}° ${m}′ ${String(s).replace('.', ',')}″`;
+}
+const CALC_CTRL = ['NUL', 'SOH', 'STX', 'ETX', 'EOT', 'ENQ', 'ACK', 'BEL', 'BS', 'TAB', 'LF', 'VT', 'FF', 'CR', 'SO', 'SI', 'DLE', 'DC1', 'DC2', 'DC3', 'DC4', 'NAK', 'SYN', 'ETB', 'CAN', 'EM', 'SUB', 'ESC', 'FS', 'GS', 'RS', 'US'];
+function calcChr(v) {
+  if (typeof v !== 'bigint' || v < 0n || v > 0x10FFFFn) return '–';
+  const n = Number(v);
+  if (n < 32) return `‹${CALC_CTRL[n]}›`;
+  if (n === 127) return '‹DEL›';
+  if (n === 32) return '‹SP›';
+  return String.fromCodePoint(n);
+}
+function calcWin() {
+  let base = LS.get('calcBase', 10), deg = LS.get('calcDeg', true);
+  const K = [
+    ['sin', 'cos', 'tan', 'log', 'ln', '√'],
+    ['π', '°', 'x²', '%', '.', 'ANG'],
+    ['A', 'B', 'C', 'D', 'E', 'F'],
+    ['7', '8', '9', '/', 'AND', '<<'],
+    ['4', '5', '6', '*', 'OR', '>>'],
+    ['1', '2', '3', '-', 'XOR', 'NOT'],
+    ['0', '(', ')', '+', 'MOD', 'xʸ'],
+    ['AC', '⌫', ',', 'ASC', 'CHR', '='],
+  ];
+  const TIP = {
+    sin: t('Sinus'), cos: t('Kosinus'), tan: t('Tangens'), log: t('Logarithmus zur Basis 10'), ln: t('Natürlicher Logarithmus'), '√': t('Quadratwurzel'),
+    'π': 'Pi = 3,14159…', '°': t('Grad-Eingabe: 12°30\'15" = Dezimalgrad'), 'x²': t('Quadrat'), '%': t('Prozent: 200 + 10% = 220, 200 * 10% = 20'), '.': t('Dezimalpunkt (nur DEC)'),
+    ANG: t('Winkel in Grad (DEG) oder Bogenmaß (RAD) für sin/cos/tan'),
+    AND: 'AND', OR: 'OR', XOR: 'XOR', NOT: 'NOT', MOD: t('Rest der Division'), '<<': t('Schieben links'), '>>': t('Schieben rechts'), 'xʸ': t('Potenz'),
+    AC: t('Alles löschen'), '⌫': t('Zeichen löschen'), ',': t('Trennt mehrere Werte'), ASC: t('ASC: Zeichen aus „Text“ → Zahlencodes'), CHR: t('CHR: Zahlencodes → Zeichen in „Text“'), '=': t('Ergebnis übernehmen (Enter)'),
+  };
+  const INS = { sin: 'sin(', cos: 'cos(', tan: 'tan(', log: 'log(', ln: 'ln(', '√': '√(', 'x²': '**2', AND: ' & ', OR: ' | ', XOR: ' ^ ', NOT: '~', MOD: ' mod ', 'xʸ': ' ** ', '<<': ' << ', '>>': ' >> ', '/': ' / ', '*': ' * ', '-': ' - ', '+': ' + ', ',': ', ' };
+  const cls = (k) => (/^[0-9A-F]$/.test(k) ? ' dig' : '') + (k === '=' ? ' eq' : '') + (['ASC', 'CHR'].includes(k) ? ' ac' : '') + (K[0].includes(k) || ['π', '°', 'x²', '%', 'ANG'].includes(k) ? ' sci' : '');
+  const keys = K.flat().map((k) => `<button class="cx-k${cls(k)}" data-k="${esc(k)}" title="${esc(TIP[k] || '')}">${esc(k)}</button>`).join('');
+  const outs = [16, 10, 8, 2].map((b) => `<div class="cx-o" data-b="${b}" title="${t('Klick = kopieren')}"><span>${CALC_BASES[b]}</span><b></b></div>`).join('') +
+    `<div class="cx-o" data-b="chr" title="${t('Klick = kopieren')}"><span>CHR</span><b></b></div>` +
+    `<div class="cx-o" data-b="dms" title="${t('Dezimalgrad als Grad° Minuten′ Sekunden″ – Klick = kopieren')}"><span>°′″</span><b></b></div>`;
+  const { el } = floatWin({
+    title: t('Taschenrechner'), icon: 'calc', cls: 'fw-calc', w: 400,
+    body: `<div class="cx-modes">${[10, 16, 2, 8].map((b) => `<button data-b="${b}">${CALC_BASES[b]}</button>`).join('')}</div>
+      <input class="cx-in" spellcheck="false" autocomplete="off" placeholder="${t('z. B. 0xFF + 12 * 3  ·  sin(30)')}">
+      <div class="cx-err"></div>
+      <div class="cx-out">${outs}</div>
+      <div class="cx-keys">${keys}</div>
+      <div class="fw-row"><label>Text</label><input class="cx-txt" spellcheck="false" placeholder="${t('Zeichen für ASC / Ergebnis von CHR')}"></div>`,
+  });
+  const inp = $('.cx-in', el), txt = $('.cx-txt', el), err = $('.cx-err', el), angKey = $('.cx-k[data-k="ANG"]', el);
+  let vals = null;
+  const calc = () => {
+    err.textContent = '';
+    vals = null;
+    if (inp.value.trim()) { try { vals = calcEval(inp.value, base, deg); } catch (e) { err.textContent = e.message; } }
+    el.querySelectorAll('.cx-o').forEach((o) => {
+      const b = o.dataset.b;
+      o.hidden = b === 'dms' && base !== 10;
+      let show = '', raw = '';
+      if (vals) {
+        if (b === 'chr') { show = vals.map(calcChr).join(''); raw = vals.map((v) => (typeof v === 'bigint' && v >= 0n && v <= 0x10FFFFn ? String.fromCodePoint(Number(v)) : '')).join(''); }
+        else if (b === 'dms') show = raw = vals.map(calcDms).join(', ');
+        else { show = vals.map((v) => calcFmt(v, +b)).join(', '); raw = vals.map((v) => calcRaw(v, +b)).join(', '); }
+      }
+      $('b', o).textContent = show;
+      o.dataset.raw = raw;
+    });
+  };
+  const ints = () => vals && !err.textContent && vals.every((v) => typeof v === 'bigint');
+  const setBase = (b) => {
+    if (ints()) inp.value = vals.map((v) => calcRaw(v, b)).join(', ');
+    base = b; LS.set('calcBase', b);
+    el.querySelectorAll('.cx-modes button').forEach((x) => x.classList.toggle('on', +x.dataset.b === b));
+    el.querySelectorAll('.cx-k.dig').forEach((x) => { x.disabled = parseInt(x.dataset.k, 16) >= b; });
+    el.querySelectorAll('.cx-k[data-k="."], .cx-k[data-k="°"]').forEach((x) => { x.disabled = b !== 10; });
+    calc();
+  };
+  const setDeg = (d) => { deg = d; LS.set('calcDeg', d); angKey.textContent = d ? 'DEG' : 'RAD'; angKey.classList.toggle('on', d); calc(); };
+  const ins = (s) => {
+    const a = inp.selectionStart ?? inp.value.length, z = inp.selectionEnd ?? a;
+    inp.value = inp.value.slice(0, a) + s + inp.value.slice(z);
+    inp.setSelectionRange(a + s.length, a + s.length);
+  };
+  const result = () => {
+    if (vals && !err.textContent) {
+      const r = vals.map((v) => calcRaw(v, base));
+      if (r.every((x) => x !== '')) inp.value = r.join(', ');
+    }
+  };
+  const press = (k) => {
+    if (k === 'AC') inp.value = '';
+    else if (k === 'ANG') { setDeg(!deg); inp.focus(); return; }
+    else if (k === '⌫') {
+      const a = inp.selectionStart ?? inp.value.length, z = inp.selectionEnd ?? a;
+      if (a !== z) { inp.value = inp.value.slice(0, a) + inp.value.slice(z); inp.setSelectionRange(a, a); } else if (a > 0) { inp.value = inp.value.slice(0, a - 1) + inp.value.slice(a); inp.setSelectionRange(a - 1, a - 1); }
+    } else if (k === '=') result();
+    else if (k === 'ASC') {
+      const cps = [...txt.value].map((c) => c.codePointAt(0));
+      if (!cps.length) { err.textContent = t('Erst Zeichen in „Text“ eingeben'); txt.focus(); return; }
+      inp.value = cps.map((c) => c.toString(base).toUpperCase()).join(', ');
+    } else if (k === 'CHR') {
+      calc();
+      if (!vals) { err.textContent = err.textContent || t('Erst Zahlencodes eingeben'); return; }
+      const bad = vals.find((v) => typeof v !== 'bigint' || v < 0n || v > 0x10FFFFn);
+      if (bad !== undefined) { err.textContent = t('Kein gültiger Zeichencode: {v}', { v: String(bad) }); return; }
+      txt.value = vals.map((v) => String.fromCodePoint(Number(v))).join('');
+    } else ins(INS[k] ?? k);
+    calc();
+    inp.focus();
+  };
+  el.querySelectorAll('.cx-k').forEach((b) => (b.onclick = () => press(b.dataset.k)));
+  el.querySelectorAll('.cx-modes button').forEach((b) => (b.onclick = () => { setBase(+b.dataset.b); inp.focus(); }));
+  el.querySelectorAll('.cx-o').forEach((o) => (o.onclick = () => { const v = o.dataset.raw; if (v) { termCopy(v); toast(t('Kopiert'), 'ok'); } }));
+  inp.addEventListener('input', calc);
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); result(); calc(); } });
+  txt.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); press('ASC'); } });
+  setDeg(deg);
+  setBase(base);
+  inp.focus();
+}
+
+// ---- TransCode: Text mit Passwort ver-/entschlüsseln (Server rechnet, siehe /api/transcode).
+const TC = { algos: null };
+async function transcodeWin() {
+  if (!TC.algos) { try { TC.algos = (await api('transcode')).algos; } catch (e) { toast(e.message, 'err'); return; } }
+  const sel = LS.get('tcAlgo', 'aes-gcm');
+  const opts = TC.algos.map((a) => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.label)}</option>`).join('');
+  const cp = `<button class="fw-ib tc-cp" title="${t('Kopieren')}">${svg('copy')}</button>`;
+  const { el } = floatWin({
+    title: 'TransCode', icon: 'key', cls: 'fw-tc', w: 500,
+    body: `<div class="fw-row"><label>${t('Verfahren')}</label><select class="tc-algo">${opts}</select></div>
+      <div class="fw-lab"><span>${t('Original-Text')}</span>${cp}</div><textarea class="tc-plain" spellcheck="false"></textarea>
+      <div class="fw-row"><label>${t('Passwort')}</label><input type="password" class="tc-pw" autocomplete="new-password" spellcheck="false"><button class="fw-ib tc-eye" title="${t('Passwort zeigen')}">${svg('eye')}</button></div>
+      <div class="tc-btns"><button class="btn primary tc-enc-b">${t('Verschlüsseln')} ↓</button><button class="btn tc-dec-b">↑ ${t('Entschlüsseln')}</button><span class="fw-msg"></span></div>
+      <div class="fw-lab"><span>${t('Verschlüsselter Text')}</span>${cp}</div><textarea class="tc-enc" spellcheck="false"></textarea>`,
+  });
+  const algo = $('.tc-algo', el), pw = $('.tc-pw', el), msg = $('.fw-msg', el), plain = $('.tc-plain', el), encd = $('.tc-enc', el);
+  const upd = () => { const a = TC.algos.find((x) => x.id === algo.value); pw.disabled = !(a && a.pw); pw.placeholder = pw.disabled ? t('nicht nötig') : ''; LS.set('tcAlgo', algo.value); };
+  algo.onchange = upd;
+  upd();
+  $('.tc-eye', el).onclick = () => { pw.type = pw.type === 'password' ? 'text' : 'password'; };
+  el.querySelectorAll('.tc-cp').forEach((b, i) => (b.onclick = () => { const v = (i ? encd : plain).value; if (v) { termCopy(v); toast(t('Kopiert'), 'ok'); } }));
+  const run = async (op) => {
+    const src = op === 'enc' ? plain : encd, dst = op === 'enc' ? encd : plain;
+    if (!src.value) { msg.className = 'fw-msg err'; msg.textContent = t('Kein Text'); src.focus(); return; }
+    msg.className = 'fw-msg'; msg.textContent = '…';
+    try {
+      dst.value = (await api('transcode', { json: { algo: algo.value, op, text: src.value, password: pw.disabled ? '' : pw.value } })).text;
+      msg.className = 'fw-msg ok'; msg.textContent = op === 'enc' ? t('Verschlüsselt') : t('Entschlüsselt');
+    } catch (e) { msg.className = 'fw-msg err'; msg.textContent = e.message; }
+  };
+  $('.tc-enc-b', el).onclick = () => run('enc');
+  $('.tc-dec-b', el).onclick = () => run('dec');
+  plain.focus();
 }
 
 // ------------------------------------------------------------------ Start

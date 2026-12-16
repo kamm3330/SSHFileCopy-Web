@@ -48,6 +48,12 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
   Starten bzw. Herunterfahren; optional CPU-Last des Servers
 - Rekursive Suche, Rechte ändern (auch rekursiv), Liste/Kacheln, Schriftgröße, versteckte Dateien
 - **Deutsch / Englisch**, **helles / dunkles / automatisches Design**
+- **TextClipboard**: Text tippen/einfügen → wird zur Zwischenablage des Linux-Desktops auf dem Rechner
+  (X11/Wayland, dort Strg+V) oder direkt ins SSH-Terminal eingefügt
+- **Taschenrechner**: DEC/HEX/BIN/OCT, ASC/CHR, Bit-Operationen, sin/cos/tan (DEG/RAD), log, ln, √, %,
+  Grad° Min′ Sek″
+- **TransCode**: Text mit Passwort ver-/entschlüsseln – AES-256-GCM, ChaCha20-Poly1305, openssl-kompatibles
+  AES-256-CBC, OpenPGP (gpg), Fernet, dazu Base64/Base32/Hex/URL/ROT13
 - Eingebaute **Hilfe** (F1) mit Beschreibung aller Funktionen
 
 | Zwei Fenster (dunkel) | Hell | Archiv |
@@ -87,6 +93,7 @@ docker compose -f docker/docker-compose.yml up -d     # Port 7788, Daten im Volu
 - SSH-Server (`openssh-server`) mit SFTP – Standard bei jeder Linux-Installation
 - Für Packen/Entpacken: `tar`, `gzip`; optional `zip`/`unzip`, `xz-utils`, `bzip2`, `zstd`,
   `7zip` bzw. `p7zip-full`, `unrar`. Fehlende Formate werden in der Oberfläche ausgegraut.
+- Für TextClipboard auf einen Desktop: `xclip` oder `xsel` (X11) bzw. `wl-clipboard` (Wayland)
 
 ### Sicherheit
 
@@ -167,6 +174,12 @@ shut down VMs.
   shut down; optional CPU load of the server
 - Recursive search, permissions (also recursive), list/tiles, font size, hidden files
 - **German / English**, **light / dark / automatic theme**
+- **TextClipboard**: type/paste text → becomes the clipboard of the Linux desktop on the host
+  (X11/Wayland, Ctrl+V there) or is pasted straight into the SSH terminal
+- **Calculator**: DEC/HEX/BIN/OCT, ASC/CHR, bit operations, sin/cos/tan (DEG/RAD), log, ln, √, %,
+  degrees° min′ sec″
+- **TransCode**: encrypt/decrypt text with a password – AES-256-GCM, ChaCha20-Poly1305, openssl-compatible
+  AES-256-CBC, OpenPGP (gpg), Fernet, plus Base64/Base32/Hex/URL/ROT13
 - Built-in **help** (F1) describing every function
 
 ![Screenshots](docs/screenshot-light.png)
