@@ -8,7 +8,7 @@
 - Info: Systeminfo des Rechners (CPU, RAM, Festplatten/Belegung, Linux-Version, Netzwerk, Benutzer, Dienste, Docker, Ports)
 - Install: fünf Bash-Skripte mit RUN-Knopf, automatisch (verschlüsselt) gespeichert, Ausgabe im Terminal
 - Editor und Notizen reichen bis zur Proxmox-Leiste (über Favoriten- und rclone-Leiste)
-- AppImage (x86_64): eine Datei, ohne Installation; QUIT beendet dort auch das Programm. Bauen mit deploy/appimage-build.sh
+- AppImage (x86_64 und aarch64 für Raspberry Pi/GT-King, 64 Bit): eine Datei, ohne Installation; QUIT beendet dort auch das Programm. Bauen mit deploy/appimage-build.sh
 - Tastenkürzel Alt+E (Editor) und Alt+N (Notizen), auch im Terminal
 
 ## 1.6 – 2026-12-16

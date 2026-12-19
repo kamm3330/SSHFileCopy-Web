@@ -99,8 +99,9 @@ chmod +x SSHFileCopy-x86_64.AppImage
 ./SSHFileCopy-x86_64.AppImage            # --port N · --no-browser · --lan (im Netz erreichbar, nur mit Login!)
 ```
 
+Für Raspberry Pi (64-Bit-System) und ARM-Boxen wie den GT-King gibt es `SSHFileCopy-aarch64.AppImage`.
 Daten liegen in `~/.local/share/sshfilecopy`, **QUIT** beendet das Programm. Ohne FUSE:
-`--appimage-extract-and-run` anhängen. Selbst bauen: `deploy/appimage-build.sh` → `dist/`.
+`--appimage-extract-and-run` anhängen. Selbst bauen: `deploy/appimage-build.sh [x86_64|aarch64]` → `dist/`.
 
 ### Voraussetzungen auf den verwalteten Rechnern
 
@@ -218,9 +219,10 @@ Docker: `docker build -t sshfilecopy .` and `docker compose -f docker/docker-com
 ### AppImage (no installation)
 
 Make `SSHFileCopy-x86_64.AppImage` executable and start it; the browser opens by itself. Options:
-`--port N`, `--no-browser`, `--lan` (reachable on the network, use with login only!). Data is stored in
+`--port N`, `--no-browser`, `--lan` (reachable on the network, use with login only!). For
+Raspberry Pi (64-bit OS) and other ARM boxes use `SSHFileCopy-aarch64.AppImage`. Data is stored in
 `~/.local/share/sshfilecopy`, **QUIT** ends the program. Without FUSE add `--appimage-extract-and-run`.
-Build it with `deploy/appimage-build.sh`.
+Build it with `deploy/appimage-build.sh [x86_64|aarch64]`.
 
 ### Security
 
