@@ -758,9 +758,12 @@ body.split-drag, body.split-drag * { cursor: col-resize !important; user-select:
 .tm-fsz button { width: calc(24 * var(--u)); height: calc(24 * var(--u)); font-size: calc(17 * var(--u)); }
 .tm-fsz b { min-width: calc(20 * var(--u)); font-size: calc(12 * var(--u)); }
 
-/* Editor und Notizen im Bereich von Werkzeugleiste + Explorer (Vollbild bleibt möglich) */
+/* Editor und Notizen: rechts vom Terminal, oben bis zur Proxmox-Leiste (Vollbild bleibt möglich).
+   Der linke Rand folgt der Terminalbreite – gleiche Grenzen wie bei #termRoot, plus Trenner. */
+#belowPve { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 #areaRoot { position: absolute; inset: 0; z-index: 45; display: flex; }
-#areaRoot:empty { display: none; }
+body.tm-on #areaRoot { left: calc(max(240 * var(--u), min(var(--tm-w, 50%), 100% - 320 * var(--u))) + 6 * var(--u)); }
+body.tm-on.tm-max #areaRoot, #areaRoot:empty { display: none; }
 #areaRoot > .ed-bg, #areaRoot > .nt-bg { position: absolute; inset: 0; padding: 0; background: var(--bg); }
 #areaRoot > .ed-bg.fs-on, #areaRoot > .nt-bg.fs-on { position: fixed; }
 #areaRoot > .nt-bg .nt { border-radius: 0; border-width: 0 0 0 1px; box-shadow: none; }
@@ -868,3 +871,45 @@ body.tb-2col:not(.tb-notext) #toolbar .ibtn span { font-size: calc(9.5 * var(--u
 .cx-k.sci { background: #262b36; color: #9cc0ff; font-size: calc(12.5 * var(--u)); }
 .cx-k.sci.on { color: #ffd60a; }
 .fw-calc { min-height: calc(520 * var(--u)); }
+
+/* ---- Editor, Notizen, Info, Install: wie die anderen Knöpfe, nur Symbol und Text eingefärbt (wie QUIT) */
+#toolbar .ibtn.t-green, #toolbar .ibtn.t-green span { color: #8fe39a; }
+#toolbar .ibtn.t-yellow, #toolbar .ibtn.t-yellow span { color: #ffe97a; }
+#toolbar .ibtn.t-blue, #toolbar .ibtn.t-blue span { color: #8ccbff; }
+#toolbar .ibtn.t-red, #toolbar .ibtn.t-red span { color: #ff9d96; }
+
+/* Proxmox: Backup läuft = blau */
+.pv-dot.backup { background: #3d8bfd; box-shadow: 0 0 calc(6 * var(--u)) #3d8bfd; }
+.pv-chip.backup { color: #cfe2ff; background: #16305c; border-color: #3d8bfd; }
+.btn.bk { background: #1d4f9c; border-color: #3d8bfd; color: #ffffff; }
+.btn.bk:hover { background: #2560bb; }
+#jobs .jh .btn { margin-left: auto; }
+#jobs .jh .nbtn { margin-left: calc(6 * var(--u)); }
+
+/* ---- Info-Fenster */
+.fw-info { height: min(calc(680 * var(--u)), 88vh); }
+.si-re { display: inline-flex; align-items: center; gap: calc(6 * var(--u)); flex: none; }
+.si-re svg, .in-run svg { width: calc(15 * var(--u)); height: calc(15 * var(--u)); fill: currentColor; }
+.si-body { flex: 1; overflow: auto; min-height: 0; user-select: text; }
+.si-body section { margin-bottom: calc(12 * var(--u)); }
+.si-body h4, .si-body summary { margin: 0 0 calc(4 * var(--u)); font-size: calc(13.5 * var(--u)); font-weight: 600; color: #79a7ff; border-bottom: 1px solid #343944; padding-bottom: calc(3 * var(--u)); }
+.si-body summary { cursor: pointer; }
+.si-body em { font-style: normal; font-weight: 400; color: #8b929c; }
+.si-body small { color: #8b929c; }
+.si-kv, .si-tab { border-collapse: collapse; width: 100%; font-size: calc(13 * var(--u)); }
+.si-kv th { text-align: left; font-weight: 400; color: #8b929c; width: calc(170 * var(--u)); vertical-align: top; padding: calc(2 * var(--u)) calc(8 * var(--u)) calc(2 * var(--u)) 0; }
+.si-kv td { padding: calc(2 * var(--u)) 0; overflow-wrap: anywhere; }
+.si-tab th { text-align: left; font-weight: 600; color: #8b929c; font-size: calc(12 * var(--u)); padding: calc(3 * var(--u)) calc(10 * var(--u)) calc(3 * var(--u)) 0; }
+.si-tab td { padding: calc(3 * var(--u)) calc(10 * var(--u)) calc(3 * var(--u)) 0; border-top: 1px solid #2a2e35; overflow-wrap: anywhere; }
+.si-bar { display: inline-block; width: calc(90 * var(--u)); height: calc(8 * var(--u)); background: #2c3139; border-radius: calc(4 * var(--u)); overflow: hidden; vertical-align: middle; margin-right: calc(4 * var(--u)); }
+.si-bar i { display: block; height: 100%; background: #5fd38d; }
+.si-bar i.mid { background: #ffb454; }
+.si-bar i.hi { background: #ff6b7a; }
+.si-bad td { color: #ff8a96; }
+
+/* ---- Install-Fenster */
+.in-row { display: flex; align-items: stretch; gap: calc(8 * var(--u)); }
+.in-row b { flex: none; width: calc(14 * var(--u)); color: #8b929c; padding-top: calc(6 * var(--u)); }
+.fw .in-row textarea { min-height: 0; overflow: auto; resize: vertical; }
+.in-run { flex: none; align-self: center; display: inline-flex; align-items: center; gap: calc(5 * var(--u)); background: #2e7d4a; border-color: #3f9c60; color: #ffffff; font-weight: 700; }
+.in-run:hover { background: #379457; }

@@ -38,6 +38,8 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
   öffnet ihn (auch auf einem anderen Rechner); in der Config umbenennen, kopieren, löschen
 - **Editor**: Python-/Shell-Skripte mit **F5** starten (Umschalt+F5 bricht ab), Strg+O öffnen,
   zuletzt geöffnete Dateien, Speichern unter, Drucken, Vollbild
+- **Kopieren im Hintergrund**, **Proxmox-Backup** ausgeschalteter VMs, **Systeminfo** je Rechner und
+  **Install**: fünf gespeicherte Bash-Skripte mit RUN-Knopf; Alt+E = Editor, Alt+N = Notizen
 - **Alias**: in der Config festgelegte Alias gelten in jedem SSH-Terminal (nur für die Sitzung)
 - Dateiliste mit Spalte **Typ**, Name oben links frei wählbar, Vollbild für Editor/Notizen/Terminal
 - **Layout**: Terminal links (Breite ziehbar), schmale senkrechte Werkzeugleiste, Datei-Explorer rechts;
@@ -87,6 +89,18 @@ docker build -t sshfilecopy .
 docker compose -f docker/docker-compose.yml up -d     # Port 7788, Daten im Volume /data
 ```
 `deploy/docker-build.sh` erzeugt zusätzlich ein Image-Archiv in `dist/` für andere Rechner.
+
+### AppImage (ohne Installation)
+
+`SSHFileCopy-x86_64.AppImage` ausführbar machen und starten – der Browser öffnet sich von selbst:
+
+```sh
+chmod +x SSHFileCopy-x86_64.AppImage
+./SSHFileCopy-x86_64.AppImage            # --port N · --no-browser · --lan (im Netz erreichbar, nur mit Login!)
+```
+
+Daten liegen in `~/.local/share/sshfilecopy`, **QUIT** beendet das Programm. Ohne FUSE:
+`--appimage-extract-and-run` anhängen. Selbst bauen: `deploy/appimage-build.sh` → `dist/`.
 
 ### Voraussetzungen auf den verwalteten Rechnern
 
@@ -165,6 +179,8 @@ shut down VMs.
 - **Editor**: run Python/shell scripts with **F5** (Shift+F5 stops), Ctrl+O open, recent files,
   save as, print, full screen
 - **Aliases**: aliases defined in the config apply in every SSH terminal (session only)
+- **Background copying**, **Proxmox backup** of powered-off VMs, **system information** per host and
+  **Install**: five saved bash scripts with RUN buttons; Alt+E = editor, Alt+N = notes
 - File list with **type** column, custom name at the top left, full screen for editor/notes/terminal
 - **Layout**: terminal on the left (resizable), narrow vertical toolbar, file explorer on the right;
   editor/notes open in the explorer area; status bar at the bottom with jobs and disk space
@@ -198,6 +214,13 @@ Run `install.sh` again to update.
 
 Docker: `docker build -t sshfilecopy .` and `docker compose -f docker/docker-compose.yml up -d`
 (port 7788, data in the `/data` volume).
+
+### AppImage (no installation)
+
+Make `SSHFileCopy-x86_64.AppImage` executable and start it; the browser opens by itself. Options:
+`--port N`, `--no-browser`, `--lan` (reachable on the network, use with login only!). Data is stored in
+`~/.local/share/sshfilecopy`, **QUIT** ends the program. Without FUSE add `--appimage-extract-and-run`.
+Build it with `deploy/appimage-build.sh`.
 
 ### Security
 

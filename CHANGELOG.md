@@ -1,5 +1,16 @@
 # Änderungen / Changelog
 
+## 1.7 – 2026-12-19
+- Kopieren/Verschieben im Hintergrund: Haken im Dialog bzw. Knopf „Im Hintergrund“ im Auftragsfenster; Fortschritt in der Statusleiste. Laufende Aufträge werden auch nach QUIT oder Schließen des Browsers zu Ende geführt
+- Proxmox-Leiste: bei ausgeschalteten Maschinen zusätzlich „Backup erstellen“ (vzdump, Speicherauswahl); während des Backups ist die Maschine blau, danach Meldung
+- Werkzeugleiste: farbige Symbole für Editor (hellgrün), Notizen (hellgelb), Info (hellblau), Install (hellrot)
+- Text-Editor ohne Datei öffnen, Ort und Name werden beim ersten Speichern gewählt
+- Info: Systeminfo des Rechners (CPU, RAM, Festplatten/Belegung, Linux-Version, Netzwerk, Benutzer, Dienste, Docker, Ports)
+- Install: fünf Bash-Skripte mit RUN-Knopf, automatisch (verschlüsselt) gespeichert, Ausgabe im Terminal
+- Editor und Notizen reichen bis zur Proxmox-Leiste (über Favoriten- und rclone-Leiste)
+- AppImage (x86_64): eine Datei, ohne Installation; QUIT beendet dort auch das Programm. Bauen mit deploy/appimage-build.sh
+- Tastenkürzel Alt+E (Editor) und Alt+N (Notizen), auch im Terminal
+
 ## 1.6 – 2026-12-16
 - TextClipboard (Werkzeugleiste unter „Hilfe“): kleines Fenster mit Textfeld; beim Schließen wird der Text zur Zwischenablage des laufenden Linux-Desktops auf dem Rechner der aktuellen SSH-Verbindung (X11 per xclip/xsel, Wayland per wl-copy; dort mit Strg+V einfügbar) und des Browsers; „Ins Terminal“ fügt den Text ohne Desktop direkt in die SSH-Sitzung ein; Einfügen-Knopf/Rechtsklick im Terminal nutzt den Text auch über http
 - Taschenrechner „Calc“: Ganzzahlen beliebiger Größe, DEC/HEX/BIN/OCT, AND/OR/XOR/NOT/Schieben/MOD/Potenz, ASC (Zeichen → Codes) und CHR (Codes → Zeichen), Ergebnis in allen Basen; Kommazahlen (DEC), sin/cos/tan (DEG/RAD), log, ln, √, x², π, Prozent wie am Tischrechner, Grad-Eingabe 12°30'15" und Anzeige Grad° Min′ Sek″

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Startet das mitgelieferte Python (-I: unabhängig von Python-Einstellungen des Systems)
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/python/bin/python3" -I -B "$HERE/app/launcher.py" "$@"

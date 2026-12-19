@@ -76,6 +76,9 @@ const P = {
   pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
   fullscreen: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
   note: 'M19 3H4.99C3.89 3 3 3.9 3 5l.01 14c0 1.1.89 2 1.99 2h10l6-6V5c0-1.1-.9-2-2-2zM7 8h10v2H7V8zm5 6H7v-2h5v2zm2 5.5V14h5.5L14 19.5z',
+  edit: 'M14.06 9.02l.92.92L5.92 19H5v-.92l9.06-9.06M17.66 3a1 1 0 0 0-.7.29l-1.83 1.83 3.75 3.75 1.83-1.83a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-.71-.29zm-3.6 3.19L3 17.25V21h3.75L17.81 9.94l-3.75-3.75z',
+  info: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
+  install: 'M20 17H4V5h9V3H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4v2h8v-2h4a2 2 0 0 0 2-2v-3h-2v3zm-3-3 5-5-1.41-1.41L18 10.17V3h-2v7.17l-2.59-2.58L12 9l5 5z',
   star: 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
   stop: 'M6 6h12v12H6z',
   history: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
@@ -246,6 +249,8 @@ const S = {
   clip: null,              // {op:'copy'|'move', host, paths}
   fontSize: LS.get('fs', 15),
   links: [],
+  jobsHidden: undefined,   // Auftragsfenster: undefined = noch nicht entschieden
+  jobsHiddenIds: new Set(),
 };
 // Seiten-Zoom: „Schrift − 15 +“ skaliert die ganze Oberfläche (CSS-Variable --z, 15 = 100 %).
 // Gemerkt in localStorage, also je Browser/Gerät eigen (TV groß, PC normal).
@@ -797,7 +802,12 @@ const TOOLS = [
   { id: 'refresh', icon: 'refresh', label: t('Aktualisieren'), title: t('Aktualisieren (Strg+R)'), need: 'host', run: () => AP().refresh() },
   { id: 'term', icon: 'term', label: t('Terminal'), title: t('SSH-Terminal zum Rechner im aktiven Fenster öffnen'), need: 'host', run: (e) => (e && e.shiftKey ? termNew(AP().host, AP().path) : termOpen()) },
   { id: 'dual', icon: 'dual', label: t('Zwei Fenster'), title: t('Zwei Fenster nebeneinander (für Kopieren von PC zu PC)'), run: () => { S.dual = !S.dual; LS.set('dual', S.dual); layoutPanes(); } },
-  { id: 'notes', icon: 'note', label: t('Notizen'), title: t('Notizen erstellen und bearbeiten (auch mit Passwort verschlüsselt)'), run: () => notesDialog() },
+  '|',
+  { id: 'editor', icon: 'edit', label: t('Editor'), cls: 't-green', title: t('Text-Editor öffnen – leere Datei (Alt+E)'), run: () => editorNew() },
+  { id: 'notes', icon: 'note', label: t('Notizen'), cls: 't-yellow', title: t('Notizen erstellen und bearbeiten (auch mit Passwort verschlüsselt)') + ' (Alt+N)', run: () => notesDialog() },
+  { id: 'info', icon: 'info', label: t('Info'), cls: 't-blue', title: t('Systeminfo des Rechners: CPU, Laufwerke, Linux-Version, Benutzer, Dienste …'), run: () => infoWin() },
+  { id: 'install', icon: 'install', label: t('Install'), cls: 't-red', title: t('Install: fünf eigene Bash-Skripte speichern und auf einem Rechner ausführen'), run: () => installWin() },
+  '|',
   { id: 'help', icon: 'help', label: t('Hilfe'), title: t('Hilfe – Beschreibung aller Funktionen (F1)'), run: () => helpDialog() },
   { id: 'clip', icon: 'clipboard', label: 'TextClip', title: t('TextClipboard: Text eingeben/einfügen – beim Schließen wird er zur Zwischenablage des Rechners (Linux-Desktop, Strg+V)'), run: () => clipWin() },
   { id: 'calc', icon: 'calc', label: 'Calc', title: t('Taschenrechner: HEX / DEC / BIN / OCT, ASC / CHR, sin / cos / tan, log, %, Grad'), run: () => calcWin() },
@@ -994,10 +1004,11 @@ async function transferDialog(op, src, target) {
           <label><input type="radio" name="cf" value="rename" checked> ${t('Umbenennen (Kopie)')}</label>
           <label><input type="radio" name="cf" value="overwrite"> ${t('Überschreiben')}</label>
           <label><input type="radio" name="cf" value="skip"> ${t('Überspringen')}</label>
-        </div></div>`,
+        </div></div>
+      <label class="chk" title="${t('Das Auftragsfenster bleibt zu; Fortschritt unten in der Statusleiste')}"><input type="checkbox" class="t-bg" ${LS.get('copyBg', false) ? 'checked' : ''}> ${t('Im Hintergrund ausführen (läuft auch weiter, wenn der Browser geschlossen wird)')}</label>`,
     buttons: [
       { label: t('Abbrechen'), value: null },
-      { label: verb, cls: 'primary', default: true, value: (m) => ({ host: $('.t-host', m).value, dir: $('.t-dir', m).value.trim() || '~', conflict: $('input[name=cf]:checked', m).value }) },
+      { label: verb, cls: 'primary', default: true, value: (m) => ({ host: $('.t-host', m).value, dir: $('.t-dir', m).value.trim() || '~', conflict: $('input[name=cf]:checked', m).value, bg: $('.t-bg', m).checked }) },
     ],
     onOpen: (m) => {
       const hostSel = $('.t-host', m), dirIn = $('.t-dir', m), pk = $('.picker', m);
@@ -1024,7 +1035,8 @@ async function transferDialog(op, src, target) {
     },
   });
   if (!res) return;
-  await startJob({ op, src_host: src.host, items: src.paths, dst_host: res.host, dst_dir: res.dir, conflict: res.conflict });
+  LS.set('copyBg', res.bg);
+  await startJob({ op, src_host: src.host, items: src.paths, dst_host: res.host, dst_dir: res.dir, conflict: res.conflict, bg: res.bg });
   if (op === 'move' && S.clip && S.clip.op === 'move') S.clip = null;
 }
 
@@ -1032,6 +1044,12 @@ async function transferDialog(op, src, target) {
 async function startJob(body) {
   try {
     await api('jobs', { json: body });
+    if (body.bg) {
+      // Auch ein noch offenes Auftragsfenster (ältere Aufträge) schließen
+      S.jobsHidden = true;
+      S.jobsHiddenIds = new Set([...serverJobs, ...uploads].map((j) => j.id));
+      toast(t('Läuft im Hintergrund – Fortschritt unten in der Statusleiste'), 'ok');
+    }
     pollJobs();
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -1290,11 +1308,19 @@ async function filePick({ title, host, dir, name = '', mode = 'open' }) {
   });
 }
 
+// Leeren Editor öffnen (Werkzeugleiste, Alt+E); beim ersten Speichern wird nach Ort und Name gefragt.
+function editorNew() {
+  const p = AP();
+  const host = p && p.host && !isRc(p.host) ? p.host : currentSshHost();
+  if (!host) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
+  openEditor({ host }, { name: t('Unbenannt') + '.txt', full: '', dir: p && p.host === host ? p.path : '' }, '');
+}
 function openEditor(p, e, text) {
   let hid = p.host;                              // Rechner der Datei
   let file = { name: e.name, full: e.full };     // wechselt bei „Öffnen“ / „Speichern unter“
   let lang = langOf(e.name);
-  edRecentAdd(hid, file.full);
+  const fileDir = () => (file.full ? dirname(file.full) : e.dir || '');   // noch nie gespeichert: Ordner des Fensters
+  if (file.full) edRecentAdd(hid, file.full);
   let size = LS.get('edSize', 19);
   let dirty = false;
   let findHits = [], findIdx = -1;
@@ -1405,7 +1431,7 @@ function openEditor(p, e, text) {
   const canRun = () => !!RUN_LANGS[lang] && !isRc(hid);
   // Kopf, Sprache und Start-Knöpfe an die aktuelle Datei anpassen
   const showFile = () => {
-    $('.ed-title small', bg).textContent = `${hostById(hid)?.name || hid}: ${file.full}`;
+    $('.ed-title small', bg).textContent = `${hostById(hid)?.name || hid}: ${file.full || t('noch nicht gespeichert')}`;
     $('.ed-lang', bg).textContent = lang === 'conf' ? t('Text') : lang.toUpperCase();
     $('.ed-runbox', bg).hidden = !canRun();
     setDirty(dirty);
@@ -1425,6 +1451,7 @@ function openEditor(p, e, text) {
 
   const exec = (cmd, val) => { ta.focus(); return document.execCommand(cmd, false, val); };
   const save = async (quiet) => {
+    if (!file.full) return saveAs();
     try {
       await api('write', { json: { host: hid, path: file.full, text: ta.value } });
       setDirty(false);
@@ -1450,26 +1477,27 @@ function openEditor(p, e, text) {
     updCursor(); sync();
   };
   const openDlg = async () => {
-    const r = await filePick({ title: t('Datei öffnen'), host: hid, dir: dirname(file.full), mode: 'open' });
+    const r = await filePick({ title: t('Datei öffnen'), host: hid, dir: fileDir(), mode: 'open' });
     if (r) loadFile(r.host, r.path); else ta.focus();
   };
   const saveAs = async () => {
-    const r = await filePick({ title: t('Speichern unter'), host: hid, dir: dirname(file.full), name: file.name, mode: 'save' });
-    if (!r) { ta.focus(); return; }
+    const r = await filePick({ title: t('Speichern unter'), host: hid, dir: fileDir(), name: file.name, mode: 'save' });
+    if (!r) { ta.focus(); return false; }
     try { await api('write', { json: { host: r.host, path: r.path, text: ta.value } }); }
-    catch (err) { toast(err.message, 'err'); return; }
+    catch (err) { toast(err.message, 'err'); return false; }
     hid = r.host; file = { name: basename(r.path), full: r.path }; lang = langOf(file.name);
     edRecentAdd(hid, file.full);
     setDirty(false); showFile(); renderAll();
     refreshDir(hid, dirname(file.full));
     toast(t('Gespeichert als {n}', { n: file.full }), 'ok');
     ta.focus();
+    return true;
   };
   const recentMenu = (ev) => {
     const list = edRecent().filter((r) => hostById(r.host) && !(r.host === hid && r.path === file.full));
     const items = list.map((r) => ['file', `${basename(r.path)}  —  ${hostById(r.host).name}: ${dirname(r.path)}`, () => loadFile(r.host, r.path)]);
     if (!items.length) items.push(['history', t('Noch keine weiteren Dateien'), () => {}]);
-    else items.push('-', ['del', t('Verlauf löschen'), () => { LS.set('edRecent', [{ host: hid, path: file.full }]); toast(t('Verlauf gelöscht')); }]);
+    else items.push('-', ['del', t('Verlauf löschen'), () => { LS.set('edRecent', file.full ? [{ host: hid, path: file.full }] : []); toast(t('Verlauf gelöscht')); }]);
     if (!ev || !ev.clientX) { const b = $('[data-a=recent]', bg).getBoundingClientRect(); ev = { clientX: b.left, clientY: b.bottom }; }
     popMenu(ev, items);
   };
@@ -1667,11 +1695,11 @@ function openEditor(p, e, text) {
       ['print', t('Drucken …'), print, t('Strg+P')],
       ...(canRun() ? ['-', ['play', t('Skript starten'), runStart, 'F5'], ['stop', t('Skript abbrechen'), runStop, t('Umschalt+F5')]] : []),
       '-',
-      ['refresh', t('Neu laden (Änderungen verwerfen)'), async () => {
+      ...(file.full ? [['refresh', t('Neu laden (Änderungen verwerfen)'), async () => {
         if (dirty && !window.confirm(t('Ungespeicherte Änderungen verwerfen?'))) return;
         try { const d = await api('read?' + qs({ host: hid, path: file.full })); ta.focus(); ta.select(); document.execCommand('insertText', false, d.text); setDirty(false); } catch (err) { toast(err.message, 'err'); }
       }],
-      ['download', t('Herunterladen'), () => { const a = document.createElement('a'); a.href = 'api/download?' + qs({ host: hid, path: file.full }); a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }],
+      ['download', t('Herunterladen'), () => { const a = document.createElement('a'); a.href = 'api/download?' + qs({ host: hid, path: file.full }); a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }]] : []),
       ['fullscreen', t('Vollbild ein/aus'), () => fsToggle(bg, null)],
       '-',
       ['close', t('Schließen'), close, 'Esc'],
@@ -1954,12 +1982,14 @@ function renderJobs() {
   const all = [...serverJobs, ...uploads];
   jobStatus(all);
   const box = $('#jobs');
-  // Ausgeblendet: erst wieder zeigen, wenn ein neuer Auftrag dazukommt
-  if (S.jobsHidden && all.some((j) => !S.jobsHiddenIds.has(j.id))) S.jobsHidden = false;
+  // Ausgeblendet: erst wieder zeigen, wenn ein neuer Auftrag dazukommt. Hintergrund-Aufträge (bg)
+  // öffnen das Fenster nie von selbst – ein Klick auf den Fortschritt in der Statusleiste zeigt sie.
+  if (all.some((j) => !j.bg && !S.jobsHiddenIds.has(j.id))) S.jobsHidden = false;
+  else if (S.jobsHidden === undefined) S.jobsHidden = true;
   if (!all.length || S.jobsHidden) { box.hidden = true; return; }
   box.hidden = false;
   const running = all.filter((j) => j.state === 'running').length;
-  let html = `<div class="jh">${running ? t('{n} Auftrag/Aufträge laufen', { n: running }) : t('Aufträge')}<button class="btn" data-a="clear">${t('Fertige entfernen')}</button><button class="nbtn" data-a="hide" title="${t('Ausblenden')}">✕</button></div>`;
+  let html = `<div class="jh">${running ? t('{n} Auftrag/Aufträge laufen', { n: running }) : t('Aufträge')}${running ? `<button class="btn" data-a="bg" title="${t('Fenster schließen, Aufträge laufen weiter – Fortschritt unten in der Statusleiste')}">${t('Im Hintergrund')}</button>` : `<button class="btn" data-a="clear">${t('Fertige entfernen')}</button>`}<button class="nbtn" data-a="hide" title="${t('Ausblenden')}">✕</button></div>`;
   for (const j of all.slice().reverse()) {
     const pct = j.total ? Math.min(100, (j.done / j.total) * 100) : 0;
     const ind = j.state === 'running' && (j.indeterminate || !j.total);
@@ -1976,13 +2006,15 @@ function renderJobs() {
     </div>`;
   }
   box.innerHTML = html;
-  box.querySelector('[data-a=clear]').onclick = async () => {
+  const clr = box.querySelector('[data-a=clear]'), toBg = box.querySelector('[data-a=bg]');
+  if (clr) clr.onclick = async () => {
     await api('jobs/clear', { json: {} }).catch(() => {});
     for (let i = uploads.length - 1; i >= 0; i--) if (uploads[i].state !== 'running') uploads.splice(i, 1);
     pollJobs();
   };
   const hide = () => { S.jobsHidden = true; S.jobsHiddenIds = new Set([...serverJobs, ...uploads].map((j) => j.id)); renderJobs(); };
   box.querySelector('[data-a=hide]').onclick = hide;
+  if (toBg) toBg.onclick = () => { hide(); toast(t('Läuft im Hintergrund – Fortschritt unten in der Statusleiste')); };
   box.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
     const id = b.dataset.cancel;
     const u = uploads.find((x) => x.id === id);
@@ -2232,7 +2264,7 @@ async function notesDialog(opts = {}) {
 // Schließt Terminals und alle SSH-Verbindungen auf dem Server, meldet ab und zeigt eine
 // Abschlussseite. Der Dienst selbst läuft weiter (sonst käme niemand mehr hinein).
 async function quitApp() {
-  if (!(await confirm_(t('Beenden'), t('SSH File Copy beenden? Alle Terminals und SSH-Verbindungen werden geschlossen.'), 'QUIT', true))) return;
+  if (!(await confirm_(t('Beenden'), t('SSH File Copy beenden? Alle Terminals und SSH-Verbindungen werden geschlossen.') + (uploads.some((u) => u.state === 'running') ? ' <b>' + t('Laufendes Hochladen wird abgebrochen.') + '</b>' : '') + (serverJobs.some((j) => j.state === 'running') ? ' ' + t('Laufende Aufträge (Kopieren …) werden auf dem Server noch fertig ausgeführt.') : ''), 'QUIT', true))) return;
   try { TERM.sessions.forEach((x) => { try { x.ws && x.ws.close(); } catch { /* */ } }); } catch { /* */ }
   try { await api('quit', { json: {} }); } catch { /* Server weg – trotzdem beenden */ }
   // Alle Abfragen (Uhr, Ping, Proxmox, Speicherplatz …) anhalten – die Oberfläche ist weg
@@ -2240,11 +2272,39 @@ async function quitApp() {
   for (let i = 1; i <= last; i++) { clearTimeout(i); clearInterval(i); }
   document.body.innerHTML = `<div style="position:fixed;inset:0;display:grid;place-items:center;background:#000;color:#ffd60a;font:20px sans-serif;text-align:center">
     <div><div style="font-size:42px;font-weight:700;color:#e53935;margin-bottom:14px">QUIT</div>${esc(t('SSH File Copy wurde beendet. Das Fenster kann geschlossen werden.'))}
-    <div style="margin-top:24px"><button onclick="location.reload()" style="font:16px sans-serif;padding:10px 22px;border-radius:8px;border:0;background:#2b3138;color:#fff;cursor:pointer">${esc(t('Neu starten'))}</button></div></div></div>`;
+    <div style="margin-top:24px"${S.appMode ? ' hidden' : ''}><button onclick="location.reload()" style="font:16px sans-serif;padding:10px 22px;border-radius:8px;border:0;background:#2b3138;color:#fff;cursor:pointer">${esc(t('Neu starten'))}</button></div></div></div>`;
   setTimeout(() => { try { window.close(); } catch { /* nur bei per Skript geöffneten Fenstern erlaubt */ } }, 300);
 }
 
 // ------------------------------------------------------------------ Tastatur
+// Alt+E = Text-Editor, Alt+N = Notizen: gelten überall (auch im Terminal), nochmals drücken schließt.
+// e.code statt e.key, damit es auch bei anderem Tastenlayout passt; AltGr (= Strg+Alt) bleibt frei.
+document.addEventListener('keydown', (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.getModifierState && e.getModifierState('AltGraph'))) return;
+  if (e.code !== 'KeyE' && e.code !== 'KeyN') return;
+  if ($('#modalRoot').children.length || $('.login') || !S.hosts.length) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.repeat) return;
+  const notes = $('.nt-bg'), ed = $('.ed-bg');
+  // Terminal über die ganze Breite/Vollbild verdeckt den Bereich → Explorer-Seite wieder zeigen
+  const showArea = () => {
+    if (!TERM.el || TERM.el.hidden) return;
+    if (TERM.el.classList.contains('fs-on')) fsToggle(TERM.el, null, false);
+    if (TERM.mode === 'max') { TERM.mode = 'dock'; LS.set('tmMode2', 'dock'); termLayout(); }
+  };
+  const hiddenArea = !$('#areaRoot').getClientRects().length && $('#areaRoot').children.length > 0;
+  showArea();
+  if (e.code === 'KeyN') {
+    if (!notes) notesDialog();
+    else if (!hiddenArea) $('[data-a=close]', notes).click();
+  } else {
+    if (notes) { $('[data-a=close]', notes).click(); if ($('.nt-bg')) return; }   // Nutzer wollte nicht verwerfen
+    if (!ed) editorNew();
+    else if (!notes && !hiddenArea) $('[data-a=close]', ed).click();
+    else $('textarea', ed).focus();
+  }
+}, true);
 document.addEventListener('keydown', (e) => {
   if ($('#modalRoot').children.length || $('#areaRoot').children.length || $('.login')) return;
   if (TERM.el && !TERM.el.hidden && (TERM.mode === 'max' || e.target.closest('.tm-bg'))) return;
@@ -2916,12 +2976,21 @@ async function pvePoll() {
     PVE.enabled = r.enabled; PVE.guests = r.guests || []; PVE.nodes = r.nodes || []; PVE.cpu = !!r.cpu; PVE.label = r.label || 'name'; PVE.error = r.error || null;
   } catch (e) { PVE.error = e.status === 401 ? null : e.message; }
   for (const g of PVE.guests) {
+    // Von hier gestartetes Backup beendet → einmal melden (sfc.bkSeen: auch nach Neuladen nicht doppelt)
+    const bk = g.backup;
+    if (bk && !bk.running && LS.get('bkSeen', []).indexOf(bk.upid) < 0) {
+      LS.set('bkSeen', [...LS.get('bkSeen', []), bk.upid].slice(-20));
+      const nm = g.name || String(g.vmid);
+      if (bk.ok) toast(t('Backup von {n} fertig', { n: nm }), 'ok');
+      else toast(t('Backup von {n} fehlgeschlagen: {e}', { n: nm, e: bk.msg }), 'err');
+    }
     const b = PVE.busy[g.vmid];
     if (b && (Date.now() - b.t > 180000 || g.status === b.want)) delete PVE.busy[g.vmid];
   }
   renderPve();
-  PVE.timer = setTimeout(pvePoll, Object.keys(PVE.busy).length ? 3000 : PVE.cpu ? 5000 : 15000);
+  PVE.timer = setTimeout(pvePoll, Object.keys(PVE.busy).length ? 3000 : PVE.cpu || PVE.guests.some(pveBackupOn) ? 5000 : 15000);
 }
+const pveBackupOn = (g) => !!(g && g.backup && g.backup.running);
 // Sekunden → „2d 3h 5min“.
 function fmtUptime(s) {
   if (!s) return '';
@@ -2934,13 +3003,15 @@ function renderPve() {
   const show = PVE.enabled && (PVE.guests.length || PVE.error || (PVE.cpu && PVE.nodes.length));
   if (!show) { bar.innerHTML = ''; return; }
   const chips = PVE.guests.map((g) => {
-    const busy = PVE.busy[g.vmid];
     const run = g.status === 'running';
+    // Backup geht vor: Proxmox meldet eine ausgeschaltete VM währenddessen teils als „running“
+    const bk = pveBackupOn(g);
+    const state = bk ? 'backup' : PVE.busy[g.vmid] ? 'busy' : run ? 'run' : 'stop';
     const label = PVE.label === 'id' ? String(g.vmid) : (g.name || String(g.vmid)).slice(0, 10);
-    const tip = `${g.type === 'lxc' ? 'LXC' : 'VM'} ${g.vmid} – ${g.name}\nNode: ${g.node}\n${t('Status')}: ${run ? t('läuft') : t('aus')}` +
-      (run ? `\n${t('Laufzeit')}: ${fmtUptime(g.uptime)}\nCPU: ${(g.cpu * 100).toFixed(0)} % · RAM: ${fmtSize(g.mem)} / ${fmtSize(g.maxmem)}` : '') +
-      `\n\n${run ? t('Klick = Herunterfahren …') : t('Klick = Starten …')}`;
-    return `<button class="pv-chip ${busy ? 'busy' : run ? 'run' : 'stop'}" data-id="${g.vmid}" title="${esc(tip)}"><i class="pv-dot ${busy ? 'busy' : run ? 'run' : 'stop'}"></i><span>${esc(label)}</span></button>`;
+    const tip = `${g.type === 'lxc' ? 'LXC' : 'VM'} ${g.vmid} – ${g.name}\nNode: ${g.node}\n${t('Status')}: ${bk ? t('Backup läuft') + (g.backup.started ? ' (' + fmtUptime(Date.now() / 1000 - g.backup.started) + ')' : '') : run ? t('läuft') : t('aus')}` +
+      (run && !bk ? `\n${t('Laufzeit')}: ${fmtUptime(g.uptime)}\nCPU: ${(g.cpu * 100).toFixed(0)} % · RAM: ${fmtSize(g.mem)} / ${fmtSize(g.maxmem)}` : '') +
+      (bk ? '' : `\n\n${run ? t('Klick = Herunterfahren …') : t('Klick = Starten / Backup …')}`);
+    return `<button class="pv-chip ${state}" data-id="${g.vmid}" title="${esc(tip)}"><i class="pv-dot ${state}"></i><span>${esc(label)}</span></button>`;
   }).join('');
   const cpu = PVE.cpu && PVE.nodes.length ? `<span class="pv-cpu">${PVE.nodes.map((n) => {
     const pct = Math.round((n.cpu || 0) * 100);
@@ -2951,25 +3022,54 @@ function renderPve() {
   bar.innerHTML = `<span class="pv-title" title="Proxmox VE">PVE</span>${cpu}${chips}${PVE.error ? `<span class="pv-err" title="${esc(PVE.error)}">⚠ ${esc(PVE.error.slice(0, 80))}</span>` : ''}`;
   bar.querySelectorAll('.pv-chip').forEach((b) => (b.onclick = () => pveAction(PVE.guests.find((g) => g.vmid === +b.dataset.id))));
 }
+// Backup (vzdump) einer ausgeschalteten Maschine starten. Gibt es mehrere Backup-Speicher, wird gefragt.
+async function pveBackup(g, nm) {
+  try {
+    const list = (await api('pve/storages?' + qs({ node: g.node }))).storages;
+    let storage = list[0].storage;
+    if (list.length > 1) {
+      const last = LS.get('bkStorage', '');
+      storage = await modal({
+        title: t('Backup erstellen') + ' – ' + nm,
+        body: `<div class="field"><label>${t('Backup-Speicher')}</label><select class="bk-st">${list.map((x) => `<option value="${esc(x.storage)}" ${x.storage === last ? 'selected' : ''}>${esc(x.storage)} (${esc(x.type)}) – ${t('Frei')}: ${fmtSize(x.avail)}</option>`).join('')}</select></div>`,
+        buttons: [{ label: t('Abbrechen'), value: null }, { label: t('Backup erstellen'), cls: 'primary', default: true, value: (m) => $('.bk-st', m).value }],
+      });
+      if (!storage) return;
+      LS.set('bkStorage', storage);
+    }
+    const r = await api('pve/backup', { json: { node: g.node, vmid: g.vmid, storage } });
+    toast(t('Backup von {n} gestartet (Speicher {s})', { n: nm, s: storage }), 'ok');
+    const cur = PVE.guests.find((x) => x.vmid === g.vmid) || g;
+    cur.backup = { running: true, upid: r.upid, started: Date.now() / 1000 };
+    renderPve();
+    clearTimeout(PVE.timer);
+    PVE.timer = setTimeout(pvePoll, 3000);
+  } catch (e) { toast(e.message, 'err'); }
+}
 // Klick auf eine VM/LXC: Rückfrage, dann starten/herunterfahren/neu starten/ausschalten.
 async function pveAction(g) {
   if (!g) return;
   const run = g.status === 'running';
   const kind = g.type === 'lxc' ? t('Container') : 'VM';
   const nm = `${kind} ${g.vmid}${g.name ? ' – ' + g.name : ''}`;
+  if (pveBackupOn(g)) { toast(t('{n}: Backup läuft noch – bitte warten', { n: nm })); return; }
   const buttons = [{ label: t('Abbrechen'), value: null }];
   if (run) {
     buttons.push({ label: t('Neu starten'), value: 'reboot', left: true });
     buttons.push({ label: t('Hart ausschalten'), value: 'stop', cls: 'danger', left: true });
     buttons.push({ label: t('Herunterfahren'), value: 'shutdown', cls: 'primary danger', default: true });
-  } else buttons.push({ label: t('Starten'), value: 'start', cls: 'primary', default: true });
+  } else {
+    buttons.push({ label: t('Backup erstellen'), value: 'backup', cls: 'bk' });
+    buttons.push({ label: t('Starten'), value: 'start', cls: 'primary', default: true });
+  }
   const act = await modal({
     title: nm,
     body: `<p><span class="pv-dot ${run ? 'run' : 'stop'}"></span> ${run ? t('läuft seit {u}', { u: fmtUptime(g.uptime) }) : t('ist ausgeschaltet')} · Node <b>${esc(g.node)}</b></p>
-      <p>${run ? t('Herunterfahren (sauberes Shutdown über ACPI bzw. im Container)?') : t('Jetzt starten?')}</p>`,
+      <p>${run ? t('Herunterfahren (sauberes Shutdown über ACPI bzw. im Container)?') : t('Jetzt starten oder ein Backup erstellen?')}</p>`,
     buttons,
   });
   if (!act) return;
+  if (act === 'backup') { pveBackup(g, nm); return; }
   if (act === 'stop' && !window.confirm(t('Wirklich hart ausschalten? Ungespeicherte Daten in der Maschine gehen verloren.'))) return;
   try {
     await api('pve/action', { json: { node: g.node, type: g.type, vmid: g.vmid, action: act } });
@@ -3447,6 +3547,9 @@ const HELP_TOOLS = {
   term: ['Öffnet ein SSH-Terminal zum Rechner im aktiven Fenster (im aktuellen Ordner). Es erscheint links neben dem Datei-Explorer, die Breite lässt sich am Trenner ziehen (Doppelklick = Hälfte). Mehrere Terminals als Reiter; in der Kopfleiste Schriftgröße, Kopieren/Einfügen, Explorer aus-/einblenden, Vollbild und Minimieren. Minimiert laufen die Sitzungen weiter – der blaue Punkt beim Rechner holt sie zurück.', 'Opens an SSH terminal to the host in the active pane (in the current folder). It appears to the left of the file explorer; drag the divider to change its width (double-click = half). Several terminals as tabs; the header holds font size, copy/paste, hide/show explorer, full screen and minimise. Minimised sessions keep running – the blue dot next to the host brings them back.'],
   dual: ['Zwei Fenster nebeneinander – links und rechts verschiedene Rechner, ideal zum Kopieren von PC zu PC. Tab wechselt das aktive Fenster.', 'Two panes side by side – different hosts left and right, ideal for copying from PC to PC. Tab switches the active pane.'],
   notes: ['Notizzettel anlegen, bearbeiten und löschen – klassisch schwarz auf gelb, Schriftgröße und Farben je Notiz einstellbar. Mit Haken „Verschlüsselt“ wird der Text mit einem eigenen Passwort verschlüsselt gespeichert (Titel bleibt lesbar; Passwort vergessen = Text verloren). Auch im Editor oben über das Notiz-Symbol, markierter Text wird übernommen.', 'Create, edit and delete sticky notes – classic black on yellow, font size and colours per note. With “Encrypted” ticked the text is stored encrypted with its own password (the title stays readable; forgotten password = text lost). Also available in the editor via the note icon at the top; selected text is taken over.'],
+  editor: ['Öffnet den Text-Editor mit einer leeren Datei (auch <b>Alt+E</b>, nochmals drücken schließt). Beim ersten Speichern wählt man Rechner, Ordner und Namen; über das Ordner-Symbol lassen sich vorhandene Dateien öffnen.', 'Opens the text editor with an empty file (also <b>Alt+E</b>, press again to close). The first save asks for host, folder and name; existing files can be opened via the folder icon.'],
+  info: ['Systeminfo eines Rechners in einem eigenen Fenster: Linux-Version, Kernel, Laufzeit, CPU und Auslastung, Temperaturen, RAM, Festplatten und Belegung, Netzwerk, Benutzer, laufende und fehlgeschlagene Dienste, Docker-Container, offene Ports. Programmnamen fremder Dienste bei den Ports sieht nur root.', 'System information of a host in its own window: Linux version, kernel, uptime, CPU and load, temperatures, RAM, disks and usage, network, users, running and failed services, Docker containers, open ports. Program names of other users’ services are only visible to root.'],
+  install: ['Fünf Textfelder für eigene Bash-Skripte, je mit RUN-Knopf. Der Inhalt wird beim Tippen und beim Schließen automatisch (verschlüsselt) auf dem Server gespeichert. RUN führt das Skript auf dem oben gewählten Rechner in einem neuen Terminal aus – dort erscheinen die Ausgabe und Rückfragen (z. B. sudo-Passwort). Wird das Terminal geschlossen, bricht das Skript ab.', 'Five text fields for your own bash scripts, each with a RUN button. The contents are saved automatically (encrypted) on the server while typing and on closing. RUN executes the script on the host chosen at the top in a new terminal – output and prompts (e.g. sudo password) appear there. Closing the terminal aborts the script.'],
   help: ['Diese Übersicht (F1).', 'This overview (F1).'],
   clip: ['TextClipboard: öffnet ein kleines Fenster mit Textfeld zum Tippen oder Einfügen. Beim Schließen (×, Esc, „Übernehmen“ oder Strg+Enter) wird der Text zur Zwischenablage des gewählten Rechners – vorbelegt ist die aktuelle SSH-Verbindung (sichtbares Terminal, sonst aktives Fenster). Läuft dort ein Linux-Desktop (X11 oder Wayland), lässt er sich dort mit Strg+V einfügen; nötig ist xclip oder xsel (X11) bzw. wl-clipboard (Wayland) und derselbe Benutzer wie am Desktop (oder root). „Ins Terminal“ (oder Strg+Umschalt+Enter) fügt den Text direkt in die SSH-Sitzung dieses Rechners ein, wie getippt und ohne Enter – dafür braucht es keinen Desktop; ist kein Terminal offen, wird eins geöffnet. In jedem Fall liegt der Text danach in der Zwischenablage des Browsers und des Terminals (Strg+V, Einfügen-Knopf, Rechtsklick). „Verwerfen“ schließt ohne Übernahme.', 'TextClipboard: opens a small window with a text field for typing or pasting. When it is closed (×, Esc, “Apply” or Ctrl+Enter) the text becomes the clipboard of the selected host – preset is the current SSH connection (visible terminal, otherwise active pane). If a Linux desktop (X11 or Wayland) is running there, paste it with Ctrl+V; this needs xclip or xsel (X11) or wl-clipboard (Wayland) and the same user as on the desktop (or root). “Into terminal” (or Ctrl+Shift+Enter) pastes the text straight into the SSH session of that host, as if typed and without Enter – no desktop needed; if no terminal is open, one is opened. In any case the text is afterwards in the clipboard of the browser and the terminal (Ctrl+V, paste button, right click). “Discard” closes without applying.'],
   calc: ['Taschenrechner: Basis DEC/HEX/BIN/OCT umschalten, das Ergebnis erscheint gleichzeitig in allen Basen, als Zeichen (CHR) und in DEC als Grad° Minuten′ Sekunden″; Klick auf eine Zeile kopiert sie. Ganzzahlen rechnen exakt (beliebig groß), Kommazahlen mit Punkt (nur DEC). Funktionen sin, cos, tan (auch asin/acos/atan getippt), log (Basis 10), ln, √, x², xʸ, π; DEG/RAD schaltet Grad/Bogenmaß um. % rechnet wie ein Tischrechner (200 + 10% = 220, 200 * 10% = 20), MOD ist der Rest der Division. Grad-Eingabe 12°30\'15" ergibt Dezimalgrad. Dazu AND/OR/XOR/NOT und Schieben; 0x…, 0b…, 0o…, 0d… und \'A\' gehen in jeder Basis. ASC wandelt die Zeichen im Feld „Text“ in Zahlencodes, CHR die Zahlen (mit Komma getrennt) in Zeichen.', 'Calculator: switch base DEC/HEX/BIN/OCT, the result is shown in all bases at once, as a character (CHR) and in DEC as degrees° minutes′ seconds″; click a line to copy it. Integers are exact (any size), decimals with a point (DEC only). Functions sin, cos, tan (asin/acos/atan typed), log (base 10), ln, √, x², xʸ, π; DEG/RAD switches degrees/radians. % works like a desk calculator (200 + 10% = 220, 200 * 10% = 20), MOD is the remainder. Degree input 12°30\'15" gives decimal degrees. Also AND/OR/XOR/NOT and shifts; 0x…, 0b…, 0o…, 0d… and \'A\' work in every base. ASC turns the characters in the “Text” field into codes, CHR turns numbers (comma separated) into characters.'],
@@ -3480,6 +3583,7 @@ const HELP_SECTIONS = [
   ['Proxmox-Leiste (oben)', 'Proxmox bar (top)', [
     ['Zeigt die in Config → Proxmox angehakten VMs/LXC: <span class="pv-dot run"></span> läuft, <span class="pv-dot stop"></span> aus, <span class="pv-dot busy"></span> wird gerade geschaltet.', 'Shows the VMs/LXC ticked in Config → Proxmox: <span class="pv-dot run"></span> running, <span class="pv-dot stop"></span> off, <span class="pv-dot busy"></span> currently switching.'],
     ['Klick auf eine Maschine: <b>Starten</b> bzw. <b>Herunterfahren</b> (außerdem Neustart / Hart ausschalten). Maus darüber zeigt Laufzeit, CPU und RAM.', 'Click on a machine: <b>start</b> or <b>shut down</b> (also reboot / force stop). Hovering shows uptime, CPU and RAM.'],
+    ['Ist die Maschine aus, gibt es zusätzlich <b>Backup erstellen</b>: Proxmox sichert sie mit vzdump (zstd) auf einen Backup-Speicher; bei mehreren Speichern wird gefragt. Solange das Backup läuft, ist der Punkt <span class="pv-dot backup"></span> blau. Vorhandene Backups werden nicht gelöscht.', 'If the machine is off there is also <b>Create backup</b>: Proxmox backs it up with vzdump (zstd) to a backup storage; if there are several you are asked. While the backup runs the dot is <span class="pv-dot backup"></span> blue. Existing backups are not deleted.'],
     ['Optional neben „PVE“: CPU-Last des Proxmox-Servers (je Node), alle 5 s aktualisiert.', 'Optionally next to “PVE”: CPU load of the Proxmox server (per node), updated every 5 s.'],
   ]],
   ['Favoriten-Leiste', 'Favourites bar', [
@@ -3536,6 +3640,7 @@ const HELP_SECTIONS = [
   ]],
   ['Aufträge', 'Jobs', [
     ['Kopieren, Verschieben, Löschen, Packen, Entpacken und Hochladen laufen im Hintergrund; das Fenster unten rechts zeigt Fortschritt, Fehler und „Abbrechen“.', 'Copy, move, delete, pack, extract and upload run in the background; the box at the bottom right shows progress, errors and “Cancel”.'],
+    ['<b>Im Hintergrund</b>: Haken im Dialog „Kopieren/Verschieben nach …“ oder Knopf im Auftragsfenster – das Fenster bleibt zu, der Fortschritt steht unten in der Statusleiste (Klick öffnet es wieder). Kopieren läuft auf dem Server weiter, auch wenn der Browser geschlossen wird; nur das Hochladen vom eigenen PC braucht die offene Seite.', '<b>In the background</b>: checkbox in the “Copy/Move to …” dialog or button in the jobs box – the box stays closed, progress is shown in the status bar (click reopens it). Copying continues on the server even if the browser is closed; only uploads from your own PC need the open page.'],
   ]],
   ['Config & Sicherheit', 'Config & security', [
     ['Rechner mit Passwort, App-Schlüssel (einmal „Schlüssel übertragen“) oder eigenem privaten Schlüssel. Zugangsdaten werden verschlüsselt gespeichert und nie an den Browser gegeben.', 'Hosts with password, app key (“Install key” once) or your own private key. Credentials are stored encrypted and never sent to the browser.'],
@@ -3563,6 +3668,7 @@ const HELP_KEYS = [
   ['Backspace · Alt+← / →', 'Backspace · Alt+← / →', 'Ordner hoch · Zurück / Vor', 'Folder up · back / forward'],
   ['Tab', 'Tab', 'Fenster wechseln', 'Switch pane'],
   ['F1', 'F1', 'Hilfe', 'Help'],
+  ['Alt+E · Alt+N', 'Alt+E · Alt+N', 'Text-Editor · Notizen öffnen/schließen (auch im Terminal)', 'Open/close text editor · notes (also in the terminal)'],
   ['F2 · F5 · F6 · F7 · Entf', 'F2 · F5 · F6 · F7 · Del', 'Umbenennen · Kopieren · Verschieben · Neuer Ordner · Löschen', 'Rename · Copy · Move · New folder · Delete'],
   ['Strg+A / C / X / V', 'Ctrl+A / C / X / V', 'Alles markieren / Kopieren / Ausschneiden / Einfügen', 'Select all / Copy / Cut / Paste'],
   ['Strg+F · Strg+H · Strg+R', 'Ctrl+F · Ctrl+H · Ctrl+R', 'Suchen · Versteckte · Aktualisieren', 'Search · Hidden · Refresh'],
@@ -4219,7 +4325,8 @@ function termClose(s) {
 function termConnect(s) {
   const base = location.pathname.replace(/[^/]*$/, '');
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base}api/term?` +
-    qs({ host: s.host, path: s.path || '', cols: s.term.cols, rows: s.term.rows });
+    qs({ host: s.host, path: s.path || '', cols: s.term.cols, rows: s.term.rows, ...(s.script != null ? { script: s.script } : {}) });
+  s.script = null;   // Install-Skript nur einmal ausführen – „neu verbinden“ öffnet eine normale Shell
   const ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
   s.ws = ws;
@@ -4238,7 +4345,8 @@ function termConnect(s) {
 }
 
 // Neue Terminal-Sitzung zu einem Rechner (optional in einem Ordner).
-function termNew(hostId, path) {
+// script: Nummer eines Install-Skripts (0–4), das statt der Shell ausgeführt wird.
+function termNew(hostId, path, script) {
   const h = hostById(hostId);
   if (!h) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
   if (h.rc) { toast(t('rclone-Speicher haben kein Terminal'), 'err'); return; }
@@ -4263,6 +4371,7 @@ function termNew(hostId, path) {
   term.open(el);
   const n = TERM.sessions.filter((x) => x.host === hostId).length;
   const s = { host: hostId, path, term, fit, el, alive: false, title: h.name + (n ? ` (${n + 1})` : '') };
+  if (script != null) { s.script = script; s.title = `Install ${script + 1} – ${h.name}`; }
   TERM.sessions.push(s);
 
   term.attachCustomKeyEventHandler((ev) => {
@@ -4757,12 +4866,134 @@ async function transcodeWin() {
   plain.focus();
 }
 
+// ---- Info: Systeminfo des Rechners (Server sammelt alles per SSH, siehe /api/sysinfo).
+function infoWin() {
+  const cur = currentSshHost();
+  if (!cur) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
+  const opts = S.hosts.map((h) => `<option value="${h.id}" ${h.id === cur ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('');
+  const { el } = floatWin({
+    title: t('Systeminfo'), icon: 'info', cls: 'fw-info', w: 760,
+    body: `<div class="fw-row"><label>${t('Rechner')}</label><select class="si-host">${opts}</select><button class="btn si-re">${svg('refresh')} ${t('Aktualisieren')}</button></div><div class="si-body"></div>`,
+  });
+  const box = $('.si-body', el), sel = $('.si-host', el);
+  let seq = 0;
+  const load = async () => {
+    const my = ++seq;
+    box.innerHTML = `<div class="fw-msg">${t('Lese Systeminfo …')}</div>`;
+    try {
+      const d = await api('sysinfo?' + qs({ host: sel.value }));
+      if (my === seq) box.innerHTML = infoHtml(d);
+    } catch (e) { if (my === seq) box.innerHTML = `<div class="fw-msg err">${esc(e.message)}</div>`; }
+  };
+  sel.onchange = load;
+  $('.si-re', el).onclick = load;
+  load();
+}
+// Systeminfo als HTML: Abschnitte mit Tabellen; leere Abschnitte entfallen.
+function infoHtml(d) {
+  const s = d.sys;
+  const bar = (p) => `<i class="si-bar"><i class="${p >= 90 ? 'hi' : p >= 75 ? 'mid' : ''}" style="width:${Math.min(100, p)}%"></i></i>`;
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const kv = (rows) => `<table class="si-kv">${rows.filter((r) => r[1]).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`;
+  const sec = (title, html, n) => (html ? `<section><h4>${title}${n != null ? ` <em>${n}</em>` : ''}</h4>${html}</section>` : '');
+  const tab = (head, rows) => (rows.length ? `<table class="si-tab"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>` : '');
+  const usage = (u, tot) => `${bar(pct(u, tot))} ${pct(u, tot)} % · ${fmtSize(u)} / ${fmtSize(tot)}`;
+  const details = (title, rows, n) => (rows ? `<section><details><summary>${title} <em>${n}</em></summary>${rows}</details></section>` : '');
+  const os = esc(s.os || '') + (s.debian && /debian/i.test(s.os || '') ? ` (${esc(s.debian)})` : '');
+  return sec(t('System'), kv([
+      [t('Rechnername'), esc(s.host)], ['Linux', os], ['Kernel', esc(`${s.kernel || ''} (${s.arch || ''})`)],
+      [t('Gerät'), esc(s.model || s.vendor || '')], [t('Virtualisierung'), s.virt && s.virt !== 'none' ? esc(s.virt) : ''],
+      [t('Laufzeit'), fmtUptime(parseFloat(s.uptime) || 0)], [t('Uhrzeit'), esc(s.time)], [t('Angemeldet als'), esc(s.me)]])) +
+    sec('CPU', kv([
+      [t('Modell'), esc(s.cpu)], [t('Kerne'), esc(s.cores) + (s.mhz ? ` · max. ${Math.round(parseFloat(s.mhz))} MHz` : '')],
+      [t('Auslastung'), d.cpu_pct == null ? '' : `${bar(d.cpu_pct)} ${d.cpu_pct} %`], ['Load (1/5/15 min)', esc(s.load)],
+      [t('Temperatur'), d.temps.map((x) => `${esc(x.name)}: <b>${x.c} °C</b>`).join(' · ')]])) +
+    sec(t('Arbeitsspeicher'), kv([
+      ['RAM', usage(d.mem.used, d.mem.total)], ['Swap', d.mem.swap_total ? usage(d.mem.swap_used, d.mem.swap_total) : '']])) +
+    sec(t('Festplatten'), tab([t('Gerät'), t('Modell'), t('Typ'), t('Größe')],
+      d.disks.map((x) => [esc(x.name), esc(x.model), (x.hdd ? 'HDD' : 'SSD/Flash') + (x.tran ? ` (${esc(x.tran)})` : ''), fmtSize(x.size)]))) +
+    sec(t('Belegung'), tab([t('Ordner'), t('Laufwerk'), t('Belegt'), t('Frei')],
+      d.fs.map((x) => [esc(x.mount), `${esc(x.dev)}${x.type !== '-' ? ` <small>${esc(x.type)}</small>` : ''}`, usage(x.used, x.total), fmtSize(x.free)]))) +
+    sec(t('Netzwerk'), kv([...d.net.map((x) => [esc(x.dev), x.addrs.map(esc).join('<br>')]), ['Gateway', d.gw.map(esc).join('<br>')], ['DNS', d.dns.map(esc).join(', ')]])) +
+    sec(t('Benutzer'), kv([[t('Gerade angemeldet'), d.who.map(esc).join('<br>') || '–'],
+      [t('Benutzerkonten'), d.users.map((u) => `${esc(u[0])} <small>(uid ${esc(u[1])}, ${esc(u[2])})</small>`).join('<br>')]])) +
+    sec(t('Fehlgeschlagene Dienste'), d.failed.length ? `<div class="si-bad">${tab([t('Dienst'), t('Beschreibung')], d.failed.map((x) => x.map(esc)))}</div>` : '', d.failed.length) +
+    details(t('Laufende Dienste'), tab([t('Dienst'), t('Beschreibung')], d.services.map((x) => [esc(x[0].replace(/\.service$/, '')), esc(x[1])])), d.services.length) +
+    details('Docker', tab(['Container', 'Image', 'Status'], d.docker.map((x) => x.map(esc))), d.docker.length) +
+    details(t('Offene Ports'), tab(['Port', t('Programm'), t('Erreichbar')], d.ports.map((x) => [`${esc(x.port)}/${esc(x.proto)}`, esc(x.prog || '–'), x.local ? t('nur lokal') : t('im Netz')])), d.ports.length) +
+    details(t('Prozesse mit der höchsten CPU-Last'), tab(['PID', t('Benutzer'), 'CPU %', 'RAM %', t('Programm')], d.top.map((x) => x.map(esc))), d.top.length);
+}
+
+// ---- Install: fünf Bash-Skripte, je mit RUN-Knopf. Der Text wird beim Tippen (nach 0,8 s), vor dem
+// Start und beim Schließen auf dem Server gespeichert. RUN öffnet ein Terminal auf dem gewählten Rechner;
+// dort sieht man die Ausgabe und kann Rückfragen (sudo-Passwort, apt …) beantworten.
+async function installWin() {
+  const open = $('.fw-inst');
+  if (open) { open.style.zIndex = ++FW.z; return; }
+  const cur = currentSshHost();
+  if (!cur) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
+  let saved;
+  try { saved = (await api('scripts')).scripts; } catch (e) { toast(e.message, 'err'); return; }
+  if ($('.fw-inst')) return;   // Doppelklick: inzwischen schon offen
+  const opts = S.hosts.map((h) => `<option value="${h.id}" ${h.id === cur ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('');
+  let timer = 0;
+  const { el } = floatWin({
+    title: 'Install', icon: 'install', cls: 'fw-inst', w: 640,
+    body: `<div class="fw-row"><label>${t('Ausführen auf')}</label><select class="in-host">${opts}</select></div>
+      ${saved.map((_, i) => `<div class="in-row"><b>${i + 1}</b><textarea rows="4" wrap="off" spellcheck="false" autocapitalize="off" placeholder="${t('Bash-Skript {n}', { n: i + 1 })}"></textarea><button class="btn in-run" title="${t('Skript {n} auf dem gewählten Rechner ausführen', { n: i + 1 })}">${svg('play')} RUN</button></div>`).join('')}
+      <div class="fw-msg">${t('Wird automatisch gespeichert. Die Ausgabe erscheint im Terminal.')}</div>`,
+    onClose: async () => { if (!(await save())) return window.confirm(t('Speichern fehlgeschlagen. Trotzdem schließen?')); },
+  });
+  const tas = [...el.querySelectorAll('textarea')], msg = $('.fw-msg', el);
+  tas.forEach((x, i) => (x.value = saved[i]));
+  // Speichern läuft nacheinander (Kette), damit ein älterer Stand nie einen neueren überschreibt
+  let chain = Promise.resolve(true);
+  const save = () => {
+    clearTimeout(timer);
+    chain = chain.then(async () => {
+      const changes = {};
+      tas.forEach((x, i) => { if (x.value !== saved[i]) changes[i] = x.value; });
+      if (!Object.keys(changes).length) return true;
+      try {
+        await api('scripts', { json: { changes } });
+        for (const [i, v] of Object.entries(changes)) saved[i] = v;
+        msg.className = 'fw-msg ok'; msg.textContent = t('Gespeichert');
+        return true;
+      } catch (e) { msg.className = 'fw-msg err'; msg.textContent = e.message; return false; }
+    });
+    return chain;
+  };
+  // Browser/Tab wird geschlossen: noch nicht gespeicherten Text mit keepalive hinterherschicken
+  const flush = () => {
+    if (!el.isConnected) { window.removeEventListener('pagehide', flush); return; }
+    const changes = {};
+    tas.forEach((x, i) => { if (x.value !== saved[i]) changes[i] = x.value; });
+    if (Object.keys(changes).length) api('scripts', { json: { changes }, keepalive: true }).catch(() => {});
+  };
+  window.addEventListener('pagehide', flush);
+  tas.forEach((x) => x.addEventListener('input', () => {
+    msg.className = 'fw-msg'; msg.textContent = t('Wird gespeichert …');
+    clearTimeout(timer); timer = setTimeout(save, 800);
+  }));
+  el.querySelectorAll('.in-run').forEach((b, i) => (b.onclick = async () => {
+    if (!tas[i].value.trim()) { toast(t('Skriptfeld {n} ist leer', { n: i + 1 }), 'err'); tas[i].focus(); return; }
+    b.disabled = true;
+    const ok = await save();
+    b.disabled = false;
+    if (!ok) return;
+    termNew($('.in-host', el).value, '', i);
+    el.style.left = Math.max(8, innerWidth - el.offsetWidth - 12) + 'px';   // Platz für die Ausgabe links
+  }));
+  tas[0].focus();
+}
+
 // ------------------------------------------------------------------ Start
 async function init() {
   const st = await api('auth/state').catch(() => ({ ok: true, setup: true }));
   if (st.lang && st.lang !== LANG) { LS.set('lang', st.lang); location.reload(); return; }
   if (st.theme && st.theme !== THEME.pref) applyTheme(st.theme);
   applyBrand(st.brand);
+  S.appMode = !!st.app;   // als AppImage gestartet
   if (!st.setup) { await setupDialog(); return; }
   if (!st.ok) { showLogin(); return; }
   await reloadHosts();

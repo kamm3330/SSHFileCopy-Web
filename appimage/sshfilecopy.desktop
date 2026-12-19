@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SSH File Copy
+Comment=Dateimanager für mehrere Linux-PCs (SSH/SFTP)
+Comment[en]=File manager for several Linux PCs (SSH/SFTP)
+Exec=AppRun
+Icon=sshfilecopy
+Terminal=false
+Categories=Network;FileTransfer;

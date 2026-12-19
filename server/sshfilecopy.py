@@ -46,6 +46,7 @@ import posixpath
 import re
 import secrets
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -60,6 +61,7 @@ DATA_DIR = os.environ.get("SFC_DATA", "/var/lib/sshfilecopy")
 WEB_DIR = os.environ.get("SFC_WEB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
 LISTEN = os.environ.get("SFC_LISTEN", "0.0.0.0")
 PORT = int(os.environ.get("SFC_PORT", "8096"))
+APP_MODE = os.environ.get("SFC_APP") == "1"   # als AppImage gestartet: QUIT beendet auch das Programm
 
 CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 KNOWN_HOSTS = os.path.join(DATA_DIR, "known_hosts")
@@ -120,6 +122,16 @@ def public_host(h):
 
 def ensure_app_key():
     """App-eigenes SSH-Schlüsselpaar (ed25519) anlegen, falls nötig; liefert den öffentlichen Schlüssel."""
+    if not os.path.exists(APP_KEY) and not shutil.which("ssh-keygen"):
+        # Ohne openssh-client (z. B. AppImage auf einem schlanken System): Schlüssel selbst erzeugen
+        from cryptography.hazmat.primitives import serialization as ser
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        k = Ed25519PrivateKey.generate()
+        with open(APP_KEY + ".pub", "wb") as f:
+            f.write(k.public_key().public_bytes(ser.Encoding.OpenSSH, ser.PublicFormat.OpenSSH) + b" sshfilecopy\n")
+        fd = os.open(APP_KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(k.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.OpenSSH, ser.NoEncryption()))
     if not os.path.exists(APP_KEY):
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "sshfilecopy",
                         "-f", APP_KEY], check=True)
@@ -302,6 +314,13 @@ EN = {
     "rclone: Speicherplatz nicht ermittelbar": "rclone: free space unknown",
     "Ordner aus rclone-Speichern bitte erst auf einen Rechner kopieren und dort herunterladen":
         "Please copy folders from rclone storage to a host first and download them there",
+    "Kein Proxmox-Speicher für Backups gefunden": "No Proxmox storage for backups found",
+    "Ungültiger Backup-Speicher": "Invalid backup storage",
+    "Für diese Maschine läuft schon ein Backup": "A backup of this machine is already running",
+    "rclone-Speicher haben keine Systeminfo": "rclone storage has no system information",
+    "Systeminfo konnte nicht gelesen werden": "Could not read the system information",
+    "Skript zu lang (höchstens 64 KB)": "Script too long (64 KB at most)",
+    "Skriptfeld ist leer": "The script field is empty",
 }
 EN_PREFIX = [
     ("Nicht gefunden: ", "Not found: "), ("Verbindungsfehler: ", "Connection error: "),
@@ -1411,7 +1430,8 @@ def auth_state():
     need = bool(cfg.get("access_password"))
     return jsonify(protected=need, ok=(not need) or bool(session.get("ok")),
                    setup=bool(cfg.get("setup_done") or need), lang=cfg.get("lang") or "de",
-                   theme=cfg.get("theme") or "dark", brand=cfg.get("brand") or "SSH File Copy")
+                   theme=cfg.get("theme") or "dark", brand=cfg.get("brand") or "SSH File Copy",
+                   app=APP_MODE)
 
 
 @app.post("/api/auth/setup")
@@ -2039,6 +2059,7 @@ def jobs_create():
                   d.get("conflict", "rename"))
     else:
         abort(400, "Unbekannte Aktion")
+    j["bg"] = bool(d.get("bg"))   # im Hintergrund: Auftragsfenster klappt nicht auf
     return jsonify(job=job_public(j))
 
 
@@ -2422,7 +2443,74 @@ def pve_bar():
     except Exception as ex:
         desc = getattr(ex, "description", None) or str(ex)
         return jsonify(enabled=True, guests=[], error=tr(desc), label=p.get("label", "name"), cpu=want_cpu)
+    for x in g:
+        b = pve_backup_state(p, x)
+        if b:
+            x["backup"] = b
     return jsonify(enabled=True, guests=g, nodes=nodes, cpu=want_cpu, label=p.get("label", "name"))
+
+
+_pve_backups = {}   # vmid -> {node, upid, started, finished, ok, msg}
+
+
+def pve_backup_state(p, g):
+    """Backup-Zustand einer Maschine: laufend, gerade beendet (10 min lang) oder None.
+
+    Läuft ein Backup, das nicht von hier gestartet wurde, ist es an der Sperre „backup“ erkennbar."""
+    b = _pve_backups.get(g["vmid"])
+    if b and not b["finished"]:
+        try:
+            r = pve_call("GET", f"/nodes/{b['node']}/tasks/{urllib.parse.quote(b['upid'], safe='')}/status", p=p) or {}
+        except Exception:
+            r = {}   # kurz nicht erreichbar → beim nächsten Mal wieder fragen
+        if r.get("status") == "stopped":
+            msg = str(r.get("exitstatus") or "")
+            b.update(finished=time.time(), ok=msg == "OK" or msg.startswith("WARNINGS"), msg=msg)
+    if b and b["finished"] and time.time() - b["finished"] > 600:
+        _pve_backups.pop(g["vmid"], None)
+        b = None
+    if b:
+        return {"running": not b["finished"], "upid": b["upid"], "started": b["started"],
+                "ok": b["ok"], "msg": b["msg"]}
+    if g.get("lock") == "backup":
+        return {"running": True, "upid": "", "started": None, "ok": None, "msg": ""}
+    return None
+
+
+@app.get("/api/pve/storages")
+def pve_storages():
+    """Speicher eines Knotens, auf denen Backups abgelegt werden können."""
+    node = request.args.get("node", "")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", node):
+        abort(400, "Ungültige Proxmox-Aktion")
+    res = pve_call("GET", f"/nodes/{node}/storage?content=backup&enabled=1") or []
+    out = [{"storage": r["storage"], "type": r.get("type", ""), "avail": r.get("avail") or 0,
+            "total": r.get("total") or 0} for r in res if r.get("storage") and r.get("active", 1)]
+    if not out:
+        abort(404, "Kein Proxmox-Speicher für Backups gefunden")
+    return jsonify(storages=sorted(out, key=lambda x: x["storage"]))
+
+
+@app.post("/api/pve/backup")
+def pve_backup():
+    """Backup (vzdump) einer VM/LXC starten. Alte Backups bleiben unangetastet (remove=0).
+
+    Modus „snapshot“: ist die Maschine aus, sichert Proxmox sie direkt; wurde sie inzwischen
+    gestartet, wird sie dafür nicht heruntergefahren."""
+    d = body()
+    node, storage, vmid = str(d.get("node", "")), str(d.get("storage", "")), int(d["vmid"])
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", node):
+        abort(400, "Ungültige Proxmox-Aktion")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", storage):
+        abort(400, "Ungültiger Backup-Speicher")
+    b = _pve_backups.get(vmid)
+    if b and not b["finished"]:
+        abort(409, "Für diese Maschine läuft schon ein Backup")
+    upid = pve_call("POST", f"/nodes/{node}/vzdump",
+                    {"vmid": vmid, "storage": storage, "mode": "snapshot", "compress": "zstd", "remove": 0})
+    _pve_backups[vmid] = {"node": node, "upid": str(upid), "started": time.time(),
+                          "finished": None, "ok": None, "msg": ""}
+    return jsonify(ok=True, upid=upid)
 
 
 @app.post("/api/pve/action")
@@ -3255,20 +3343,250 @@ def notes_delete(nid):
     return jsonify(ok=True)
 
 
+# ---------------------------------------------------------------- Systeminfo
+# Ein POSIX-sh-Skript sammelt alles in einem Rutsch; jeder Abschnitt beginnt mit "@@name".
+# Fehlende Programme ergeben leere Abschnitte (läuft so auch auf kleinen Systemen mit busybox).
+INFO_SCRIPT = r"""
+LC_ALL=C; export LC_ALL
+PATH="$PATH:/usr/sbin:/sbin"; export PATH
+have() { command -v "$1" >/dev/null 2>&1; }
+# Befehle, die hängen können (z. B. df bei totem NFS), nach 6 s abbrechen
+lim() { if have timeout; then timeout 6 "$@"; else "$@"; fi; }
+cpu1=$(head -n1 /proc/stat)
+echo @@sys
+echo "host=$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname)"
+( . /etc/os-release 2>/dev/null; echo "os=$PRETTY_NAME" )
+echo "debian=$(cat /etc/debian_version 2>/dev/null)"
+echo "kernel=$(uname -r)"
+echo "arch=$(uname -m)"
+echo "virt=$(have systemd-detect-virt && systemd-detect-virt 2>/dev/null)"
+echo "vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null) $(cat /sys/class/dmi/id/product_name 2>/dev/null)"
+echo "model=$(tr -d '\000' < /proc/device-tree/model 2>/dev/null)"
+echo "uptime=$(cut -d' ' -f1 /proc/uptime)"
+echo "time=$(date '+%d.%m.%Y %H:%M:%S %Z')"
+echo "me=$(id -un) (uid $(id -u))"
+echo "shell=$SHELL"
+echo "load=$(cut -d' ' -f1-3 /proc/loadavg)"
+echo "cores=$(grep -c '^processor' /proc/cpuinfo)"
+echo "cpu=$(sed -n 's/^\(model name\|Hardware\|cpu model\)[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo | head -n1)"
+have lscpu && lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*/cpu2=/p; s/^CPU max MHz:[[:space:]]*/mhz=/p' 
+echo @@mem
+cat /proc/meminfo | head -n 60
+echo @@temp
+for z in /sys/class/thermal/thermal_zone*; do [ -r "$z/temp" ] && echo "$(cat "$z/type" 2>/dev/null)|$(cat "$z/temp" 2>/dev/null)"; done
+for h in /sys/class/hwmon/hwmon*; do n=$(cat "$h/name" 2>/dev/null); case "$n" in coretemp|k10temp|nvme|drivetemp|cpu_thermal) [ -r "$h/temp1_input" ] && echo "$n|$(cat "$h/temp1_input" 2>/dev/null)";; esac; done
+echo @@df
+if df -PT / >/dev/null 2>&1; then lim df -PTk 2>/dev/null; else lim df -Pk 2>/dev/null | awk '{print $1, "-", $2, $3, $4, $5, $6}'; fi
+echo @@disk
+have lsblk && lim lsblk -dbP -o NAME,SIZE,ROTA,TYPE,TRAN,MODEL 2>/dev/null
+echo @@net
+have ip && { ip -o addr show 2>/dev/null | awk '$3=="inet"||$3=="inet6"{print $2, $4}'; ip route 2>/dev/null | sed -n 's/^default via \([^ ]*\) dev \([^ ]*\).*/gw \1 \2/p'; }
+sed -n 's/^nameserver[[:space:]]*/dns /p' /etc/resolv.conf 2>/dev/null
+echo @@who
+have who && who 2>/dev/null
+echo @@users
+awk -F: '($3==0||$3>=1000)&&$3<65000&&$7!~/(nologin|false|sync)$/{print $1"|"$3"|"$6"|"$7}' /etc/passwd
+echo @@svc
+have systemctl && lim systemctl list-units --type=service --state=running --no-legend --no-pager --plain 2>/dev/null | awk '{n=$1; $1=$2=$3=$4=""; sub(/^ +/,""); print n"|"$0}'
+echo @@failed
+have systemctl && lim systemctl list-units --state=failed --no-legend --no-pager --plain 2>/dev/null | awk '{n=$1; $1=$2=$3=$4=""; sub(/^ +/,""); print n"|"$0}'
+echo @@ports
+have ss && lim ss -H -tulnp 2>/dev/null | awk '{p=""; for(i=7;i<=NF;i++)p=p $i; print $1"|"$5"|"p}'
+echo @@docker
+have docker && lim docker ps --format '{{.Names}}|{{.Image}}|{{.Status}}' 2>/dev/null
+echo @@top
+ps -eo pid,user,pcpu,pmem,comm --sort=-pcpu 2>/dev/null | head -n 11
+sleep 1
+echo @@stat
+echo "$cpu1"
+head -n1 /proc/stat
+echo @@end
+"""
+# Dateisysteme ohne eigenen Speicherplatz nicht anzeigen
+INFO_SKIP_FS = {"tmpfs", "devtmpfs", "squashfs", "efivarfs", "ramfs", "overlay", "fuse.lxcfs", "iso9660"}
+
+
+def info_parse(out):
+    """Ausgabe von INFO_SCRIPT in ein Dict für den Browser umwandeln."""
+    sec, cur = {}, None
+    for line in out.splitlines():
+        if line.startswith("@@"):
+            cur = sec.setdefault(line[2:], [])
+        elif cur is not None and line.strip():
+            cur.append(line.rstrip())
+    get = lambda n: sec.get(n, [])
+    s = {}
+    for line in get("sys"):
+        k, _, v = line.partition("=")
+        if v.strip():
+            s[k] = v.strip()
+    s["cpu"] = s.pop("cpu2", None) or s.get("cpu") or s.get("arch", "")
+    mem = {}
+    for line in get("mem"):
+        m = re.match(r"(\w+):\s+(\d+)", line)
+        if m:
+            mem[m[1]] = int(m[2]) * 1024
+    total = mem.get("MemTotal", 0)
+    avail = mem.get("MemAvailable", mem.get("MemFree", 0) + mem.get("Buffers", 0) + mem.get("Cached", 0))
+    # CPU-Last aus zwei Messungen von /proc/stat
+    pct = None
+    try:
+        a, b = [[int(x) for x in line.split()[1:9]] for line in get("stat")[:2]]
+        dt = sum(b) - sum(a)
+        pct = round(100 * (1 - (b[3] + b[4] - a[3] - a[4]) / dt)) if dt > 0 else 0
+    except (ValueError, IndexError):
+        pass
+    temps = {}
+    for line in get("temp"):
+        n, _, v = line.rpartition("|")
+        if re.fullmatch(r"-?\d+", v) and 0 < int(v) < 150000:
+            temps[n] = max(temps.get(n, 0), round(int(v) / 1000))
+    fs, seen = [], set()
+    for line in get("df"):
+        f = line.split(None, 6)
+        if len(f) < 7 or not f[2].isdigit() or f[1] in INFO_SKIP_FS or int(f[2]) == 0 or f[6].startswith("/boot/efi"):
+            continue
+        if (f[0], f[2]) in seen:   # dasselbe Laufwerk mehrfach eingehängt (bind mount)
+            continue
+        seen.add((f[0], f[2]))
+        fs.append({"dev": f[0], "type": f[1], "total": int(f[2]) * 1024, "used": int(f[3]) * 1024,
+                   "free": int(f[4]) * 1024, "mount": f[6]})
+    disks = []
+    for line in get("disk"):
+        d = dict(re.findall(r'(\w+)="([^"]*)"', line))
+        if d.get("TYPE") == "disk" and d.get("SIZE", "0") != "0" and not re.match(r"(zram|ram|nbd)", d["NAME"]):
+            disks.append({"name": d["NAME"], "size": int(d["SIZE"]), "hdd": d.get("ROTA") == "1",
+                          "tran": d.get("TRAN", ""), "model": d.get("MODEL", "").strip()})
+    net, gw, dns = {}, [], []
+    for line in get("net"):
+        f = line.split()
+        if f[0] == "gw":
+            gw.append(" · ".join(f[1:]))
+        elif f[0] == "dns":
+            dns.append(f[1] if len(f) > 1 else "")
+        elif len(f) == 2 and f[0] != "lo" and not f[1].startswith("fe80"):
+            net.setdefault(f[0], []).append(f[1])
+    ports = {}
+    for line in get("ports"):
+        f = line.split("|", 2)
+        if len(f) < 3:
+            continue
+        addr, _, port = f[1].rpartition(":")
+        prog = re.search(r'\("([^"]+)"', f[2])
+        e = ports.setdefault((f[0], port), {"proto": f[0], "port": port, "prog": "", "local": True})
+        e["prog"] = e["prog"] or (prog[1] if prog else "")
+        if not addr.startswith(("127.", "[::1]")):
+            e["local"] = False
+    pairs = lambda n: [line.split("|", 1) for line in get(n) if "|" in line]
+    return {
+        "sys": s, "cpu_pct": pct, "temps": [{"name": k, "c": v} for k, v in temps.items()],
+        "mem": {"total": total, "used": max(0, total - avail),
+                "swap_total": mem.get("SwapTotal", 0), "swap_used": mem.get("SwapTotal", 0) - mem.get("SwapFree", 0)},
+        "fs": fs, "disks": disks, "net": [{"dev": k, "addrs": v} for k, v in net.items()], "gw": gw, "dns": dns,
+        "who": get("who"), "users": [u.split("|") for u in get("users")],
+        "services": pairs("svc"), "failed": pairs("failed"),
+        "ports": sorted(ports.values(), key=lambda x: (int(x["port"]) if x["port"].isdigit() else 0, x["proto"])),
+        "docker": [c.split("|", 2) for c in get("docker") if c.count("|") >= 2],
+        "top": [line.split(None, 4) for line in get("top")[1:]],
+    }
+
+
+@app.get("/api/sysinfo")
+def sysinfo():
+    """Systeminfo eines Rechners: CPU, Speicher, Laufwerke, Netz, Benutzer, Dienste …"""
+    hid = request.args["host"]
+    if is_rc(hid):
+        abort(400, "rclone-Speicher haben keine Systeminfo")
+    _, out, err = conn(hid).run("sh -c " + shlex.quote(INFO_SCRIPT), timeout=45)
+    if "@@end" not in out:
+        app.logger.warning("Systeminfo unvollständig: %s", err.strip()[:300])
+        if "@@mem" not in out:
+            abort(502, "Systeminfo konnte nicht gelesen werden")
+    return jsonify(info_parse(out))
+
+
+# ---------------------------------------------------------------- Install-Skripte
+# Fünf frei belegbare Bash-Skripte (Fenster „Install“). Sie liegen verschlüsselt in scripts.json
+# im Datenordner; gestartet werden sie über /api/term?script=<n> in einem Terminal des Rechners.
+SCRIPTS_FILE = os.path.join(DATA_DIR, "scripts.json")
+SCRIPT_N = 5
+SCRIPT_MAX = 64 * 1024
+_scripts_lock = threading.Lock()
+
+
+def scripts_load():
+    """Die fünf Skripte als Klartext-Liste."""
+    try:
+        with open(SCRIPTS_FILE, encoding="utf-8") as f:
+            raw = json.load(f).get("scripts", [])
+    except (OSError, ValueError):
+        raw = []
+    return [dec(x) for x in (raw + [""] * SCRIPT_N)[:SCRIPT_N]]
+
+
+@app.get("/api/scripts")
+def scripts_get():
+    """Gespeicherte Install-Skripte lesen."""
+    return jsonify(scripts=scripts_load())
+
+
+@app.post("/api/scripts")
+def scripts_set():
+    """Geänderte Felder speichern: {"changes": {"0": "text", …}} – andere Felder bleiben unverändert."""
+    ch = {int(k): str(v) for k, v in (body().get("changes") or {}).items()}
+    if any(not 0 <= k < SCRIPT_N for k in ch):
+        abort(400, "Ungültige Anfrage")
+    if any(len(v.encode("utf-8")) > SCRIPT_MAX for v in ch.values()):
+        abort(413, "Skript zu lang (höchstens 64 KB)")
+    with _scripts_lock:
+        cur = scripts_load()
+        for k, v in ch.items():
+            cur[k] = v
+        tmp = SCRIPTS_FILE + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"scripts": [enc(x) for x in cur]}, f, indent=1)
+        os.replace(tmp, SCRIPTS_FILE)
+    return jsonify(ok=True)
+
+
 # ---------------------------------------------------------------- Beenden
 @app.post("/api/quit")
 def quit_app():
     """QUIT-Knopf: alle SSH-Verbindungen schließen und abmelden (der Dienst selbst läuft weiter)."""
+    with _jobs_lock:
+        busy = any(j["state"] == "running" for j in _jobs.values())
     with _conns_lock:
-        all_c = list(_conns.values())
-        _conns.clear()
+        # Laufende Aufträge (Kopieren …) sollen nach QUIT zu Ende laufen → Verbindungen behalten
+        all_c = [] if busy else list(_conns.values())
+        if not busy:
+            _conns.clear()
     for c in all_c:
         try:
             c.close()
         except Exception:
             pass
     session.clear()
+    if APP_MODE:
+        _app_quit.set()
+        threading.Thread(target=app_exit_when_idle, daemon=True).start()
     return jsonify(ok=True)
+
+
+_app_quit = threading.Event()
+
+
+def app_exit_when_idle():
+    """AppImage: Programm nach QUIT beenden – erst wenn kein Auftrag mehr läuft.
+
+    Wird die Oberfläche vorher neu geöffnet (static_files), bleibt das Programm an."""
+    time.sleep(1.5)   # Antwort noch ausliefern
+    while _app_quit.is_set():
+        with _jobs_lock:
+            busy = any(j["state"] == "running" for j in _jobs.values())
+        if not busy:
+            os._exit(0)
+        time.sleep(1)
 
 
 # --- Terminal (WebSocket <-> SSH-Shell mit PTY)
@@ -3287,8 +3605,21 @@ def term():
     rows = int(request.args.get("rows", 30))
     path = request.args.get("path", "")
     run = request.args.get("run", "")
+    script = request.args.get("script", "")
     q = shlex.quote
-    if run:
+    if script:
+        # Feld aus dem Install-Fenster: Text geht als Argument an bash, auf dem Rechner entsteht keine
+        # Datei; Eingaben (Passwort für sudo, Rückfragen von apt …) kommen aus dem Terminal.
+        import base64
+        if not script.isdigit() or not 0 <= int(script) < SCRIPT_N:
+            abort(400, "Ungültige Anfrage")
+        text = scripts_load()[int(script)].replace("\r\n", "\n")
+        if not text.strip():
+            abort(400, "Skriptfeld ist leer")
+        b64 = base64.b64encode(text.encode("utf-8")).decode()
+        cmd = (f"cd 2>/dev/null; printf '\\033[H\\033[2J\\033[3J\\033[90m$ Install %s\\033[0m\\r\\n' {int(script) + 1}; "
+               f"B=$(command -v bash || echo sh); exec \"$B\" -c \"$(printf %s {b64} | base64 -d)\" install")
+    elif run:
         # Skript aus dem Editor starten (im Ordner der Datei), nur bekannte Interpreter
         interp = RUNNERS.get(request.args.get("lang", ""))
         if not interp or not run.startswith("/"):
@@ -3328,7 +3659,7 @@ def term():
         except Exception:
             pass
         try:
-            if run:
+            if run or script:
                 ch.status_event.wait(3)
                 rc = ch.exit_status if ch.exit_status_ready() else -1
                 msg = f"{tr('Beendet')} – Exit-Code {rc}" if rc >= 0 else tr("Abgebrochen")
@@ -3587,6 +3918,8 @@ def transcode_run():
 def static_files(p="index.html"):
     """Statische Dateien ausliefern (nur bei Betrieb ohne nginx, z. B. im Docker-Container)."""
     from flask import send_from_directory
+    if p == "index.html":
+        _app_quit.clear()
     return send_from_directory(os.path.abspath(WEB_DIR), p)
 
 

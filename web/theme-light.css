@@ -292,6 +292,28 @@ html[data-theme=light] .cx-k.eq { background: #6699f3; border-color: #4c83e2; co
 html[data-theme=light] .cx-k.ac { color: #08562f; }
 html[data-theme=light] .cx-k.sci { background: #d7deed; color: #224075; }
 html[data-theme=light] .cx-k.sci.on { color: #372c00; }
+html[data-theme=light] #toolbar .ibtn.t-green, html[data-theme=light] #toolbar .ibtn.t-green span { color: #054417; }
+html[data-theme=light] #toolbar .ibtn.t-yellow, html[data-theme=light] #toolbar .ibtn.t-yellow span { color: #282200; }
+html[data-theme=light] #toolbar .ibtn.t-blue, html[data-theme=light] #toolbar .ibtn.t-blue span { color: #034168; }
+html[data-theme=light] #toolbar .ibtn.t-red, html[data-theme=light] #toolbar .ibtn.t-red span { color: #772222; }
+html[data-theme=light] .pv-dot.backup { background: #1668d7; box-shadow: 0 0 calc(6 * var(--u)) #1668d7; }
+html[data-theme=light] .pv-chip.backup { color: #19273d; background: #bed7ff; border-color: #1668d7; }
+html[data-theme=light] .btn.bk { background: #7daefa; border-color: #1668d7; color: #111111; }
+html[data-theme=light] .btn.bk:hover { background: #5b98f8; }
+html[data-theme=light] .si-body h4, html[data-theme=light] .si-body summary { color: #2950a0; border-bottom: 1px solid #c5ccda; }
+html[data-theme=light] .si-body em { color: #656b75; }
+html[data-theme=light] .si-body small { color: #656b75; }
+html[data-theme=light] .si-kv th { color: #656b75; }
+html[data-theme=light] .si-tab th { color: #656b75; }
+html[data-theme=light] .si-tab td { border-top: 1px solid #d5dbe4; }
+html[data-theme=light] .si-bar { background: #d0d7e1; }
+html[data-theme=light] .si-bar i { background: #08562f; }
+html[data-theme=light] .si-bar i.mid { background: #553404; }
+html[data-theme=light] .si-bar i.hi { background: #a80e34; }
+html[data-theme=light] .si-bad td { color: #891d33; }
+html[data-theme=light] .in-row b { color: #656b75; }
+html[data-theme=light] .in-run { background: #58a570; border-color: #2a8a4f; color: #111111; }
+html[data-theme=light] .in-run:hover { background: #359255; }
 
 /* ---- aus tools/light-extra.css ---- */
 /* SPDX-License-Identifier: GPL-3.0-or-later
@@ -390,4 +412,17 @@ html[data-theme=light] .fav-chip.over { background: #ffe27a; }
 html[data-theme=light] .pane-host .ip { color: #1d5bbf; background: #e6effb; border-color: #bfd0ea; }
 html[data-theme=light] .row .type { color: #8a5a00; }
 html[data-theme=light] .ed-run, html[data-theme=light] .ed-run-term .xterm-viewport { background: #ffffff !important; }
+/* Editor, Notizen, Info, Install: auf hellem Grund etwas kräftiger, damit sie lesbar bleiben */
+html[data-theme=light] #toolbar .ibtn.t-green, html[data-theme=light] #toolbar .ibtn.t-green span { color: #2e9e48; }
+html[data-theme=light] #toolbar .ibtn.t-yellow, html[data-theme=light] #toolbar .ibtn.t-yellow span { color: #b58900; }
+html[data-theme=light] #toolbar .ibtn.t-blue, html[data-theme=light] #toolbar .ibtn.t-blue span { color: #2b87d1; }
+html[data-theme=light] #toolbar .ibtn.t-red, html[data-theme=light] #toolbar .ibtn.t-red span { color: #e0605a; }
+/* Proxmox-Backup blau, RUN grün */
+html[data-theme=light] .pv-dot.backup { background: #2f6fd6; box-shadow: 0 0 5px #2f6fd688; }
+html[data-theme=light] .pv-chip.backup { background: #d7e6fd; border-color: #2f6fd6; color: #12397a; }
+html[data-theme=light] .btn.bk { background: #2f6fd6; border-color: #2a62bf; color: #ffffff; }
+html[data-theme=light] .in-run { background: #1f9d55; border-color: #17803f; color: #ffffff; }
+html[data-theme=light] .si-bar i { background: #22b35e; }
+html[data-theme=light] .si-bar i.mid { background: #e8a317; }
+html[data-theme=light] .si-bar i.hi { background: #e5484d; }
 

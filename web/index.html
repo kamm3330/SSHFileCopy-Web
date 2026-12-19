@@ -35,6 +35,7 @@
 
 <main id="main">
   <div id="pvebar"><button id="dropSave" title="Drop Save">Drop Save</button><div id="pveInner"></div></div>
+  <div id="belowPve">
   <div id="rcbar" hidden></div>
   <!-- Zeile: links Terminal (in der Breite verschiebbar), rechts Werkzeugleiste + Datei-Explorer -->
   <div id="mainRow">
@@ -49,10 +50,12 @@
         <div id="work">
           <div id="panes"></div>
         </div>
-        <!-- Editor und Notizen erscheinen hier, über Werkzeugleiste und Datei-Explorer -->
-        <div id="areaRoot"></div>
       </div>
     </div>
+  </div>
+  <!-- Editor und Notizen erscheinen hier: rechts vom Terminal, bis hoch zur Proxmox-Leiste
+       (über rclone- und Favoritenleiste, Werkzeugleiste und Datei-Explorer) -->
+  <div id="areaRoot"></div>
   </div>
 </main>
 </div>
