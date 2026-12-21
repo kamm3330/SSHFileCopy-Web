@@ -1,5 +1,14 @@
 # Änderungen / Changelog
 
+## 1.8 – 2026-12-21
+- Rechtschreibprüfung in Editor und Notizen: ABC-Knopf in der Leiste schaltet sie ein/aus, rote Wellenlinie, Rechtsklick = Vorschläge / ins Wörterbuch / ignorieren. Geprüft wird auf dem Server mit hunspell oder aspell, Sprache in Config → Allgemein (oder „Browser“)
+- Editor: Dateiname und Werkzeuge in einer gemeinsamen Leiste; bei .html-Dateien Vorschau rechts, die beim Tippen mitläuft (Bilder/CSS neben der Datei werden geladen)
+- Editor und Notizen minimieren (Knopf oder Alt+M); minimierte Fenster stehen links oben über den Rechnern
+- Belegung (Knopf rechts neben „Suchen“): Ordnergrößen im aktuellen Verzeichnis als Liste und Ringdiagramm wie Baobab, hinein-/hinausklicken
+- Knopf rechts neben der Pfadzeile maximiert den Datei-Explorer (alles andere wird ausgeblendet)
+- Linke Spalte: oben 2/3 Rechner, unten 1/3 Links
+- Docker-Image und install.sh bringen hunspell mit deutschem und englischem Wörterbuch mit
+
 ## 1.7 – 2026-12-19
 - Kopieren/Verschieben im Hintergrund: Haken im Dialog bzw. Knopf „Im Hintergrund“ im Auftragsfenster; Fortschritt in der Statusleiste. Laufende Aufträge werden auch nach QUIT oder Schließen des Browsers zu Ende geführt
 - Proxmox-Leiste: bei ausgeschalteten Maschinen zusätzlich „Backup erstellen“ (vzdump, Speicherauswahl); während des Backups ist die Maschine blau, danach Meldung

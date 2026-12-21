@@ -6,6 +6,7 @@ FROM debian:trixie-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       python3 python3-flask python3-paramiko python3-simple-websocket openssh-client gpg gpg-agent tzdata \
+      hunspell hunspell-de-de hunspell-en-us \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin sfc \
  && install -d -o sfc -g sfc -m 0700 /data

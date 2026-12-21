@@ -105,17 +105,18 @@ html[data-theme=light] .fsz button:hover { background: #dbe0e9; }
 html[data-theme=light] .lnk-row input { background: #f8faff; border: 1px solid #c4cbd7; }
 html[data-theme=light] .ed-bg { background: #000b; }
 html[data-theme=light] .ed { background: #fcfcfc; border-top: calc(3 * var(--u)) solid #bfc5cf; box-shadow: 0 calc(20 * var(--u)) calc(60 * var(--u)) #fdfdfd; }
-html[data-theme=light] .ed-head { background: #d0d8e1; }
+html[data-theme=light] .ed-head { background: #d0d8e1; border-bottom: 1px solid #d8dce3; }
 html[data-theme=light] .ed-head .eb { color: #5e6670; }
 html[data-theme=light] .ed-head .eb:hover { background: #c0c8d4; color: #111111; }
 html[data-theme=light] .ed-title { color: #1b1c1d; }
 html[data-theme=light] .ed-title small { color: #656b75; }
 html[data-theme=light] .ed-title .dirty { color: #553404; }
-html[data-theme=light] .ed-tools { background: #edf1f7; border-bottom: 1px solid #d8dce3; }
+html[data-theme=light] .ed-tools button.on { background: #99b9e9; color: #111111; }
+html[data-theme=light] .ed-tools button.on:hover:not(:disabled) { background: #83a9e0; }
 html[data-theme=light] .ed-tools button { color: #232629; }
 html[data-theme=light] .ed-tools button:hover:not(:disabled) { background: #d2d8e3; }
 html[data-theme=light] .ed-tools button:disabled { color: #939ba5; }
-html[data-theme=light] .ed-tools .sep { background: #d8dce3; }
+html[data-theme=light] .ed-tools .sep { background: #aeb6c2; }
 html[data-theme=light] .ed-find { background: #e5eaf1; border-bottom: 1px solid #d8dce3; }
 html[data-theme=light] .ed-find input[type=text] { background: #fdfdff; border: 1px solid #c4cbd7; }
 html[data-theme=light] .ed-find label { color: #32363c; }
@@ -314,6 +315,31 @@ html[data-theme=light] .si-bad td { color: #891d33; }
 html[data-theme=light] .in-row b { color: #656b75; }
 html[data-theme=light] .in-run { background: #58a570; border-color: #2a8a4f; color: #111111; }
 html[data-theme=light] .in-run:hover { background: #359255; }
+html[data-theme=light] .sp-bad { text-decoration: underline wavy #ba1834; }
+html[data-theme=light] .nt-tools .nt-spell.on { background: #99b9e9; color: #111111; border-color: #6990c8; }
+html[data-theme=light] .ed-pv { border-left: calc(3 * var(--u)) solid #bfc5cf; background: #111111; }
+html[data-theme=light] .ed-pv iframe { background: #111111; }
+html[data-theme=light] #minibar { border-bottom: 1px solid #dfe4ee; }
+html[data-theme=light] #minibar .mini-item { background: #f6f9ff; }
+html[data-theme=light] #minibar .mini-item.t-green { color: #054417; }
+html[data-theme=light] #minibar .mini-item.t-yellow { color: #282200; }
+html[data-theme=light] #minibar .mini-item:hover { background: #e5ecf5; }
+html[data-theme=light] .du-path { color: #202224; background: #f5f7fd; border: 1px solid #bcc4d1; }
+html[data-theme=light] .du-sum { color: #372c00; }
+html[data-theme=light] .du-list { border: 1px solid #d0d7e2; background: #f5f7fd; }
+html[data-theme=light] .du-row { border-bottom: 1px solid #e0e5ef; }
+html[data-theme=light] .du-row:hover { background: #dbe3f2; }
+html[data-theme=light] .du-row.f { color: #575d66; }
+html[data-theme=light] .du-sz, html[data-theme=light] .du-pc { color: #32363c; }
+html[data-theme=light] .du-bar { background: #d8dfea; }
+html[data-theme=light] .du-chart path { stroke: #e6ebf3; }
+html[data-theme=light] .du-mid { fill: #d3d9e5; }
+html[data-theme=light] .du-mid:hover { fill: #c4cbd9; }
+html[data-theme=light] .du-c1 { fill: #372c00; }
+html[data-theme=light] .du-c2 { fill: #32363c; }
+html[data-theme=light] .du-tip { background: #fcfdffee; border: 1px solid #bcc4d1; }
+html[data-theme=light] .du-tip small { color: #656b75; }
+html[data-theme=light] .spin-dot { border: 2px solid #2950a0; }
 
 /* ---- aus tools/light-extra.css ---- */
 /* SPDX-License-Identifier: GPL-3.0-or-later
@@ -425,4 +451,11 @@ html[data-theme=light] .in-run { background: #1f9d55; border-color: #17803f; col
 html[data-theme=light] .si-bar i { background: #22b35e; }
 html[data-theme=light] .si-bar i.mid { background: #e8a317; }
 html[data-theme=light] .si-bar i.hi { background: #e5484d; }
+html[data-theme=light] #minibar .mini-item { background: #e6eaf0; }
+html[data-theme=light] #minibar .mini-item:hover { background: #dbe1ea; }
+html[data-theme=light] #minibar .mini-item.t-green { color: #1f8a3a; }
+html[data-theme=light] #minibar .mini-item.t-yellow { color: #9a6a00; }
+html[data-theme=light] .ed-pv iframe, html[data-theme=light] .ed-pv { background: #fff; }
+html[data-theme=light] .du-c1 { fill: #000; }
+html[data-theme=light] .du-sum { color: #000; }
 

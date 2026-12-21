@@ -88,6 +88,9 @@ const P = {
   clipboard: 'M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z',
   calc: 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5.97 4.06L14.09 6l1.41 1.41L16.91 6l1.06 1.06-1.41 1.41 1.41 1.41-1.06 1.06-1.41-1.4-1.41 1.41-1.06-1.06 1.41-1.41-1.41-1.42zm-6.78.66h5v1.5h-5v-1.5zM11.5 16h-2v2H8v-2H6v-1.5h2v-2h1.5v2h2V16zm6.5 1.25h-5v-1.5h5v1.5zm0-2.5h-5v-1.5h5v1.5z',
   key: 'M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z',
+  minimize: 'M6 19h12v2H6z',
+  spell: 'M12.45 16h2.09L9.43 3H7.57L2.46 16h2.09l1.12-3h5.64l1.14 3zm-6.02-5L8.5 5.48 10.57 11H6.43zm15.16.59-8.09 8.09L9.83 16l-1.41 1.41 5.09 5.09L23 13l-1.41-1.41z',
+  pie: 'M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z',
   power: 'M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7A6.995 6.995 0 0 1 7.58 6.58L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24"><path d="${P[name]}"/></svg>`;
@@ -349,6 +352,7 @@ class Pane {
         <button class="nbtn b-reload" title="${t('Neu laden (Strg+R)')}">${svg('refresh')}</button>
         <input class="pathbox" spellcheck="false" placeholder="/">
         <input class="filterbox" hidden placeholder="${t('Filtern – Enter = rekursiv suchen')}">
+        <button class="nbtn b-max" title="${t('Nur den Datei-Explorer zeigen (maximieren)')}">${svg(document.body.classList.contains('ex-max') ? 'fsexit' : 'fullscreen')}</button>
       </div>
       <div class="cols">
         <div data-k="name">${t('Name')}</div><div class="r" data-k="size" data-c="size">${t('Größe')}</div>
@@ -363,6 +367,7 @@ class Pane {
     $('.b-fwd', el).onclick = () => this.go(1);
     $('.b-up', el).onclick = () => this.up();
     $('.b-home', el).onclick = () => this.host && this.open('~');
+    $('.b-max', el).onclick = () => exMax();
     $('.b-reload', el).onclick = async (ev) => {
       if (!this.host) return;
       const b = ev.currentTarget;
@@ -795,6 +800,7 @@ const TOOLS = [
   { id: 'unpack', icon: 'unpack', label: t('Entpacken'), title: t('Archiv öffnen / entpacken (zip, tar, 7z, rar …)'), need: 'arch', run: () => { const p = AP(); const [e] = p.selected(); openArchive(p, e); } },
   '|',
   { id: 'search', icon: 'search', label: t('Suchen'), title: t('Filtern / Suchen (Strg+F)'), need: 'host', run: () => AP().toggleFilter() },
+  { id: 'du', icon: 'pie', label: t('Belegung'), title: t('Belegung: Speicherverbrauch der Ordner im aktuellen Verzeichnis als Ringdiagramm (wie Baobab)'), need: 'host', run: () => duWin() },
   { id: 'font', special: 'font' },
   { id: 'view', icon: 'grid', label: t('Ansicht'), title: t('Liste / Kacheln'), run: () => { const p = AP(); p.view = p.view === 'grid' ? 'list' : 'grid'; p.persist(); p.render(); updateUI(); } },
   { id: 'hidden', icon: 'eye', label: t('Versteckte'), title: t('Versteckte Dateien anzeigen (Strg+H)'), run: () => { const p = AP(); p.hidden = !p.hidden; p.persist(); p.render(); updateUI(); } },
@@ -1330,10 +1336,8 @@ function openEditor(p, e, text) {
   bg.innerHTML = `<div class="ed">
     <div class="ed-head">
       <button class="eb" data-a="close" title="${t('Schließen (Esc)')}">${svg('close')}</button>
+      <button class="eb" data-a="min" title="${t('Minimieren (Alt+M)')}">${svg('minimize')}</button>
       <div class="ed-title"><span class="nm"></span><small></small></div>
-      <button class="eb" data-a="fs" data-fs>${svg('fullscreen')}</button>
-      <button class="eb" data-a="menu" title="${t('Menü')}">${svg('vmore')}</button>
-    </div>
     <div class="ed-tools">
       ${tb('open', 'open', t('Datei öffnen (Strg+O)'))}${tb('recent', 'history', t('Zuletzt geöffnet'))}${tb('save', 'save', t('Speichern (Strg+S)'))}${tb('saveas', 'saveas', t('Speichern unter … (Strg+Umschalt+S)'))}${tb('print', 'print', t('Drucken (Strg+P)'))}
       <div class="sep"></div>
@@ -1346,6 +1350,11 @@ function openEditor(p, e, text) {
       ${tb('note', 'note', t('Notizen'))}
       <div class="sep"></div>
       <span class="ed-runbox">${tb('run', 'play', t('Skript starten (F5)'))}${tb('stop', 'stop', t('Skript abbrechen (Umschalt+F5)'))}</span>
+      <div class="sep"></div>
+      ${tb('spell', 'spell', t('Rechtschreibprüfung an/aus'))}<span class="ed-pvbox">${tb('preview', 'eye', t('HTML-Vorschau an/aus'))}</span>
+    </div>
+      <button class="eb" data-a="fs" data-fs>${svg('fullscreen')}</button>
+      <button class="eb" data-a="menu" title="${t('Menü')}">${svg('vmore')}</button>
     </div>
     <div class="ed-find" hidden>
       <input type="text" class="f-q" placeholder="${t('Suchen')}" spellcheck="false">
@@ -1359,9 +1368,10 @@ function openEditor(p, e, text) {
     <div class="ed-body">
       <div class="ed-gutter"><div class="gi"></div></div>
       <div class="ed-main">
-        <div class="ed-layer"><div class="li"><div class="ed-curline"></div><pre class="ed-hl"></pre></div></div>
+        <div class="ed-layer"><div class="li"><div class="ed-curline"></div><pre class="ed-hl"></pre><pre class="ed-sp"></pre></div></div>
         <textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
       </div>
+      <div class="ed-pv" hidden><iframe sandbox="allow-scripts allow-forms allow-modals allow-popups" referrerpolicy="no-referrer"></iframe></div>
     </div>
     <div class="ed-run" hidden>
       <div class="ed-run-head"><span class="ed-run-dot"></span><b class="ed-run-title"></b><span class="sp"></span>
@@ -1374,7 +1384,7 @@ function openEditor(p, e, text) {
       <span class="mut">${t('Größe')}</span><input type="range" min="10" max="32" value="${size}"><span class="szv">${size}px</span></div>
   </div>`;
   $('#areaRoot').appendChild(bg);
-  const ed = $('.ed', bg), ta = $('textarea', bg), hl = $('.ed-hl', bg), li = $('.li', bg), cur = $('.ed-curline', bg);
+  const ed = $('.ed', bg), ta = $('textarea', bg), hl = $('.ed-hl', bg), li = $('.li', bg), cur = $('.ed-curline', bg), spl = $('.ed-sp', bg);
   const gut = $('.ed-gutter', bg), gi = $('.gi', bg), findBar = $('.ed-find', bg), fq = $('.f-q', bg), fr = $('.f-r', bg);
   ta.value = text;
   let big = text.length > 300000;
@@ -1383,7 +1393,7 @@ function openEditor(p, e, text) {
   const lineH = () => Math.round(zsize() * 1.9);
   const applySize = () => {
     const lh = lineH(), fs = zsize();
-    [hl, ta].forEach((x) => { x.style.fontSize = fs + 'px'; x.style.lineHeight = lh + 'px'; });
+    [hl, ta, spl].forEach((x) => { x.style.fontSize = fs + 'px'; x.style.lineHeight = lh + 'px'; });
     gi.style.fontSize = fs + 'px'; gi.style.lineHeight = lh + 'px';
     cur.style.height = lh + 'px';
     $('.szv', bg).textContent = size + 'px';
@@ -1426,14 +1436,66 @@ function openEditor(p, e, text) {
     li.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
     gi.style.transform = `translateY(${-ta.scrollTop}px)`;
   };
-  const renderAll = () => { renderHL(); updCursor(); sync(); };
+  const renderAll = () => { renderHL(); spRender(); updCursor(); sync(); };
   const setDirty = (v) => { dirty = v; $('.nm', bg).innerHTML = esc(file.name) + (v ? ' <span class="dirty">●</span>' : ''); };
   const canRun = () => !!RUN_LANGS[lang] && !isRc(hid);
+  const isHtml = () => /\.x?html?$/i.test(file.name);
+  // HTML-Vorschau rechts (abgeschotteter Rahmen; Bilder/CSS neben der Datei über /api/pv/<kennwort>/…)
+  const PV = { on: false, tok: null, tokKey: '', timer: 0 };
+  const pvBox = $('.ed-pv', bg), pvFrame = $('.ed-pv iframe', bg);
+  const pvUpdate = async () => {
+    if (!PV.on) return;
+    let html = ta.value, base = '';
+    if (file.full) {
+      const key = hid + '\n' + file.full;
+      if (!PV.tok || PV.tokKey !== key) {
+        try { const r = await api('pvtoken', { json: { host: hid, path: file.full } }); PV.tok = r; PV.tokKey = key; }
+        catch (err) { PV.tok = null; }
+      }
+      if (PV.tok) {
+        const root = PV.tok.root.replace(/\/+$/, '');
+        const rel = dirname(file.full).slice(root.length).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+        base = new URL(`api/pv/${PV.tok.token}/${rel ? rel + '/' : ''}`, location.href).href;
+      }
+    }
+    if (base) {
+      const tag = `<base href="${esc(base)}">`;
+      html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
+    }
+    pvFrame.srcdoc = html;
+  };
+  const pvToggle = (on = !PV.on) => {
+    PV.on = on;
+    pvBox.hidden = !on;
+    $('[data-a=preview]', bg).classList.toggle('on', on);
+    if (on) pvUpdate(); else pvFrame.srcdoc = '';
+    renderAll();
+  };
+  // Rechtschreibprüfung: rote Wellenlinien in einer eigenen Ebene über dem Text
+  const SP = { on: LS.get('edSpell', false), timer: 0, words: [] };
+  const spText = () => (/\.(x?html?|xml|svg)$/i.test(file.name) ? spellMaskHtml(ta.value) : ta.value);
+  const spRender = () => { spl.innerHTML = SP.on && !big ? spellHtml(ta.value, SP.words) + '\n ' : ''; };
+  const spRun = async () => {
+    if (!SP.on || big) { SP.words = []; spRender(); return; }
+    SP.words = await spellRun(spText());
+    spRender();
+  };
+  const spSchedule = () => { clearTimeout(SP.timer); if (SP.on) SP.timer = setTimeout(spRun, 450); };
+  const spToggle = () => {
+    SP.on = !SP.on; LS.set('edSpell', SP.on);
+    $('[data-a=spell]', bg).classList.toggle('on', SP.on);
+    spellPrep(ta, SP.on);
+    spRun();
+  };
   // Kopf, Sprache und Start-Knöpfe an die aktuelle Datei anpassen
   const showFile = () => {
     $('.ed-title small', bg).textContent = `${hostById(hid)?.name || hid}: ${file.full || t('noch nicht gespeichert')}`;
     $('.ed-lang', bg).textContent = lang === 'conf' ? t('Text') : lang.toUpperCase();
     $('.ed-runbox', bg).hidden = !canRun();
+    $('.ed-pvbox', bg).hidden = !isHtml();
+    if (!isHtml() && PV.on) pvToggle(false);
+    PV.tok = null;
+    if (PV.on) pvUpdate();
     setDirty(dirty);
   };
 
@@ -1443,8 +1505,11 @@ function openEditor(p, e, text) {
     if (findHits.length) runFind(false);
     clearTimeout(hlTimer);
     if (big) hlTimer = setTimeout(renderHL, 150); else renderHL();
+    if (SP.on) { SP.words = spellShift(SP.words, spText()); spRender(); spSchedule(); }
+    if (PV.on) { clearTimeout(PV.timer); PV.timer = setTimeout(pvUpdate, 500); }
     updCursor(); sync();
   });
+  ta.addEventListener('contextmenu', (ev) => spellMenu(ev, ta, SP.on ? SP.words : [], () => spRun()));
   ta.addEventListener('scroll', sync);
   ['keyup', 'click', 'select', 'focus'].forEach((ev) => ta.addEventListener(ev, updCursor));
   document.addEventListener('selectionchange', () => { if (document.activeElement === ta) updCursor(); });
@@ -1472,7 +1537,7 @@ function openEditor(p, e, text) {
     ta.value = d.text;
     big = d.text.length > 300000;
     dirty = false; lastLines = -1;
-    showFile(); renderAll();
+    SP.words = []; showFile(); renderAll(); spRun();
     ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; ta.scrollLeft = 0;
     updCursor(); sync();
   };
@@ -1593,6 +1658,8 @@ function openEditor(p, e, text) {
     if (RUN.ws) { try { RUN.ws.close(); } catch { /* */ } }
     if (RUN.term) RUN.term.dispose();
     if (bg.classList.contains('fs-on')) fsToggle(bg, null, false);
+    clearTimeout(SP.timer); clearTimeout(PV.timer);
+    miniDrop(bg);
     bg.remove();
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('sfc-zoom', onZoom);
@@ -1677,7 +1744,8 @@ function openEditor(p, e, text) {
   const menu = (ev, items) => popMenu(ev, items);
   const actions = {
     close, save: () => save(), find: openFind, open: openDlg, recent: recentMenu, saveas: saveAs, print,
-    run: runStart, stop: runStop, runclose: runClose, fs: () => fsToggle(bg, null), fclose: closeFind, fnext: () => step(1), fprev: () => step(-1), frep: replaceOne, frepall: replaceAll,
+    run: runStart, stop: runStop, runclose: runClose, fs: () => fsToggle(bg, null),
+    min: () => miniAdd(bg, file.name, 'edit', 't-green', () => ta.focus()), spell: spToggle, preview: () => pvToggle(), fclose: closeFind, fnext: () => step(1), fprev: () => step(-1), frep: replaceOne, frepall: replaceAll,
     undo: () => exec('undo'), redo: () => exec('redo'),
     note: () => notesDialog({ text: ta.value.slice(ta.selectionStart, ta.selectionEnd) }),
     copy: () => { exec('copy'); }, cut: () => { exec('cut'); }, paste, selall: () => { ta.focus(); ta.select(); updCursor(); },
@@ -1700,7 +1768,10 @@ function openEditor(p, e, text) {
         try { const d = await api('read?' + qs({ host: hid, path: file.full })); ta.focus(); ta.select(); document.execCommand('insertText', false, d.text); setDirty(false); } catch (err) { toast(err.message, 'err'); }
       }],
       ['download', t('Herunterladen'), () => { const a = document.createElement('a'); a.href = 'api/download?' + qs({ host: hid, path: file.full }); a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }]] : []),
+      ...(isHtml() ? [['eye', t('HTML-Vorschau an/aus'), () => pvToggle()]] : []),
+      ['spell', t('Rechtschreibprüfung an/aus'), spToggle],
       ['fullscreen', t('Vollbild ein/aus'), () => fsToggle(bg, null)],
+      ['minimize', t('Minimieren'), actions.min, 'Alt+M'],
       '-',
       ['close', t('Schließen'), close, 'Esc'],
     ]),
@@ -1710,8 +1781,9 @@ function openEditor(p, e, text) {
   $('input[type=range]', bg).oninput = (ev) => { size = +ev.target.value; applySize(); };
 
   const onKey = (ev) => {
+    if (bg.hidden || bg !== areaTop()) return;                  // minimiert oder ein anderes Fenster liegt darüber
     if ($('#ctxmenu') && !$('#ctxmenu').hidden && ev.key === 'Escape') { hideCtx(); ev.stopPropagation(); return; }
-    if (document.querySelector('.modal-bg, .nt-bg')) return;   // Dialog/Notizen darüber (z. B. Gehe zu Zeile)
+    if (document.querySelector('.modal-bg')) return;   // Dialog darüber (z. B. Gehe zu Zeile)
     if (ev.target.closest && ev.target.closest('.tm-bg')) return; // Tasten im Terminal gehören dem Terminal
     const c = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
     const inRun = !!(ev.target.closest && ev.target.closest('.ed-run'));
@@ -1765,6 +1837,8 @@ function openEditor(p, e, text) {
   showFile();
   runState(false);
   fsButtons();
+  $('[data-a=spell]', bg).classList.toggle('on', SP.on);
+  if (SP.on) { spellPrep(ta, true); spRun(); }
   ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
   updCursor();
 }
@@ -2105,11 +2179,139 @@ window.addEventListener('blur', hideCtx);
 // Klassischer Notizzettel: schwarz auf gelb als Vorgabe, Schriftgröße und Farben je Notiz.
 // „Verschlüsselt“ = der Text wird auf dem Server mit einem eigenen Passwort verschlüsselt
 // gespeichert (das Passwort selbst wird nicht gespeichert, nur hier im Fenster gemerkt).
+// ------------------------------------------------------------------ Rechtschreibprüfung (Editor, Notizen)
+// Der Server prüft mit hunspell/aspell (Sprache: Config → Allgemein); Ergebnisse je Wort im Speicher.
+// Ohne Wörterbuch auf dem Server (oder Einstellung „Browser“) prüft der Browser selbst.
+const SPELL = { lang: null, langs: [], cache: new Map(), ignore: new Set(), busy: null };
+async function spellInit(force = false) {
+  if (SPELL.lang !== null && !force) return SPELL.lang;
+  try { const d = await api('spell/langs'); SPELL.langs = d.langs; if (d.lang !== SPELL.lang) SPELL.cache.clear(); SPELL.lang = d.lang || 'browser'; }
+  catch { SPELL.lang = 'browser'; }
+  return SPELL.lang;
+}
+// Wörter im Text (ohne Bezeichner, Dateinamen, GROSSBUCHSTABEN, camelCase, Zahlen)
+function spellTokens(text) {
+  const out = [];
+  const rx = /\p{L}[\p{L}\p{M}'’-]*/gu;
+  let m;
+  while ((m = rx.exec(text)) && out.length < 50000) {
+    let w = m[0].replace(/['’-]+$/, '');
+    const a = m.index, b = a + w.length;
+    if (w.length < 2 || w.length > 60) continue;
+    const pv = text[a - 1] || ' ', nx = text[b] || ' ', nx2 = text[b + 1] || ' ';
+    if (/[\w@/\\$&#%]/.test(pv) || /[\w@/\\$&#%]/.test(nx)) continue;
+    if (pv === '.' && /\w/.test(text[a - 2] || '')) continue;
+    if (nx === '.' && /\w/.test(nx2)) continue;
+    if (w === w.toUpperCase() || /\p{Ll}\p{Lu}/u.test(w) || /^\p{Lu}{2}/u.test(w)) continue;
+    out.push({ w, a, b });
+  }
+  return out;
+}
+// HTML/XML: Tags, Kommentare, <script>/<style> und &Entitäten nicht prüfen (Positionen bleiben gleich)
+const spellMaskHtml = (text) => text.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->|<[^>]*>|&#?\w+;/gi, (m) => m.replace(/[^\n]/g, ' '));
+const spellBad = (w) => !SPELL.ignore.has(w) && Array.isArray(SPELL.cache.get(w));
+function spellMarks(text) { return spellTokens(text).filter((x) => spellBad(x.w)); }
+const spellShift = (_old, text) => spellMarks(text);
+// Unbekannte Wörter prüfen lassen, danach die Fehlerstellen liefern.
+async function spellRun(text) {
+  const lang = await spellInit();
+  if (lang === 'browser') return [];
+  const todo = [...new Set(spellTokens(text).map((x) => x.w))].filter((w) => !SPELL.cache.has(w));
+  for (let i = 0; i < todo.length; i += 3000) {
+    const part = todo.slice(i, i + 3000);
+    try {
+      const r = await api('spell', { json: { lang, words: part } });
+      part.forEach((w) => SPELL.cache.set(w, r.bad[w] || null));
+    } catch (err) { statusFlash(err.message, 'err'); return []; }
+  }
+  return spellMarks(text);
+}
+function spellHtml(text, marks) {
+  let out = '', last = 0;
+  for (const m of marks) { out += esc(text.slice(last, m.a)) + `<span class="sp-bad">${esc(text.slice(m.a, m.b))}</span>`; last = m.b; }
+  return out + esc(text.slice(last));
+}
+// Browser-Prüfung als Ersatz (Sprache per lang-Attribut; Chrome nimmt dafür seine eigenen Einstellungen)
+async function spellPrep(ta, on) {
+  const lang = await spellInit();
+  ta.spellcheck = !!on && lang === 'browser';
+  ta.lang = on && lang !== 'browser' ? lang.replace('_', '-') : LANG;
+}
+// Rechtsklick auf ein rot unterstrichenes Wort: Vorschläge, ins Wörterbuch, ignorieren.
+function spellMenu(ev, ta, marks, after) {
+  if (!marks.length) return;
+  const pos = ta.selectionStart;
+  const m = marks.find((x) => pos >= x.a && pos <= x.b);
+  if (!m || ta.value.slice(m.a, m.b) !== m.w) return;
+  ev.preventDefault();
+  const sugg = SPELL.cache.get(m.w) || [];
+  const put = (s) => { ta.focus(); ta.setSelectionRange(m.a, m.b); document.execCommand('insertText', false, s); };
+  popMenu(ev, [
+    ...(sugg.length ? sugg.map((s) => ['spell', s, () => put(s)]) : [['spell', t('Keine Vorschläge'), () => {}]]),
+    '-',
+    ['plus', t('„{w}“ ins Wörterbuch', { w: m.w }), async () => {
+      try { await api('spell/add', { json: { word: m.w } }); SPELL.cache.set(m.w, null); after(); toast(t('Ins Wörterbuch aufgenommen'), 'ok'); }
+      catch (err) { toast(err.message, 'err'); }
+    }],
+    ['eye', t('Ignorieren (bis zum Neuladen)'), () => { SPELL.ignore.add(m.w); after(); }],
+  ]);
+}
+
+// ------------------------------------------------------------------ Minimieren (Editor, Notizen)
+// Minimierte Fenster erscheinen links oben in der Seitenleiste (über den Rechnern); Klick oder Alt+M holt sie zurück.
+const MINI = { list: [] };
+const areaTop = () => [...$('#areaRoot').children].reverse().find((c) => !c.hidden) || null;
+function areaSync() { $('#areaRoot').classList.toggle('idle', !areaTop()); }
+function miniRender() {
+  const box = $('#minibar');
+  box.innerHTML = '';
+  MINI.list.forEach((m) => {
+    const b = document.createElement('button');
+    b.className = 'side-item mini-item ' + (m.cls || '');
+    b.title = t('Wiederherstellen (Alt+M)');
+    b.innerHTML = `${svg(m.icon)}<span class="hn">${esc(m.label)}</span>`;
+    b.onclick = () => miniRestore(m.bg);
+    box.appendChild(b);
+  });
+  box.hidden = !MINI.list.length;
+  areaSync();
+}
+function miniAdd(bg, label, icon, cls, onRestore) {
+  if (bg.hidden) return;
+  if (bg.classList.contains('fs-on')) fsToggle(bg, null, false);
+  hideCtx();
+  bg.hidden = true;
+  MINI.list.push({ bg, label, icon, cls, onRestore });
+  miniRender();
+  if (bg.contains(document.activeElement)) document.activeElement.blur();
+}
+function miniRestore(bg) {
+  const m = MINI.list.find((x) => x.bg === bg);
+  if (!m) return;
+  MINI.list = MINI.list.filter((x) => x !== m);
+  // Terminal über die ganze Breite verdeckt den Bereich → angedockt zeigen
+  if (TERM.el && !TERM.el.hidden) {
+    if (TERM.el.classList.contains('fs-on')) fsToggle(TERM.el, null, false);
+    if (TERM.mode === 'max') { TERM.mode = 'dock'; LS.set('tmMode2', 'dock'); termLayout(); }
+  }
+  bg.hidden = false;
+  $('#areaRoot').appendChild(bg);      // nach oben legen
+  miniRender();
+  if (m.onRestore) setTimeout(m.onRestore, 0);
+}
+function miniDrop(bg) { const n = MINI.list.length; MINI.list = MINI.list.filter((x) => x.bg !== bg); if (n !== MINI.list.length) miniRender(); }
+// Alt+M: oberstes Fenster minimieren – ist keins offen, das zuletzt minimierte zurückholen.
+function miniHotkey() {
+  const top = areaTop();
+  if (top && $('#areaRoot').getClientRects().length) { const b = $('[data-a=min]', top); if (b) b.click(); }
+  else if (MINI.list.length) miniRestore(MINI.list[MINI.list.length - 1].bg);
+}
+
 const NOTE_DEF = { fg: '#000000', bg: '#ffeb3b', size: 18 };
 const NOTE_PRESETS = [['#000000', '#ffeb3b'], ['#ffeb3b', '#000000'], ['#000000', '#ffffff'], ['#ffffff', '#1e1e1e'], ['#000000', '#a5d6a7'], ['#000000', '#90caf9'], ['#000000', '#f48fb1']];
 
 async function notesDialog(opts = {}) {
-  if ($('.nt-bg')) return;
+  if ($('.nt-bg')) { if ($('.nt-bg').hidden) miniRestore($('.nt-bg')); return; }
   let notes = [];
   let cur = null;          // aktuell bearbeitete Notiz (Kopie mit text/pw)
   let dirty = false;
@@ -2117,6 +2319,7 @@ async function notesDialog(opts = {}) {
   bg.className = 'nt-bg';
   bg.innerHTML = `<div class="nt">
     <div class="nt-head">${svg('note').replace('<svg', '<svg style="width:22px;height:22px;fill:#ffeb3b"')}<h2>${t('Notizen')}</h2><span class="sp"></span>
+      <button class="btn nt-fs" data-a="min" title="${t('Minimieren (Alt+M)')}">${svg('minimize')}</button>
       <button class="btn nt-fs" data-a="fs" data-fs>${svg('fullscreen')}</button>
       <button class="btn" data-a="close" title="${t('Schließen (Esc)')}">✕</button></div>
     <div class="nt-wrap">
@@ -2129,9 +2332,11 @@ async function notesDialog(opts = {}) {
           <label title="${t('Hintergrundfarbe')}">${t('Hintergrund')} <input type="color" class="n-bg"></label>
           <span class="presets">${NOTE_PRESETS.map(([f, b]) => `<button data-fg="${f}" data-bg="${b}" style="color:${f};background:${b}" title="${f} / ${b}">A</button>`).join('')}</span>
           <label title="${t('Text mit eigenem Passwort verschlüsselt speichern')}"><input type="checkbox" class="n-enc"> ${svg('lock').replace('<svg', '<svg class="lk"')} ${t('Verschlüsselt')}</label>
+          <button class="btn nt-spell" data-a="spell" title="${t('Rechtschreibprüfung an/aus')}">${svg('spell')}</button>
         </div>
         <div class="nt-area">
           <textarea spellcheck="false"></textarea>
+          <div class="nt-sp"></div>
           <div class="nt-lock" hidden><form><div class="big">${svg('lock')}</div><div>${t('Diese Notiz ist verschlüsselt.')}</div>
             <input type="password" class="txt n-pw" placeholder="${t('Passwort')}" autocomplete="off"><button class="btn primary" type="submit">${t('Öffnen')}</button></form></div>
           <div class="nt-empty">${t('Noch keine Notiz – „+ Neue Notiz“ anlegen.')}</div>
@@ -2144,11 +2349,31 @@ async function notesDialog(opts = {}) {
   $('#areaRoot').appendChild(bg);
   const ta = $('textarea', bg), title = $('.n-title', bg), fg = $('.n-fg', bg), bgc = $('.n-bg', bg), enc = $('.n-enc', bg);
   const lock = $('.nt-lock', bg), empty = $('.nt-empty', bg), list = $('.items', bg), st = $('.st', bg);
+  // Rechtschreibprüfung: Spiegel-Ebene über dem Textfeld mit roten Wellenlinien
+  const spl = $('.nt-sp', bg);
+  const SP = { on: LS.get('ntSpell', true), timer: 0, words: [] };
+  const spRender = () => {
+    if (!SP.on || ta.disabled) { spl.innerHTML = ''; return; }
+    spl.style.width = ta.clientWidth + 'px';
+    spl.innerHTML = spellHtml(ta.value, SP.words) + '\n ';
+    spl.scrollTop = ta.scrollTop;
+  };
+  const spRun = async () => { SP.words = SP.on && !ta.disabled ? await spellRun(ta.value) : []; spRender(); };
+  const spToggle = () => {
+    SP.on = !SP.on; LS.set('ntSpell', SP.on);
+    $('[data-a=spell]', bg).classList.toggle('on', SP.on);
+    spellPrep(ta, SP.on);
+    spRun();
+  };
+  ta.addEventListener('scroll', () => { spl.scrollTop = ta.scrollTop; });
+  ta.addEventListener('contextmenu', (ev) => spellMenu(ev, ta, SP.on ? SP.words : [], () => spRun()));
+  new ResizeObserver(() => spRender()).observe(ta);
 
   const setDirty = (v) => { dirty = v; st.innerHTML = v ? `<span class="dirty">● ${t('nicht gespeichert')}</span>` : (cur && cur.mtime ? t('Gespeichert {d}', { d: new Date(cur.mtime * 1000).toLocaleString(LOC) }) : ''); };
   const applyLook = () => {
     if (!cur) return;
     Object.assign(ta.style, { color: cur.fg, background: cur.bg, caretColor: cur.fg, fontSize: Math.round(cur.size * ZF()) + 'px' });
+    spl.style.fontSize = ta.style.fontSize;
     fg.value = cur.fg; bgc.value = cur.bg; $('.n-szv', bg).textContent = cur.size;
   };
   const renderList = () => {
@@ -2162,13 +2387,14 @@ async function notesDialog(opts = {}) {
     lock.hidden = !locked;
     ta.disabled = !cur || locked;
     [title, fg, bgc, enc].forEach((x) => (x.disabled = !cur));
-    if (!cur) { ta.value = ''; title.value = ''; setDirty(false); renderList(); return; }
+    if (!cur) { ta.value = ''; title.value = ''; setDirty(false); renderList(); spRender(); return; }
     title.value = cur.title || '';
     enc.checked = !!cur.enc;
     ta.value = locked ? '' : cur.text;
     applyLook();
     setDirty(dirty);
     renderList();
+    SP.words = []; spRender(); spRun();
     if (locked) setTimeout(() => $('.n-pw', bg).focus(), 0); else ta.focus();
   };
   const leaveOk = () => !dirty || window.confirm(t('Ungespeicherte Änderungen verwerfen?'));
@@ -2221,11 +2447,14 @@ async function notesDialog(opts = {}) {
   const close = () => {
     if (!leaveOk()) return;
     if (bg.classList.contains('fs-on')) fsToggle(bg, null, false);
+    clearTimeout(SP.timer);
+    miniDrop(bg);
     bg.remove();
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('sfc-zoom', applyLook);
   };
   const onKey = (ev) => {
+    if (bg.hidden || bg !== areaTop()) return;                     // minimiert oder Editor darüber
     if (document.querySelector('.modal-bg')) return;
     if (ev.target.closest && ev.target.closest('.tm-bg')) return;   // Tasten im Terminal gehören dem Terminal
     const c = ev.ctrlKey || ev.metaKey;
@@ -2243,15 +2472,21 @@ async function notesDialog(opts = {}) {
       cur.text = r.text; cur.pw = pw; $('.n-pw', bg).value = ''; show();
     } catch (err) { toast(err.message, 'err'); $('.n-pw', bg).select(); }
   };
-  ta.addEventListener('input', () => setDirty(true));
+  ta.addEventListener('input', () => {
+    setDirty(true);
+    if (SP.on) { SP.words = spellShift(SP.words, ta.value); spRender(); clearTimeout(SP.timer); SP.timer = setTimeout(spRun, 450); }
+  });
   title.addEventListener('input', () => setDirty(true));
   enc.addEventListener('change', () => { if (!enc.checked) cur.pw = ''; setDirty(true); });
   fg.addEventListener('input', () => { cur.fg = fg.value; applyLook(); setDirty(true); });
   bgc.addEventListener('input', () => { cur.bg = bgc.value; applyLook(); setDirty(true); });
   $('.presets', bg).querySelectorAll('button').forEach((b) => (b.onclick = () => { if (!cur) return; cur.fg = b.dataset.fg; cur.bg = b.dataset.bg; applyLook(); setDirty(true); }));
   $('.nt-tools .fsz', bg).querySelectorAll('button').forEach((b) => (b.onclick = () => { if (!cur) return; cur.size = Math.max(8, Math.min(72, cur.size + 2 * b.dataset.d)); applyLook(); setDirty(true); }));
-  const actions = { close, new: () => newNote(), save, del, fs: () => fsToggle(bg, null) };
+  const actions = { close, new: () => newNote(), save, del, fs: () => fsToggle(bg, null), spell: spToggle,
+    min: () => miniAdd(bg, (cur && cur.title) || t('Notizen'), 'note', 't-yellow', () => { if (!ta.disabled) ta.focus(); }) };
   fsButtons();
+  $('[data-a=spell]', bg).classList.toggle('on', SP.on);
+  spellPrep(ta, SP.on);
   bg.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => actions[b.dataset.a]()));
 
   try { notes = (await api('notes')).notes; } catch (err) { toast(err.message, 'err'); }
@@ -2281,32 +2516,37 @@ async function quitApp() {
 // e.code statt e.key, damit es auch bei anderem Tastenlayout passt; AltGr (= Strg+Alt) bleibt frei.
 document.addEventListener('keydown', (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.getModifierState && e.getModifierState('AltGraph'))) return;
-  if (e.code !== 'KeyE' && e.code !== 'KeyN') return;
+  if (e.code !== 'KeyE' && e.code !== 'KeyN' && e.code !== 'KeyM') return;
   if ($('#modalRoot').children.length || $('.login') || !S.hosts.length) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   if (e.repeat) return;
-  const notes = $('.nt-bg'), ed = $('.ed-bg');
+  if (e.code === 'KeyM') { miniHotkey(); return; }
+  const notes = $('.nt-bg'), ed = [...document.querySelectorAll('#areaRoot > .ed-bg')].pop();
+  if (e.code === 'KeyN' && notes && notes.hidden) { miniRestore(notes); return; }
+  if (e.code === 'KeyE' && ed && ed.hidden && !(notes && !notes.hidden)) { miniRestore(ed); return; }
   // Terminal über die ganze Breite/Vollbild verdeckt den Bereich → Explorer-Seite wieder zeigen
   const showArea = () => {
     if (!TERM.el || TERM.el.hidden) return;
     if (TERM.el.classList.contains('fs-on')) fsToggle(TERM.el, null, false);
     if (TERM.mode === 'max') { TERM.mode = 'dock'; LS.set('tmMode2', 'dock'); termLayout(); }
   };
-  const hiddenArea = !$('#areaRoot').getClientRects().length && $('#areaRoot').children.length > 0;
+  const hiddenArea = !$('#areaRoot').getClientRects().length && !!areaTop();
   showArea();
   if (e.code === 'KeyN') {
     if (!notes) notesDialog();
     else if (!hiddenArea) $('[data-a=close]', notes).click();
   } else {
-    if (notes) { $('[data-a=close]', notes).click(); if ($('.nt-bg')) return; }   // Nutzer wollte nicht verwerfen
+    const ntOpen = notes && !notes.hidden;
+    if (ntOpen) { $('[data-a=close]', notes).click(); if ($('.nt-bg') && !$('.nt-bg').hidden) return; }   // Nutzer wollte nicht verwerfen
     if (!ed) editorNew();
-    else if (!notes && !hiddenArea) $('[data-a=close]', ed).click();
+    else if (ed.hidden) miniRestore(ed);
+    else if (!ntOpen && !hiddenArea) $('[data-a=close]', ed).click();
     else $('textarea', ed).focus();
   }
 }, true);
 document.addEventListener('keydown', (e) => {
-  if ($('#modalRoot').children.length || $('#areaRoot').children.length || $('.login')) return;
+  if ($('#modalRoot').children.length || areaTop() || $('.login')) return;
   if (TERM.el && !TERM.el.hidden && (TERM.mode === 'max' || e.target.closest('.tm-bg'))) return;
   const t = e.target;
   if (t.closest && t.closest('.fw')) return;
@@ -2870,6 +3110,11 @@ async function configDialog(selectId, startTab) {
             <div class="field" style="flex:1"><label>${t('Eigener Name, z. B. „Mein Heimnetz“ (leer = SSH File Copy)')}</label><input name="brand" maxlength="40" value="${esc($('#brandName').textContent === BRAND_DEF ? '' : $('#brandName').textContent)}" placeholder="SSH File Copy"></div>
             <div class="field" style="flex:none"><button class="btn primary" data-a="brand">${t('Übernehmen')}</button></div>
           </div>
+          <h3 style="margin-top:26px">${t('Rechtschreibprüfung (Editor und Notizen)')}</h3>
+          <div class="frow" style="align-items:flex-end">
+            <div class="field" style="flex:1"><label>${t('Sprache / Wörterbuch')}</label><select name="spell"><option value="">${t('lade …')}</option></select></div>
+          </div>
+          <p class="hint sp-hint">${t('Ein- und ausschalten mit dem ABC-Knopf in der Leiste von Editor bzw. Notizen. Geprüft wird auf dem Server mit hunspell oder aspell; „Browser“ nutzt die Prüfung des Browsers.')}</p>
           <h3 style="margin-top:26px">${t('Design')}</h3>
           <div class="radio-row" style="margin-top:8px">
             <label><input type="radio" name="theme" value="dark" ${THEME.pref === 'dark' ? 'checked' : ''}> ${t('Dunkel')}</label>
@@ -2893,6 +3138,18 @@ async function configDialog(selectId, startTab) {
           catch (e) { toast(e.message, 'err'); }
         };
         $('[data-a=brand]', root).onclick = saveBrand;
+        api('spell/langs').then((d) => {
+          const sel = $('[name=spell]', root);
+          if (!sel) return;
+          const auto = t('Automatisch') + (d.lang && d.lang !== 'browser' ? ` (${d.lang})` : '');
+          sel.innerHTML = `<option value="">${esc(auto)}</option>` + d.langs.map((l) => `<option value="${esc(l)}">${esc(l)} – ${esc(d.engines[l])}</option>`).join('') + `<option value="browser">${t('Browser (eingebaute Prüfung)')}</option>`;
+          sel.value = d.setting || '';
+          if (!d.langs.length) $('.sp-hint', root).insertAdjacentHTML('beforeend', ' <b>' + t('Auf dem Server ist kein Wörterbuch installiert (z. B. apt install hunspell hunspell-de-de).') + '</b>');
+          sel.onchange = async () => {
+            try { await api('settings', { json: { spell_lang: sel.value } }); await spellInit(true); toast(t('Gespeichert'), 'ok'); }
+            catch (e) { toast(e.message, 'err'); }
+          };
+        }).catch(() => {});
         root.querySelectorAll('input[name=tbtext]').forEach((r) => (r.onchange = () => { LS.set('tbText', r.value === '1'); applyTbLayout(); }));
         root.querySelectorAll('input[name=tbcols]').forEach((r) => (r.onchange = () => { LS.set('tbCols', +r.value); applyTbLayout(); }));
         root.querySelectorAll('input[name=lang]').forEach((r) => (r.onchange = async () => {
@@ -3538,6 +3795,7 @@ const HELP_TOOLS = {
   download: ['Lädt die Auswahl auf den eigenen PC; Ordner kommen als .tar.gz.', 'Downloads the selection to your PC; folders come as .tar.gz.'],
   pack: ['Erstellt aus der Auswahl ein Archiv: tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst oder tar. Formate, deren Programm auf dem Rechner fehlt, sind ausgegraut.', 'Creates an archive from the selection: tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst or tar. Formats whose program is missing on the host are greyed out.'],
   unpack: ['Öffnet das markierte Archiv: Inhalt ansehen, einzelne Dateien anzeigen, ganz oder teilweise entpacken.', 'Opens the selected archive: browse the contents, view single files, extract all or part of it.'],
+  du: ['Belegung wie Baobab: ermittelt mit du (3 Ebenen tief, nur dieses Dateisystem) die Größe aller Ordner unter dem aktuellen Ordner und zeigt sie als Liste mit Balken und als Ringdiagramm. Klick auf einen Ring/Eintrag geht hinein, Klick in die Mitte oder ↑ wieder hinaus, Doppelklick öffnet den Ordner im Explorer.', 'Disk usage like Baobab: uses du (3 levels deep, this file system only) to determine the size of all folders below the current folder and shows them as a list with bars and as a ring chart. Click a ring/entry to go in, click the centre or ↑ to go out, double-click opens the folder in the explorer.'],
   search: ['Filtert die Liste beim Tippen; Enter sucht rekursiv in allen Unterordnern (auch mit * und ?).', 'Filters the list while typing; Enter searches recursively in all subfolders (also with * and ?).'],
   font: ['Zoom der ganzen Oberfläche wie beim Seiten-Zoom (15 = 100 %, auch Strg + / Strg −). Wird je Browser/Gerät gespeichert – so passt es auf dem TV wie auf dem PC.', 'Zoom of the whole interface like page zoom (15 = 100 %, also Ctrl + / Ctrl −). Stored per browser/device – so it fits on the TV as well as on the PC.'],
   view: ['Umschalten zwischen Liste und Kacheln.', 'Switch between list and tiles.'],
@@ -3559,12 +3817,13 @@ const HELP_TOOLS = {
 const HELP_SECTIONS = [
   ['Linke Spalte', 'Left column', [
     ['<b>Kopf</b>: Name (in Config → Allgemein frei wählbar) und Uhr; Maus über der Uhr zeigt das Datum.', '<b>Header</b>: name (freely selectable in Config → General) and clock; hovering over the clock shows the date.'],
-    ['<b>Rechner</b> (obere Hälfte, eigener Bildlauf): alle in Config eingetragenen PCs in der dort festgelegten Reihenfolge (▲▼ in Config). Nach je 7 Rechnern trennt eine Linie die Gruppen.', '<b>Hosts</b> (upper half, own scrolling): all PCs entered in Config in the order set there (▲▼ in Config). A line separates every group of 7 hosts.'],
+    ['<b>Minimiert</b>: Editor und Notizen lassen sich minimieren (Knopf ▁ oder <b>Alt+M</b>); sie erscheinen dann ganz oben über den Rechnern. Klick oder nochmals Alt+M holt sie zurück.', '<b>Minimised</b>: editor and notes can be minimised (▁ button or <b>Alt+M</b>); they then appear at the very top above the hosts. A click or Alt+M again brings them back.'],
+    ['<b>Rechner</b> (obere zwei Drittel, eigener Bildlauf): alle in Config eingetragenen PCs in der dort festgelegten Reihenfolge (▲▼ in Config). Nach je 7 Rechnern trennt eine Linie die Gruppen.', '<b>Hosts</b> (upper two thirds, own scrolling): all PCs entered in Config in the order set there (▲▼ in Config). A line separates every group of 7 hosts.'],
     ['Klick auf einen Namen öffnet den Rechner im <b>aktiven</b> Fenster (blau umrandet) im eingestellten Startordner. Ein blauer Rahmen links markiert den Rechner des aktiven Fensters, <b>L</b>/<b>R</b> zeigt im Zwei-Fenster-Modus, wo er offen ist.', 'A click on a name opens the host in the <b>active</b> pane (blue frame) in its start folder. A blue bar on the left marks the host of the active pane, <b>L</b>/<b>R</b> shows in two-pane mode where it is open.'],
     ['Der Punkt rechts zeigt den Zustand: <span class="pv-dot run"></span> grün = verbunden bzw. SSH-Port erreichbar – <b>ein Klick auf den grünen Punkt öffnet sofort ein SSH-Terminal</b> (im Ordner des Fensters, falls der Rechner dort offen ist). Rot = Anmeldung/Verbindung fehlgeschlagen. Durchgestrichen + „aus“ = Rechner nicht erreichbar (ausgeschaltet?). Die Erreichbarkeit wird alle 30 s geprüft.', 'The dot on the right shows the state: <span class="pv-dot run"></span> green = connected or SSH port reachable – <b>a click on the green dot immediately opens an SSH terminal</b> (in the pane’s folder if the host is open there). Red = login/connection failed. Struck through + “off” = host not reachable (switched off?). Reachability is checked every 30 s.'],
     ['Maus über einem Rechner zeigt Benutzer, Adresse und Port.', 'Hovering over a host shows user, address and port.'],
     ['Drag &amp; Drop auf einen Rechnernamen: Dateien aus einem Fenster werden dorthin kopiert (Umschalt = verschieben), Dateien vom eigenen PC werden in den offenen bzw. Startordner dieses Rechners hochgeladen.', 'Drag &amp; drop onto a host name: files from a pane are copied there (Shift = move), files from your own PC are uploaded to the open or start folder of that host.'],
-    ['<b>Links</b> (untere Hälfte, eigener Bildlauf) – siehe unten.', '<b>Links</b> (lower half, own scrolling) – see below.'],
+    ['<b>Links</b> (unteres Drittel, eigener Bildlauf) – siehe unten.', '<b>Links</b> (lower third, own scrolling) – see below.'],
     ['<b>Config</b> ganz unten: Rechner, Links, Proxmox, Sicherheit, Sprache und Design.', '<b>Config</b> at the very bottom: hosts, links, Proxmox, security, language and design.'],
   ]],
   ['Links', 'Links', [
@@ -3592,6 +3851,7 @@ const HELP_SECTIONS = [
     ['Bearbeiten unter Config → Favoriten: umbenennen, Rechner/Ordner ändern, kopieren, löschen, sortieren.', 'Edit them under Config → Favourites: rename, change host/folder, copy, delete, sort.'],
   ]],
   ['Editor', 'Editor', [
+    ['Eine Leiste oben: Dateiname und Pfad links, daneben alle Werkzeuge. <b>ABC</b> schaltet die <b>Rechtschreibprüfung</b> ein/aus (rote Wellenlinie; Rechtsklick aufs Wort = Vorschläge, ins Wörterbuch, ignorieren). Sprache in Config → Allgemein. Bei <b>.html</b>-Dateien zeigt das Auge eine <b>Vorschau</b> rechts, die beim Tippen mitläuft (Bilder/CSS neben der Datei werden mitgeladen).', 'One bar at the top: file name and path on the left, all tools next to it. <b>ABC</b> switches the <b>spell check</b> on/off (red wavy line; right-click the word = suggestions, add to dictionary, ignore). Language in Config → General. For <b>.html</b> files the eye shows a <b>preview</b> on the right that follows your typing (images/CSS next to the file are loaded too).'],
     ['<b>Strg+O</b> öffnet eine andere Datei (Dateiauswahl, auch auf einem anderen Rechner), das Uhr-Symbol zeigt die <b>zuletzt geöffneten Dateien</b>. <b>Strg+Umschalt+S</b> = Speichern unter, <b>Strg+P</b> = Drucken (mit Zeilennummern).', '<b>Ctrl+O</b> opens another file (file chooser, also on another host), the clock icon shows the <b>recently opened files</b>. <b>Ctrl+Shift+S</b> = save as, <b>Ctrl+P</b> = print (with line numbers).'],
     ['Python- und Shell-Skripte: <b>F5</b> speichert und startet das Skript auf dem Rechner (im Ordner der Datei, python3 -u bzw. bash). Die Ausgabe erscheint unten im Editor, Eingaben (input()) direkt dort. <b>Umschalt+F5</b> bricht ab (erst Strg+C, dann wird beendet).', 'Python and shell scripts: <b>F5</b> saves and runs the script on the host (in the file’s folder, python3 -u or bash). The output appears at the bottom of the editor, input (input()) goes right there. <b>Shift+F5</b> stops it (Ctrl+C first, then it is killed).'],
     ['Editor und Notizen öffnen sich im Bereich des Datei-Explorers (rechts), das Terminal links bleibt dabei nutzbar. Editor, Notizen und Terminal haben einen <b>Vollbild</b>-Knopf.', 'Editor and notes open in the file explorer area (right); the terminal on the left stays usable. Editor, notes and terminal have a <b>full screen</b> button.'],
@@ -3613,6 +3873,7 @@ const HELP_SECTIONS = [
   ]],
   ['Werkzeugleiste', 'Toolbar', null],
   ['Dateiliste', 'File list', [
+    ['Der Knopf rechts neben der Pfadzeile <b>maximiert</b> den Datei-Explorer: alles andere (Seitenleiste, Leisten, Werkzeugleiste, Terminal, Statusleiste) wird ausgeblendet. Nochmals klicken = normale Ansicht.', 'The button to the right of the path field <b>maximises</b> the file explorer: everything else (sidebar, bars, toolbar, terminal, status bar) is hidden. Click again = normal view.'],
     ['Doppelklick / Enter: Ordner öffnen, Textdatei im Editor, Bild/Video/PDF als Vorschau, Archiv öffnen.', 'Double-click / Enter: open folder, text file in the editor, image/video/PDF as preview, open archive.'],
     ['Markieren mit Klick, Strg+Klick (einzeln dazu), Umschalt+Klick (Bereich), Strg+A (alles).', 'Select with click, Ctrl+click (add single), Shift+click (range), Ctrl+A (all).'],
     ['Rechtsklick: Kontextmenü mit allen Aktionen für die Auswahl bzw. den Ordner.', 'Right-click: context menu with all actions for the selection or the folder.'],
@@ -3669,6 +3930,7 @@ const HELP_KEYS = [
   ['Tab', 'Tab', 'Fenster wechseln', 'Switch pane'],
   ['F1', 'F1', 'Hilfe', 'Help'],
   ['Alt+E · Alt+N', 'Alt+E · Alt+N', 'Text-Editor · Notizen öffnen/schließen (auch im Terminal)', 'Open/close text editor · notes (also in the terminal)'],
+  ['Alt+M', 'Alt+M', 'Editor/Notizen minimieren bzw. wiederherstellen', 'Minimise/restore editor or notes'],
   ['F2 · F5 · F6 · F7 · Entf', 'F2 · F5 · F6 · F7 · Del', 'Umbenennen · Kopieren · Verschieben · Neuer Ordner · Löschen', 'Rename · Copy · Move · New folder · Delete'],
   ['Strg+A / C / X / V', 'Ctrl+A / C / X / V', 'Alles markieren / Kopieren / Ausschneiden / Einfügen', 'Select all / Copy / Cut / Paste'],
   ['Strg+F · Strg+H · Strg+R', 'Ctrl+F · Ctrl+H · Ctrl+R', 'Suchen · Versteckte · Aktualisieren', 'Search · Hidden · Refresh'],
@@ -4412,6 +4674,157 @@ function termOpen() {
 // Text-Zwischenablage, Taschenrechner und TransCode öffnen kleine, verschiebbare Fenster über der
 // Oberfläche (nicht modal – man kann daneben weiterarbeiten, mehrere gleichzeitig offen haben).
 // #floatRoot liegt mit eigener Stapelebene über Editor/Notizen/Terminal, aber unter Dialogen.
+// ------------------------------------------------------------------ Explorer maximieren
+// Blendet alles außer dem Datei-Explorer aus (Seitenleiste, Leisten, Werkzeugleiste, Terminal, Statusleiste).
+function exMax(on = !document.body.classList.contains('ex-max')) {
+  document.body.classList.toggle('ex-max', on);
+  document.querySelectorAll('.pane .b-max').forEach((b) => {
+    b.innerHTML = svg(on ? 'fsexit' : 'fullscreen');
+    b.title = on ? t('Normale Ansicht') : t('Nur den Datei-Explorer zeigen (maximieren)');
+  });
+  termFit();
+}
+
+// ------------------------------------------------------------------ Belegung (wie Baobab)
+// Ringdiagramm der Ordnergrößen unter dem aktuellen Ordner (du auf dem Rechner, 3 Ebenen tief).
+// Klick auf einen Ring bzw. Listeneintrag geht hinein, Mitte/„↑“ wieder hinauf; Doppelklick öffnet im Explorer.
+const DU_DEPTH = 3;
+function duWin(p = AP()) {
+  if (!p || !p.host) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
+  if (isRc(p.host)) { toast(t('Für rclone-Speicher nicht verfügbar'), 'err'); return; }
+  const host = p.host, hname = hostById(host)?.name || host;
+  const w = floatWin({
+    title: t('Belegung') + ' – ' + hname, icon: 'pie', cls: 'fw-du', w: 980,
+    body: `<div class="du-top"><button class="fw-ib" data-a="up" title="${t('Übergeordneter Ordner')}">${svg('up')}</button>
+        <div class="du-path"></div><span class="du-sum"></span>
+        <button class="fw-ib" data-a="reload" title="${t('Neu ermitteln')}">${svg('refresh')}</button></div>
+      <div class="du-main"><div class="du-list"></div><div class="du-chart"><svg viewBox="-210 -210 420 420"></svg><div class="du-tip" hidden></div></div></div>
+      <div class="fw-msg du-msg"></div>`,
+  });
+  const el = w.el, list = $('.du-list', el), chart = $('.du-chart svg', el), tip = $('.du-tip', el), msg = $('.du-msg', el);
+  let tree = null;     // {name, path, size, kids[], depthLeft}
+  let view = null;     // angezeigter Knoten
+  let req = 0;
+
+  // du-Liste (Größen in KiB, Pfade relativ) → Baum
+  const build = (base, items, depth) => {
+    const nodes = new Map();
+    const node = (rel) => {
+      if (nodes.has(rel)) return nodes.get(rel);
+      const n = { name: rel === '' ? basename(base) : rel.split('/').pop(), path: rel === '' ? base : join(base, rel), size: 0, kids: [], rel, deep: rel === '' ? 0 : rel.split('/').length };
+      nodes.set(rel, n);
+      if (rel !== '') { const par = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''; node(par).kids.push(n); }
+      return n;
+    };
+    items.forEach(([kb, rel]) => { node(rel === '.' ? '' : rel).size = kb * 1024; });
+    const fin = (n) => {
+      n.kids.forEach(fin);
+      n.kids.sort((a, b) => b.size - a.size);
+      const sub = n.kids.reduce((a, k) => a + k.size, 0);
+      n.full = n.deep < depth;          // Kinder vollständig bekannt?
+      if (n.full && n.size - sub > 0) n.own = n.size - sub;   // Dateien direkt in diesem Ordner
+    };
+    const root = node('');
+    const link = (n) => n.kids.forEach((k) => { k.parent = n; link(k); });
+    link(root); fin(root);
+    root.full = true;
+    return root;
+  };
+  const pct = (a, b) => (b ? (a * 100 / b) : 0);
+  const fmtP = (v) => v.toLocaleString(LOC, { maximumFractionDigits: v >= 10 ? 0 : 1 }) + ' %';
+  const hue = (i) => [210, 140, 35, 0, 280, 180, 55, 320, 100, 250][i % 10];
+  const arc = (r0, r1, a0, a1) => {
+    if (a1 - a0 >= Math.PI * 2 - 1e-6) a1 = a0 + Math.PI * 2 - 1e-4;
+    const p = (r, a) => `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`;
+    const lg = a1 - a0 > Math.PI ? 1 : 0;
+    return `M${p(r1, a0)}A${r1} ${r1} 0 ${lg} 1 ${p(r1, a1)}L${p(r0, a1)}A${r0} ${r0} 0 ${lg} 0 ${p(r0, a0)}Z`;
+  };
+  const draw = () => {
+    const v = view;
+    $('.du-path', el).textContent = v.path;
+    $('.du-sum', el).textContent = fmtSize(v.size);
+    $('[data-a=up]', el).disabled = !v.parent && v.path === '/';
+    // Liste: Unterordner mit Balken
+    const rows = v.kids.map((k, i) => ({ k, i }));
+    if (v.own) rows.push({ k: { name: t('(Dateien in diesem Ordner)'), size: v.own, files: true }, i: -1 });
+    rows.sort((a, b) => b.k.size - a.k.size);
+    list.innerHTML = rows.map(({ k, i }) => `<div class="du-row${k.files ? ' f' : ''}" data-i="${i}" title="${esc(k.path || '')}">
+        <span class="du-sw" style="background:${k.files ? '#777' : `hsl(${hue(i)} 65% 55%)`}"></span>
+        <span class="du-nm">${esc(k.name)}</span><span class="du-sz">${fmtSize(k.size)}</span>
+        <span class="du-bar"><i style="width:${pct(k.size, v.size).toFixed(1)}%;background:${k.files ? '#777' : `hsl(${hue(i)} 65% 55%)`}"></i></span>
+        <span class="du-pc">${fmtP(pct(k.size, v.size))}</span></div>`).join('') || `<div class="hint" style="padding:10px">${t('Keine Unterordner')}</div>`;
+    list.querySelectorAll('.du-row').forEach((r) => {
+      const k = v.kids[+r.dataset.i];
+      if (!k) return;
+      r.onclick = () => go(k);
+      r.ondblclick = () => p.open(k.path);
+    });
+    // Ringe: bis zu 3 Ebenen unter dem angezeigten Ordner
+    const RING = [62, 112, 158, 200];
+    let out = `<circle r="${RING[0] - 4}" class="du-mid" data-mid="1"/><text class="du-c1" y="-4">${esc(fmtSize(v.size))}</text><text class="du-c2" y="16">${esc(v.name.length > 22 ? v.name.slice(0, 21) + '…' : v.name)}</text>`;
+    const segs = [];
+    const ring = (n, lvl, a0, a1, h) => {
+      if (lvl >= 3 || !n.size) return;
+      let a = a0;
+      n.kids.forEach((k, i) => {
+        const da = (a1 - a0) * k.size / n.size;
+        if (da < 0.004) { a += da; return; }
+        const hh = lvl === 0 ? hue(i) : h;
+        segs.push({ k, d: arc(RING[lvl], RING[lvl + 1] - 2, a + 0.002, a + da - 0.002), fill: `hsl(${hh} ${65 - lvl * 8}% ${55 + lvl * 8}%)` });
+        ring(k, lvl + 1, a, a + da, hh);
+        a += da;
+      });
+    };
+    ring(v, 0, 0, Math.PI * 2, 0);
+    out += segs.map((s, i) => `<path d="${s.d}" fill="${s.fill}" data-s="${i}"/>`).join('');
+    chart.innerHTML = out;
+    chart.querySelectorAll('path').forEach((pth) => {
+      const sg = segs[+pth.dataset.s];
+      pth.onmousemove = (ev) => {
+        const r = $('.du-chart', el).getBoundingClientRect();
+        tip.hidden = false;
+        tip.innerHTML = `<b>${esc(sg.k.name)}</b><br>${fmtSize(sg.k.size)} · ${fmtP(pct(sg.k.size, v.size))}<br><small>${esc(sg.k.path)}</small>`;
+        tip.style.left = Math.min(ev.clientX - r.left + 14, r.width - tip.offsetWidth - 4) + 'px';
+        tip.style.top = (ev.clientY - r.top + 14) + 'px';
+      };
+      pth.onmouseleave = () => { tip.hidden = true; };
+      pth.onclick = () => go(sg.k);
+      pth.ondblclick = () => p.open(sg.k.path);
+    });
+    $('.du-mid', chart).onclick = () => up();
+  };
+  const go = (n) => {
+    tip.hidden = true;
+    if (!n.full) return load(n.path);    // unterhalb der ermittelten Tiefe → für diesen Ordner neu ermitteln
+    view = n; draw();
+  };
+  const up = () => {
+    if (view.parent) { view = view.parent; draw(); return; }
+    if (view.path !== '/') load(dirname(view.path));
+  };
+  const load = async (path) => {
+    const my = ++req;
+    msg.className = 'fw-msg du-msg';
+    msg.innerHTML = `<span class="spin-dot"></span> ${t('Ermittle Ordnergrößen in {p} …', { p: esc(path) })}`;
+    el.classList.add('busy');
+    try {
+      const d = await api('du?' + qs({ host, path, depth: DU_DEPTH }));
+      if (my !== req) return;
+      tree = build(d.path, d.items, d.depth);
+      tree.depth = d.depth;
+      view = tree;
+      msg.textContent = t('{n} Ordner ausgewertet', { n: d.items.length.toLocaleString(LOC) });
+      draw();
+    } catch (err) {
+      if (my !== req) return;
+      msg.className = 'fw-msg du-msg err'; msg.textContent = err.message;
+    } finally { if (my === req) el.classList.remove('busy'); }
+  };
+  $('[data-a=up]', el).onclick = up;
+  $('[data-a=reload]', el).onclick = () => load(view ? view.path : p.path);
+  load(p.path || '~');
+}
+
 const FW = { n: 0, z: 1 };
 function floatWin({ title, icon, body, cls = '', w = 420, onClose }) {
   let root = $('#floatRoot');
@@ -4989,6 +5402,7 @@ async function installWin() {
 
 // ------------------------------------------------------------------ Start
 async function init() {
+  new MutationObserver(areaSync).observe($('#areaRoot'), { childList: true });
   const st = await api('auth/state').catch(() => ({ ok: true, setup: true }));
   if (st.lang && st.lang !== LANG) { LS.set('lang', st.lang); location.reload(); return; }
   if (st.theme && st.theme !== THEME.pref) applyTheme(st.theme);

@@ -107,3 +107,10 @@ html[data-theme=light] .in-run { background: #1f9d55; border-color: #17803f; col
 html[data-theme=light] .si-bar i { background: #22b35e; }
 html[data-theme=light] .si-bar i.mid { background: #e8a317; }
 html[data-theme=light] .si-bar i.hi { background: #e5484d; }
+html[data-theme=light] #minibar .mini-item { background: #e6eaf0; }
+html[data-theme=light] #minibar .mini-item:hover { background: #dbe1ea; }
+html[data-theme=light] #minibar .mini-item.t-green { color: #1f8a3a; }
+html[data-theme=light] #minibar .mini-item.t-yellow { color: #9a6a00; }
+html[data-theme=light] .ed-pv iframe, html[data-theme=light] .ed-pv { background: #fff; }
+html[data-theme=light] .du-c1 { fill: #000; }
+html[data-theme=light] .du-sum { color: #000; }

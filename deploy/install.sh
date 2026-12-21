@@ -5,7 +5,7 @@
 set -e
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 
-apt-get install -y nginx python3 python3-flask python3-paramiko python3-simple-websocket openssh-client >/dev/null
+apt-get install -y nginx python3 python3-flask python3-paramiko python3-simple-websocket openssh-client hunspell hunspell-de-de hunspell-en-us >/dev/null
 
 install -d /usr/share/sshfilecopy /usr/lib/sshfilecopy
 rm -rf /usr/share/sshfilecopy/www.new

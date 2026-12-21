@@ -41,6 +41,9 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **Kopieren im Hintergrund**, **Proxmox-Backup** ausgeschalteter VMs, **Systeminfo** je Rechner und
   **Install**: fünf gespeicherte Bash-Skripte mit RUN-Knopf; Alt+E = Editor, Alt+N = Notizen
 - **Alias**: in der Config festgelegte Alias gelten in jedem SSH-Terminal (nur für die Sitzung)
+- **Rechtschreibprüfung** in Editor und Notizen (hunspell/aspell, Sprache in der Config), **HTML-Vorschau**
+  im Editor, Editor/Notizen **minimieren** (Alt+M), **Belegung** der Ordner als Ringdiagramm (wie Baobab),
+  Datei-Explorer maximieren
 - Dateiliste mit Spalte **Typ**, Name oben links frei wählbar, Vollbild für Editor/Notizen/Terminal
 - **Layout**: Terminal links (Breite ziehbar), schmale senkrechte Werkzeugleiste, Datei-Explorer rechts;
   Editor/Notizen erscheinen im Explorer-Bereich; Statusleiste unten mit Aufträgen und Speicherplatz
@@ -180,6 +183,9 @@ shut down VMs.
 - **Editor**: run Python/shell scripts with **F5** (Shift+F5 stops), Ctrl+O open, recent files,
   save as, print, full screen
 - **Aliases**: aliases defined in the config apply in every SSH terminal (session only)
+- **Spell check** in editor and notes (hunspell/aspell, language in the config), **HTML preview** in the
+  editor, **minimise** editor/notes (Alt+M), folder **disk usage** as a ring chart (like Baobab),
+  maximise the file explorer
 - **Background copying**, **Proxmox backup** of powered-off VMs, **system information** per host and
   **Install**: five saved bash scripts with RUN buttons; Alt+E = editor, Alt+N = notes
 - File list with **type** column, custom name at the top left, full screen for editor/notes/terminal

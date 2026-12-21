@@ -272,6 +272,10 @@ EN = {
     "Ordner existiert bereits": "Folder already exists",
     "Ein Ordner kann nicht in sich selbst verschoben werden": "A folder cannot be moved into itself",
     "Datei zu groß für den Editor (max. 2 MB)": "File too large for the editor (max. 2 MB)",
+    "Kein Wörterbuch für die Rechtschreibprüfung gefunden (hunspell/aspell installieren)": "No spell-check dictionary found (install hunspell/aspell)",
+    "Ungültiges Wort": "Invalid word",
+    "Unbekanntes Wörterbuch": "Unknown dictionary",
+    "Für rclone-Speicher nicht verfügbar": "Not available for rclone storage",
     "Passwort fehlt": "Password missing",
     "Notiz nicht gefunden": "Note not found",
     "python3-cryptography fehlt": "python3-cryptography missing",
@@ -329,6 +333,7 @@ EN_PREFIX = [
     ("Proxmox nicht erreichbar: ", "Proxmox not reachable: "),
     ("Zwischenablage konnte nicht gesetzt werden: ", "Could not set the clipboard: "),
     ("Verschlüsseln fehlgeschlagen: ", "Encryption failed: "),
+    ("Rechtschreibprüfung fehlgeschlagen: ", "Spell check failed: "),
     ("SFTP gestört", "SFTP disturbed: the host probably prints text in ~/.bashrc or similar. "
                      "Only allow output there for interactive shells ([[ $- == *i* ]]).#"),
 ]
@@ -1408,7 +1413,7 @@ def on_error(ex):
 @app.before_request
 def guard():
     """Vor jeder API-Anfrage: Anmeldung prüfen und CSRF-Schutz (Kopfzeile X-SFC bei POST/PUT/DELETE)."""
-    if not request.path.startswith("/api/") or request.path.startswith("/api/auth/"):
+    if not request.path.startswith("/api/") or request.path.startswith(("/api/auth/", "/api/pv/")):
         return
     cfg = load_cfg()
     if cfg.get("access_password") and not session.get("ok"):
@@ -1465,6 +1470,12 @@ def settings_set():
         cfg["lang"] = d["lang"]
     if d.get("theme") in ("dark", "light", "auto"):
         cfg["theme"] = d["theme"]
+    if "spell_lang" in d:
+        # Sprache der Rechtschreibprüfung (leer = automatisch, "browser" = Prüfung des Browsers)
+        v = str(d["spell_lang"] or "")
+        if v and v != "browser" and v not in spell_langs():
+            abort(400, "Unbekanntes Wörterbuch")
+        cfg["spell_lang"] = v
     if "brand" in d:
         # Eigener Name oben links (neben der Uhr); leer = „SSH File Copy“
         cfg["brand"] = " ".join(str(d["brand"] or "").split())[:40]
@@ -2034,6 +2045,202 @@ def disk_free():
     except (IndexError, ValueError):
         abort(502, "df: " + (out or err).strip()[:200])
     return jsonify(total=total, used=used, free=avail, mount=f[5] if len(f) > 5 else "")
+
+
+# --- Rechtschreibprüfung (Editor, Notizen): hunspell oder aspell auf dem SSH-File-Copy-Server
+SPELL_WORDS = os.path.join(DATA_DIR, "spell_words.json")
+HUNSPELL_DIRS = ("/usr/share/hunspell", "/usr/share/myspell", "/usr/share/myspell/dicts",
+                 os.path.expanduser("~/.local/share/hunspell"))
+_spell_cache = {"t": 0, "langs": {}}
+
+
+def spell_langs():
+    """Verfügbare Wörterbücher -> {Sprache: Programm} (eine Minute zwischengespeichert)."""
+    if time.time() - _spell_cache["t"] < 60:
+        return _spell_cache["langs"]
+    langs = {}
+    if shutil.which("hunspell"):
+        for d in HUNSPELL_DIRS:
+            try:
+                names = os.listdir(d)
+            except OSError:
+                continue
+            for n in names:
+                if n.endswith(".dic") and n[:-4] + ".aff" in names and re.match(r"^[A-Za-z]{2,3}([_-][A-Za-z0-9]+)*$", n[:-4]):
+                    langs.setdefault(n[:-4], "hunspell")
+    if shutil.which("aspell"):
+        try:
+            out = subprocess.run(["aspell", "dicts"], capture_output=True, text=True, timeout=10).stdout
+            for n in out.split():
+                if re.match(r"^[A-Za-z]{2,3}([_-][A-Za-z0-9]+)*$", n):
+                    langs.setdefault(n, "aspell")
+        except (OSError, subprocess.SubprocessError):
+            pass
+    _spell_cache.update(t=time.time(), langs=langs)
+    return langs
+
+
+def spell_lang(cfg=None):
+    """Eingestellte Prüfsprache; ohne Einstellung passend zur Oberflächensprache."""
+    cfg = cfg or load_cfg()
+    langs = spell_langs()
+    want = cfg.get("spell_lang") or ""
+    if want == "browser":
+        return "browser"
+    if want in langs:
+        return want
+    pref = ("de_DE", "de", "de_AT", "de_CH") if (cfg.get("lang") or "de") == "de" else ("en_US", "en_GB", "en")
+    for p in pref:
+        if p in langs:
+            return p
+    return sorted(langs)[0] if langs else ""
+
+
+def spell_user_words():
+    try:
+        with open(SPELL_WORDS, encoding="utf-8") as f:
+            return set(json.load(f))
+    except (OSError, ValueError):
+        return set()
+
+
+@app.get("/api/spell/langs")
+def spell_langs_get():
+    """Wörterbücher für Config → Allgemein und die eingestellte Sprache."""
+    langs = spell_langs()
+    return jsonify(langs=sorted(langs), engines=langs, lang=spell_lang(), setting=load_cfg().get("spell_lang") or "")
+
+
+@app.post("/api/spell")
+def spell_check():
+    """Wörter prüfen -> {bad: {wort: [vorschläge]}}. Jedes Wort als eigene Zeile mit ^ (ispell-Pipe-Modus)."""
+    d = body()
+    lang_ = d.get("lang") or spell_lang()
+    langs = spell_langs()
+    if lang_ not in langs:
+        abort(400, "Kein Wörterbuch für die Rechtschreibprüfung gefunden (hunspell/aspell installieren)")
+    user = spell_user_words()
+    words = [w for w in dict.fromkeys(str(x) for x in (d.get("words") or [])[:5000])
+             if 0 < len(w) <= 60 and "\n" not in w and w not in user]
+    if not words:
+        return jsonify(bad={}, lang=lang_)
+    if langs[lang_] == "hunspell":
+        cmd = ["hunspell", "-a", "-i", "utf-8", "-d", lang_]
+    else:
+        cmd = ["aspell", "-a", "--encoding=utf-8", "--lang=" + lang_]
+    try:
+        out = subprocess.run(cmd, input="".join("^" + w + "\n" for w in words), capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=30).stdout
+    except (OSError, subprocess.SubprocessError) as ex:
+        abort(502, f"Rechtschreibprüfung fehlgeschlagen: {ex}")
+    lines = out.split("\n")[1:]          # erste Zeile = Kennung des Programms
+    bad, i = {}, 0
+    for w in words:
+        grp = []
+        while i < len(lines) and lines[i] != "":
+            grp.append(lines[i])
+            i += 1
+        i += 1
+        for g in grp:
+            if g[:1] == "&":
+                bad[w] = [s.strip() for s in g.split(":", 1)[1].split(",")][:8] if ":" in g else []
+                break
+            if g[:1] == "#":
+                bad[w] = []
+                break
+    return jsonify(bad=bad, lang=lang_)
+
+
+@app.post("/api/spell/add")
+def spell_add():
+    """Wort ins eigene Wörterbuch (gilt für alle Sprachen)."""
+    w = str(body().get("word") or "").strip()
+    if not w or len(w) > 60:
+        abort(400, "Ungültiges Wort")
+    words = spell_user_words()
+    words.add(w)
+    tmp = SPELL_WORDS + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(sorted(words), f, ensure_ascii=False)
+    os.replace(tmp, SPELL_WORDS)
+    return jsonify(ok=True)
+
+
+# --- Belegung (wie Baobab): du auf dem Rechner, Ordnergrößen bis zur gewünschten Tiefe
+@app.get("/api/du")
+def disk_usage():
+    """Ordnergrößen unter path -> {path, items: [[KiB, "rel/pfad"], …]} ("." = path selbst)."""
+    hid = request.args["host"]
+    if is_rc(hid):
+        abort(400, "Für rclone-Speicher nicht verfügbar")
+    c = conn(hid)
+    path = request.args.get("path") or "."
+    depth = max(1, min(6, int(request.args.get("depth") or 3)))
+    if path.startswith("~"):
+        qp = "\"$HOME\"" + shlex.quote(path[1:]) if len(path) > 1 else "\"$HOME\""
+    else:
+        qp = shlex.quote(path)
+    code, out, err = c.run(f"cd -- {qp} && pwd && LC_ALL=C du -x -k -d {depth} . 2>/dev/null"
+                           f" || LC_ALL=C du -x -k --max-depth={depth} . 2>/dev/null", timeout=600)
+    lines = out.split("\n")
+    real = lines[0].strip() if lines else path
+    items = []
+    for ln in lines[1:]:
+        kb, _, rel = ln.partition("\t")
+        if rel and kb.isdigit():
+            items.append([int(kb), rel[2:] if rel.startswith("./") else rel])
+    if not items:
+        abort(502, "du: " + (err.strip()[:200] or "keine Ausgabe"))
+    if len(items) > 30000:   # sehr viele Ordner: die größten behalten
+        items.sort(key=lambda x: -x[0])
+        items = items[:30000]
+    return jsonify(path=real, items=items, depth=depth)
+
+
+# --- HTML-Vorschau im Editor: Dateien neben der HTML-Datei über ein kurzlebiges Kennwort
+# (der Vorschaurahmen ist abgeschottet und schickt kein Sitzungs-Cookie mit)
+_pv_tokens = {}
+
+
+@app.post("/api/pvtoken")
+def preview_token():
+    """Kennwort für die Vorschau: liest nur unterhalb des übergeordneten Ordners der HTML-Datei, 2 Stunden."""
+    d = body()
+    hid, path = d.get("host"), d.get("path") or ""
+    if not hid or not path.startswith("/"):
+        abort(400, "Ungültige Anfrage")
+    root = posixpath.dirname(posixpath.dirname(posixpath.normpath(path))) or "/"
+    now = time.time()
+    for k in [k for k, v in _pv_tokens.items() if v["exp"] < now]:
+        _pv_tokens.pop(k, None)
+    tok = secrets.token_urlsafe(24)
+    _pv_tokens[tok] = {"host": hid, "root": root, "exp": now + 7200}
+    return jsonify(token=tok, root=root)
+
+
+@app.get("/api/pv/<tok>/<path:rel>")
+def preview_file(tok, rel):
+    """Datei für die HTML-Vorschau (Bilder, CSS, Skripte …)."""
+    t = _pv_tokens.get(tok)
+    if not t or t["exp"] < time.time():
+        abort(404)
+    p = posixpath.normpath(posixpath.join(t["root"], rel))
+    if p != t["root"] and not p.startswith(t["root"].rstrip("/") + "/"):
+        abort(403)
+    sftp = conn(t["host"]).sftp()
+    try:
+        a = sftp.stat(p)
+        if stat.S_ISDIR(a.st_mode) or a.st_size > 50 * 1024 * 1024:
+            abort(404)
+        with sftp.open(p, "rb") as f:
+            data = f.read()
+    except FileNotFoundError:
+        abort(404)
+    finally:
+        sftp.close()
+    import mimetypes
+    return Response(data, mimetype=mimetypes.guess_type(p)[0] or "application/octet-stream",
+                    headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/jobs")
