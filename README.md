@@ -27,7 +27,7 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
   tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst oder tar
 - **Diaschau** im Vollbild: 5 / 10 / 20 / 30 s, Reihenfolge A–Z, neueste zuerst oder zufällig
 - **Editor** mit Zeilennummern, Syntaxfarben, Suchen & Ersetzen
-- **SSH-Terminal** (xterm.js) mit Reitern, Vollbild oder angedockt
+- **SSH-Terminal** (xterm.js) mit Reitern, Farbschemata, Vollbild oder angedockt
 - **Drop Save**: grünes Feld oben links – darauf gezogene Dateien/Ordner (aus einem Fenster
   oder vom eigenen PC) – oder per Kontextmenü „Drop Save“ – landen im Hintergrund in **einem**
   verschlüsselten 7z-Archiv (AES-256, auch die Dateinamen); Klick + Passwort zeigt den Inhalt, Einträge löschen, umbenennen,
@@ -39,7 +39,8 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **Editor**: Python-/Shell-Skripte mit **F5** starten (Umschalt+F5 bricht ab), Strg+O öffnen,
   zuletzt geöffnete Dateien, Speichern unter, Drucken, Vollbild
 - **Kopieren im Hintergrund**, **Proxmox-Backup** ausgeschalteter VMs, **Systeminfo** je Rechner und
-  **Install**: fünf gespeicherte Bash-Skripte mit RUN-Knopf; Alt+E = Editor, Alt+N = Notizen
+  **NET**: Geräte im Netzwerk mit DNS-Namen, MAC-Adresse, Hersteller und offenen Ports;
+  **Install**: fünf gespeicherte Bash-Skripte mit RUN-Knopf (im offenen Terminal oder im Hintergrund); Alt+E = Editor, Alt+N = Notizen
 - **Alias**: in der Config festgelegte Alias gelten in jedem SSH-Terminal (nur für die Sitzung)
 - **Rechtschreibprüfung** in Editor und Notizen (hunspell/aspell, Sprache in der Config), **HTML-Vorschau**
   im Editor, Editor/Notizen **minimieren** (Alt+M), **Belegung** der Ordner als Ringdiagramm (wie Baobab),
@@ -187,7 +188,8 @@ shut down VMs.
   editor, **minimise** editor/notes (Alt+M), folder **disk usage** as a ring chart (like Baobab),
   maximise the file explorer
 - **Background copying**, **Proxmox backup** of powered-off VMs, **system information** per host and
-  **Install**: five saved bash scripts with RUN buttons; Alt+E = editor, Alt+N = notes
+  **NET**: devices on the network with DNS names, MAC address, vendor and open ports;
+  **Install**: five saved bash scripts with RUN buttons (in the open terminal or in the background); Alt+E = editor, Alt+N = notes
 - File list with **type** column, custom name at the top left, full screen for editor/notes/terminal
 - **Layout**: terminal on the left (resizable), narrow vertical toolbar, file explorer on the right;
   editor/notes open in the explorer area; status bar at the bottom with jobs and disk space

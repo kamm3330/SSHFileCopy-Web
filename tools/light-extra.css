@@ -55,7 +55,7 @@ html[data-theme=light] #statusbar { color: #000000; }
 html[data-theme=light] #tb-quit, html[data-theme=light] #tb-quit span { color: #d32f2f; }
 html[data-theme=light] #tb-quit:hover { background: #fde4e4; }
 /* Terminal: wie xfce4-terminal „Black on White“ reinweiß */
-html[data-theme=light] .tm-body, html[data-theme=light] .tm-term .xterm-viewport { background: #ffffff !important; }
+html[data-theme=light] .tm-body, html[data-theme=light] .tm-term .xterm-viewport { background: var(--tm-bgc, #ffffff) !important; }
 
 /* Drop Save bleibt kräftig grün mit weißer Schrift */
 html[data-theme=light] #dropSave { background: #1f9d55; color: #ffffff; border-right-color: #17803f; }
@@ -93,7 +93,7 @@ html[data-theme=light] .fav-chip.on { background: #ffefb0; border-color: #d9a400
 html[data-theme=light] .fav-chip.over { background: #ffe27a; }
 html[data-theme=light] .pane-host .ip { color: #1d5bbf; background: #e6effb; border-color: #bfd0ea; }
 html[data-theme=light] .row .type { color: #8a5a00; }
-html[data-theme=light] .ed-run, html[data-theme=light] .ed-run-term .xterm-viewport { background: #ffffff !important; }
+html[data-theme=light] .ed-run, html[data-theme=light] .ed-run-term .xterm-viewport { background: var(--tm-bgc, #ffffff) !important; }
 /* Editor, Notizen, Info, Install: auf hellem Grund etwas kräftiger, damit sie lesbar bleiben */
 html[data-theme=light] #toolbar .ibtn.t-green, html[data-theme=light] #toolbar .ibtn.t-green span { color: #2e9e48; }
 html[data-theme=light] #toolbar .ibtn.t-yellow, html[data-theme=light] #toolbar .ibtn.t-yellow span { color: #b58900; }
@@ -114,3 +114,6 @@ html[data-theme=light] #minibar .mini-item.t-yellow { color: #9a6a00; }
 html[data-theme=light] .ed-pv iframe, html[data-theme=light] .ed-pv { background: #fff; }
 html[data-theme=light] .du-c1 { fill: #000; }
 html[data-theme=light] .du-sum { color: #000; }
+html[data-theme=light] .ed-tools button[data-a=open] { color: #2b87d1; }
+html[data-theme=light] .ed-tools button[data-a=recent] { color: #2e9e48; }
+html[data-theme=light] .ed-tools button[data-a=save] { color: #e0605a; }

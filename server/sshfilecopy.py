@@ -40,6 +40,7 @@ fremde Webseiten können sie nicht setzen). Ist ein Zugangspasswort gesetzt, bra
 """
 import hashlib
 import hmac
+import html
 import json
 import os
 import posixpath
@@ -47,6 +48,7 @@ import re
 import secrets
 import shlex
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -325,6 +327,10 @@ EN = {
     "Systeminfo konnte nicht gelesen werden": "Could not read the system information",
     "Skript zu lang (höchstens 64 KB)": "Script too long (64 KB at most)",
     "Skriptfeld ist leer": "The script field is empty",
+    "Verbindung abgebrochen": "Connection lost",
+    "Auftrag nicht mehr vorhanden": "Job no longer available",
+    "Netzwerkdaten konnten nicht gelesen werden": "Could not read the network data",
+    "Drucker": "Printer",
 }
 EN_PREFIX = [
     ("Nicht gefunden: ", "Not found: "), ("Verbindungsfehler: ", "Connection error: "),
@@ -1133,8 +1139,8 @@ def new_job(op, label):
 
 
 def job_public(j):
-    """Auftrag für den Browser (ohne internes Abbruch-Flag)."""
-    return {k: v for k, v in j.items() if k != "cancel"}
+    """Auftrag für den Browser (ohne Abbruch-Flag und interne Felder mit „_“)."""
+    return {k: v for k, v in j.items() if k != "cancel" and k[0] != "_"}
 
 
 def check_cancel(j):
@@ -3712,9 +3718,236 @@ def sysinfo():
     return jsonify(info_parse(out))
 
 
+# ---------------------------------------------------------------- Netzwerk (Knopf „NET“)
+# Alles läuft auf dem gewählten Rechner, gesucht wird also in dessen Netz – auch wenn SSH File Copy
+# selbst in einem Container oder einem anderen Netz steckt. Durchsucht werden nur private IPv4-Netze,
+# höchstens der /24-Bereich um den Rechner.
+NET_SCRIPT = r"""
+LC_ALL=C; export LC_ALL
+PATH="$PATH:/usr/sbin:/sbin"; export PATH
+have() { command -v "$1" >/dev/null 2>&1; }
+lim() { if have timeout; then timeout 6 "$@"; else "$@"; fi; }
+echo @@link
+for d in /sys/class/net/*; do
+  n=${d##*/}; [ "$n" = lo ] && continue
+  w=; [ -d "$d/wireless" ] && w=1
+  echo "$n|$(cat "$d/address" 2>/dev/null)|$(cat "$d/operstate" 2>/dev/null)|$(cat "$d/speed" 2>/dev/null)|$w|$(cat "$d/statistics/rx_bytes" 2>/dev/null)|$(cat "$d/statistics/tx_bytes" 2>/dev/null)"
+done
+echo @@net
+have ip && { ip -o addr show 2>/dev/null | awk '$3=="inet"||$3=="inet6"{print $2, $4}'; ip route 2>/dev/null | sed -n 's/^default via \([^ ]*\) dev \([^ ]*\).*/gw \1 \2/p'; }
+sed -n 's/^nameserver[[:space:]]*/dns /p' /etc/resolv.conf 2>/dev/null
+echo @@dns2
+have resolvectl && lim resolvectl dns 2>/dev/null | sed 's/^[^:]*://'
+echo @@search
+sed -n 's/^\(search\|domain\)[[:space:]]*//p' /etc/resolv.conf 2>/dev/null
+echo @@ports
+have ss && lim ss -H -tulnp 2>/dev/null | awk '{p=""; for(i=7;i<=NF;i++)p=p $i; print $1"|"$5"|"p}'
+echo @@end
+"""
+# $1 = "a.b.c." (erste drei Zahlen), $2/$3 = erste und letzte Adresse. Erst alle anpingen, dann die
+# Nachbartabelle lesen (dort stehen auch Geräte, die nicht auf Ping antworten), dann Namen und Hersteller.
+NET_SCAN = r"""
+LC_ALL=C; export LC_ALL
+PATH="$PATH:/usr/sbin:/sbin"; export PATH
+have() { command -v "$1" >/dev/null 2>&1; }
+lim() { if have timeout; then timeout 3 "$@"; else "$@"; fi; }
+echo @@ping
+i=$2
+while [ "$i" -le "$3" ]; do
+  ( ping -c1 -W1 "$1$i" 2>/dev/null | sed -n "s/.*time[=<]\([0-9.]*\).*/$1$i \1/p" ) &
+  i=$((i+1)); [ $((i % 128)) -eq 0 ] && wait
+done
+wait
+sleep 1
+N=$( { ip -4 neigh show 2>/dev/null || awk 'NR>1&&$3!="0x0"{print $1,"dev",$6,"lladdr",$4,"STALE"}' /proc/net/arp; } | grep lladdr)
+echo @@neigh
+echo "$N"
+echo @@vendor
+for m in $(echo "$N" | sed -n 's/.*lladdr \([0-9a-fA-F:]*\).*/\1/p' | sort -u); do
+  o=$(echo "$m" | cut -c1-8 | tr -d : | tr a-f A-F); v=
+  have systemd-hwdb && v=$(systemd-hwdb query "OUI:$o" 2>/dev/null | sed -n 's/^ID_OUI_FROM_DATABASE=//p')
+  [ -z "$v" ] && for f in /usr/share/nmap/nmap-mac-prefixes /usr/share/ieee-data/oui.txt /var/lib/ieee-data/oui.txt /usr/share/misc/oui.txt; do
+    [ -r "$f" ] && v=$(grep -i -m1 "^$o" "$f" | sed 's/^[^[:space:]]*[[:space:]]*\((base 16)\)\{0,1\}[[:space:]]*//') && [ -n "$v" ] && break
+  done
+  echo "$m|$v"
+done
+echo @@end
+"""
+NET_NAMES = r"""
+PATH="$PATH:/usr/sbin:/sbin"; export PATH
+have() { command -v "$1" >/dev/null 2>&1; }
+lim() { if have timeout; then timeout 3 "$@"; else "$@"; fi; }
+for ip in "$@"; do
+  ( n=$(lim getent hosts "$ip" 2>/dev/null | awk '{$1=""; print}'); a=
+    have avahi-resolve && a=$(lim avahi-resolve -a "$ip" 2>/dev/null | awk '{print $2}')
+    echo "$ip|$n $a" ) &
+done
+wait
+"""
+NET_PORTS = {
+    21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 80: "HTTP", 81: "HTTP", 110: "POP3", 111: "RPC",
+    139: "NetBIOS", 143: "IMAP", 443: "HTTPS", 445: "SMB", 515: "LPD", 548: "AFP", 554: "RTSP", 587: "SMTP",
+    631: "IPP", 873: "rsync", 993: "IMAPS", 1883: "MQTT", 2049: "NFS", 2222: "SSH", 2375: "Docker", 3000: "",
+    3128: "Proxy", 3306: "MySQL", 3389: "RDP", 5000: "", 5001: "", 5432: "PostgreSQL", 5555: "adb", 5601: "",
+    5900: "VNC", 5901: "VNC", 6379: "Redis", 6881: "", 7788: "SSH File Copy", 8000: "", 8006: "Proxmox", 8008: "Cast",
+    8009: "Cast", 8022: "WebTerm", 8080: "HTTP", 8081: "HTTP", 8096: "Jellyfin", 8123: "Home Assistant", 8200: "DLNA",
+    8443: "HTTPS", 8883: "MQTT", 8888: "HTTP", 9000: "", 9090: "", 9100: "Drucker", 9443: "HTTPS",
+    10000: "Webmin", 27017: "MongoDB", 32400: "Plex", 62078: "iPhone",
+}
+NET_PORT_PY = r"""
+import socket, sys
+from concurrent.futures import ThreadPoolExecutor
+ports = [int(p) for p in sys.argv[1].split(",")]
+def f(a):
+    s = socket.socket()
+    s.settimeout(0.8)
+    try:
+        return a if s.connect_ex(a) == 0 else None
+    except OSError:
+        return None
+    finally:
+        s.close()
+with ThreadPoolExecutor(400) as ex:
+    for a in ex.map(f, [(ip, p) for p in ports for ip in sys.argv[2:]]):
+        if a:
+            print(a[0], a[1])
+"""
+NET_PORT_BASH = r"""
+P=$1; shift; n=0
+for p in ${P//,/ }; do for ip in "$@"; do
+  ( timeout 1 bash -c "exec 3<>/dev/tcp/$ip/$p" 2>/dev/null && echo "$ip $p" ) &
+  n=$((n+1)); [ $((n % 60)) -eq 0 ] && wait
+done; done
+wait
+"""
+# Virtuelle Netze (Container, VMs) nicht durchsuchen
+NET_SKIP = re.compile(r"^(lo|docker|br-|veth|virbr|vnet|tap|tun|wg|tailscale|zt|fwbr|fwln|fwpr|lxc|cni|flannel)")
+
+
+def net_info(c):
+    """Netzwerkkarten, Gateway, DNS und eigene Ports eines Rechners."""
+    _, out, _ = c.run("sh -c " + shlex.quote(NET_SCRIPT), timeout=30)
+    if "@@end" not in out:
+        abort(502, "Netzwerkdaten konnten nicht gelesen werden")
+    d = info_parse(out)
+    sec, cur = {}, None
+    for line in out.splitlines():
+        if line.startswith("@@"):
+            cur = sec.setdefault(line[2:], [])
+        elif cur is not None and line.strip():
+            cur.append(line.strip())
+    addrs = {x["dev"]: x["addrs"] for x in d["net"]}
+    num = lambda v: int(v) if v.lstrip("-").isdigit() else 0
+    links = []
+    for line in sec.get("link", []):
+        f = line.split("|")
+        # Hilfsschnittstellen von Containern/VMs ohne Adresse weglassen
+        if len(f) < 7 or (f[0] not in addrs and NET_SKIP.match(f[0])):
+            continue
+        links.append({"dev": f[0], "mac": f[1] if f[1] != "00:00:00:00:00:00" else "", "state": f[2],
+                      "speed": max(0, num(f[3])), "wifi": f[4] == "1", "rx": num(f[5]), "tx": num(f[6]),
+                      "addrs": addrs.get(f[0], [])})
+    links.sort(key=lambda x: (x["state"] != "up", not x["addrs"], x["dev"]))
+    # Bei systemd-resolved steht in resolv.conf nur 127.0.0.53 → die echten Server aus resolvectl dazu
+    dns = list(dict.fromkeys(d["dns"] + " ".join(sec.get("dns2", [])).split()))
+    return {"links": links, "gw": d["gw"], "dns": dns, "ports": d["ports"],
+            "search": list(dict.fromkeys(" ".join(sec.get("search", [])).split()))}
+
+
+@app.get("/api/net")
+def net_get():
+    """Netzwerkdaten eines Rechners (schnell, ohne Suche)."""
+    if is_rc(request.args["host"]):
+        abort(400, "Für rclone-Speicher nicht verfügbar")
+    return jsonify(net_info(conn(request.args["host"])))
+
+
+@app.get("/api/net/scan")
+def net_scan():
+    """Geräte im privaten Netz des Rechners: IP, MAC, Hersteller, Namen, Antwortzeit und offene Ports."""
+    import ipaddress
+    hid = request.args["host"]
+    if is_rc(hid):
+        abort(400, "Für rclone-Speicher nicht verfügbar")
+    c, q = conn(hid), shlex.quote
+    info = net_info(c)
+    own, nets = {}, {}
+    for x in info["links"]:
+        for a in x["addrs"]:
+            i = ipaddress.ip_interface(a)
+            if i.version != 4:
+                continue
+            own[str(i.ip)] = x["mac"]
+            if NET_SKIP.match(x["dev"]) or not i.ip.is_private or i.ip.is_link_local or i.network.prefixlen > 30:
+                continue
+            n = i.network if i.network.prefixlen >= 24 else ipaddress.ip_network(f"{i.ip}/24", strict=False)
+            nets[str(n)] = n
+    dev, vendor = {}, {}
+    for n in list(nets.values())[:4]:
+        base = str(n.network_address).rsplit(".", 1)[0] + "."
+        lo = int(str(n.network_address).rsplit(".", 1)[1]) + 1
+        _, out, _ = c.run(f"sh -c {q(NET_SCAN)} net {base} {lo} {lo + n.num_addresses - 3}", timeout=90)
+        cur = ""
+        for line in out.splitlines():
+            f = line.split()
+            if line.startswith("@@"):
+                cur = line[2:]
+            elif cur == "ping" and len(f) == 2:
+                dev.setdefault(f[0], {}).update(up=True, ms=float(f[1]))
+            elif cur == "neigh" and "lladdr" in f and f.index("lladdr") + 1 < len(f):
+                try:
+                    if ipaddress.ip_address(f[0]) not in n:
+                        continue
+                except ValueError:
+                    continue
+                e = dev.setdefault(f[0], {})
+                e["mac"] = f[f.index("lladdr") + 1].lower()
+                e["up"] = e.get("up") or f[-1] == "REACHABLE"
+            elif cur == "vendor" and "|" in line:
+                m, _, v = line.partition("|")
+                vendor[m.lower()] = html.unescape(v.strip())
+    for ip, mac in own.items():
+        if ip in dev:
+            dev[ip].update(self=True, mac=mac)
+    ips = sorted(dev, key=lambda x: ipaddress.ip_address(x))
+    up = [ip for ip in ips if dev[ip].get("up")]
+    names, ports, checked = {}, {}, 0
+    if ips:
+        _, out, _ = c.run(f"sh -c {q(NET_NAMES)} net {' '.join(ips)}", timeout=60)
+        for line in out.splitlines():
+            ip, _, v = line.partition("|")
+            names[ip] = list(dict.fromkeys(x.rstrip(".") for x in v.split()))
+    if up:
+        arg = ",".join(map(str, NET_PORTS)) + " " + " ".join(up)
+        code, out, _ = c.run(f"if command -v python3 >/dev/null 2>&1; then python3 -c {q(NET_PORT_PY)} {arg}; "
+                             f"elif command -v bash >/dev/null 2>&1; then bash -c {q(NET_PORT_BASH)} net {arg}; "
+                             "else exit 90; fi", timeout=180)
+        checked = 0 if code == 90 else len(NET_PORTS)
+        for line in out.splitlines():
+            ip, _, p = line.partition(" ")
+            if p.isdigit():
+                ports.setdefault(ip, []).append(int(p))
+    gws = {g.split(" · ")[0] for g in info["gw"]}
+    up_macs = {dev[ip].get("mac") for ip in up}
+    res = []
+    for ip in ips:
+        e = dev[ip]
+        mac = e.get("mac", "")
+        # Router antworten per Proxy-ARP für unbenutzte Adressen (z. B. VPN-Bereich der FritzBox) – kein Gerät
+        if not e.get("up") and not names.get(ip) and mac in up_macs:
+            continue
+        res.append({"ip": ip, "mac": mac, "vendor": vendor.get(mac, ""), "up": bool(e.get("up")), "ms": e.get("ms"),
+                    # zweites Bit gesetzt = selbst vergebene Adresse (Handys mit „privater WLAN-Adresse“, VMs)
+                    "random": bool(mac) and not vendor.get(mac) and bool(int(mac[:2], 16) & 2),
+                    "names": names.get(ip, []), "self": bool(e.get("self")), "gw": ip in gws, "dns": ip in info["dns"],
+                    "ports": [[p, tr(NET_PORTS[p])] for p in sorted(ports.get(ip, []))]})
+    return jsonify(devices=res, nets=list(nets)[:4], checked=checked)
+
+
 # ---------------------------------------------------------------- Install-Skripte
 # Fünf frei belegbare Bash-Skripte (Fenster „Install“). Sie liegen verschlüsselt in scripts.json
-# im Datenordner; gestartet werden sie über /api/term?script=<n> in einem Terminal des Rechners.
+# im Datenordner. Ausgeführt werden sie vom Browser in einem offenen Terminal oder als Hintergrund-Auftrag
+# über /api/scripts/run.
 SCRIPTS_FILE = os.path.join(DATA_DIR, "scripts.json")
 SCRIPT_N = 5
 SCRIPT_MAX = 64 * 1024
@@ -3755,6 +3988,79 @@ def scripts_set():
             json.dump({"scripts": [enc(x) for x in cur]}, f, indent=1)
         os.replace(tmp, SCRIPTS_FILE)
     return jsonify(ok=True)
+
+
+SCRIPT_OUT_MAX = 256 * 1024    # so viel Ausgabe (das Ende) bleibt je Auftrag im Speicher
+
+
+def job_script(j, hid, text):
+    """Install-Skript ohne Terminal ausführen; Ausgabe landet in j["_out"], Eingaben gibt es nicht."""
+    import base64
+    b64 = base64.b64encode(text.encode("utf-8")).decode()
+    c = conn(hid)
+    ch = c.open_channel()
+    pid = None
+    try:
+        ch.set_combine_stderr(True)
+        # Text geht als Argument an bash, auf dem Rechner entsteht keine Datei. sshd macht die Shell zum
+        # Anführer einer eigenen Prozessgruppe – die Nummer wird für „Abbrechen“ gebraucht.
+        ch.exec_command(wrap(f"echo $$; cd 2>/dev/null; B='bash --norc'; command -v bash >/dev/null || B=sh; "
+                             f"exec $B -c \"$(printf %s {b64} | base64 -d)\" install"))
+        ch.shutdown_write()
+        ch.settimeout(0.5)
+        buf, body_ = b"", False
+        while True:
+            check_cancel(j)
+            try:
+                data = ch.recv(65536)
+            except socket.timeout:
+                continue
+            if not data:
+                break
+            buf += data
+            if not body_:
+                k = buf.find(MARK)
+                if k < 0 or b"\n" not in buf[k + len(MARK):]:
+                    continue
+                first, buf = buf[k + len(MARK):].split(b"\n", 1)
+                pid, body_ = first.strip().decode("ascii", "replace"), True
+            buf = buf[-SCRIPT_OUT_MAX:]
+            j["_out"] = buf.decode("utf-8", "replace")
+            j["current"] = j["_out"].strip().rsplit("\n", 1)[-1].rsplit("\r", 1)[-1][:120]
+        ch.status_event.wait(5)
+        rc = ch.exit_status if ch.exit_status_ready() else -1
+    except Cancelled:
+        if pid and pid.isdigit():
+            c.run(f"kill -TERM -{pid} 2>/dev/null || kill -TERM {pid}", timeout=10)
+        raise
+    finally:
+        ch.close()
+    if rc != 0:
+        raise RuntimeError(f"{tr('Beendet')} – Exit-Code {rc}" if rc >= 0 else tr("Verbindung abgebrochen"))
+
+
+@app.post("/api/scripts/run")
+def scripts_run():
+    """Install-Skript n im Hintergrund auf einem Rechner ausführen (wenn kein Terminal offen ist)."""
+    d = body()
+    n = d.get("n")
+    if not isinstance(n, int) or not 0 <= n < SCRIPT_N or is_rc(d["host"]):
+        abort(400, "Ungültige Anfrage")
+    h = find_host(d["host"])
+    text = scripts_load()[n].replace("\r\n", "\n")
+    if not text.strip():
+        abort(400, "Skriptfeld ist leer")
+    j = new_job("script", f"Install {n + 1}: {h['name']}")
+    j.update(bg=True, indeterminate=True, _out="")
+    start_job(j, job_script, d["host"], text)
+    return jsonify(job=job_public(j))
+
+
+@app.get("/api/jobs/<jid>/output")
+def jobs_output(jid):
+    """Bisherige Ausgabe eines Hintergrund-Skripts."""
+    j = _jobs.get(jid) or abort(404, "Auftrag nicht mehr vorhanden")
+    return jsonify(output=j.get("_out", ""), state=j["state"], error=j["error"])
 
 
 # ---------------------------------------------------------------- Beenden
@@ -3812,21 +4118,8 @@ def term():
     rows = int(request.args.get("rows", 30))
     path = request.args.get("path", "")
     run = request.args.get("run", "")
-    script = request.args.get("script", "")
     q = shlex.quote
-    if script:
-        # Feld aus dem Install-Fenster: Text geht als Argument an bash, auf dem Rechner entsteht keine
-        # Datei; Eingaben (Passwort für sudo, Rückfragen von apt …) kommen aus dem Terminal.
-        import base64
-        if not script.isdigit() or not 0 <= int(script) < SCRIPT_N:
-            abort(400, "Ungültige Anfrage")
-        text = scripts_load()[int(script)].replace("\r\n", "\n")
-        if not text.strip():
-            abort(400, "Skriptfeld ist leer")
-        b64 = base64.b64encode(text.encode("utf-8")).decode()
-        cmd = (f"cd 2>/dev/null; printf '\\033[H\\033[2J\\033[3J\\033[90m$ Install %s\\033[0m\\r\\n' {int(script) + 1}; "
-               f"B=$(command -v bash || echo sh); exec \"$B\" -c \"$(printf %s {b64} | base64 -d)\" install")
-    elif run:
+    if run:
         # Skript aus dem Editor starten (im Ordner der Datei), nur bekannte Interpreter
         interp = RUNNERS.get(request.args.get("lang", ""))
         if not interp or not run.startswith("/"):
@@ -3866,7 +4159,7 @@ def term():
         except Exception:
             pass
         try:
-            if run or script:
+            if run:
                 ch.status_event.wait(3)
                 rc = ch.exit_status if ch.exit_status_ready() else -1
                 msg = f"{tr('Beendet')} – Exit-Code {rc}" if rc >= 0 else tr("Abgebrochen")

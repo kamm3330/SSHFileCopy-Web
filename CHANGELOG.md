@@ -1,5 +1,14 @@
 # Änderungen / Changelog
 
+## 1.9 – 2026-12-22
+- Terminal: Farbeinstellungen (Palettensymbol in der Terminal-Leiste) mit den Farbschemata aus WebTerm; Hintergrund, Text, Cursor, Markierung und alle 16 ANSI-Farben auch einzeln wählbar
+- Terminal-Reiter zeigen nur noch Rechner und IP
+- Editor und Notizen auf Wunsch als eigene, verschiebbare Fenster (Config → Allgemein), Lage und Größe werden gemerkt
+- Editor: „Datei öffnen“ hellblau, „Zuletzt geöffnet“ hellgrün, „Speichern“ hellrot
+- Belegung zeigt zusätzlich Gesamtgröße, belegten und freien Platz des Dateisystems und den Anteil des Ordners
+- Install: RUN fragt nach und führt das Skript im Terminal mit dem Fokus aus; ohne offenes Terminal im Hintergrund über die Verbindung des Datei-Explorers, Ausgabe über die Auftragsliste
+- Neuer Knopf NET: Geräte im Netzwerk mit Name (DNS), MAC-Adresse, Hersteller und offenen Ports, dazu Netzwerkkarten, Gateway und DNS-Server
+
 ## 1.8 – 2026-12-21
 - Rechtschreibprüfung in Editor und Notizen: ABC-Knopf in der Leiste schaltet sie ein/aus, rote Wellenlinie, Rechtsklick = Vorschläge / ins Wörterbuch / ignorieren. Geprüft wird auf dem Server mit hunspell oder aspell, Sprache in Config → Allgemein (oder „Browser“)
 - Editor: Dateiname und Werkzeuge in einer gemeinsamen Leiste; bei .html-Dateien Vorschau rechts, die beim Tippen mitläuft (Bilder/CSS neben der Datei werden geladen)

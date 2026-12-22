@@ -91,6 +91,8 @@ const P = {
   minimize: 'M6 19h12v2H6z',
   spell: 'M12.45 16h2.09L9.43 3H7.57L2.46 16h2.09l1.12-3h5.64l1.14 3zm-6.02-5L8.5 5.48 10.57 11H6.43zm15.16.59-8.09 8.09L9.83 16l-1.41 1.41 5.09 5.09L23 13l-1.41-1.41z',
   pie: 'M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z',
+  net: 'M10 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-1v3h6v5h1a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h1v-3H7v3h1a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h1v-5h6V8h-1a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z',
+  palette: 'M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z',
   power: 'M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7A6.995 6.995 0 0 1 7.58 6.58L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24"><path d="${P[name]}"/></svg>`;
@@ -120,7 +122,7 @@ function applyTheme(pref) {
   if (pref) { THEME.pref = pref; LS.set('theme', pref); }
   document.documentElement.dataset.theme = themeResolved();
   // Offene Terminals mitnehmen (TERM existiert erst nach dem Laden des Skripts)
-  if (window.TERM_READY) TERM.sessions.forEach((x) => { x.term.options.theme = termTheme(); });
+  if (window.TERM_READY) termApplyColors();
 }
 mqLight.addEventListener('change', () => { if (THEME.pref === 'auto') applyTheme(); });
 
@@ -812,6 +814,7 @@ const TOOLS = [
   { id: 'editor', icon: 'edit', label: t('Editor'), cls: 't-green', title: t('Text-Editor öffnen – leere Datei (Alt+E)'), run: () => editorNew() },
   { id: 'notes', icon: 'note', label: t('Notizen'), cls: 't-yellow', title: t('Notizen erstellen und bearbeiten (auch mit Passwort verschlüsselt)') + ' (Alt+N)', run: () => notesDialog() },
   { id: 'info', icon: 'info', label: t('Info'), cls: 't-blue', title: t('Systeminfo des Rechners: CPU, Laufwerke, Linux-Version, Benutzer, Dienste …'), run: () => infoWin() },
+  { id: 'net', icon: 'net', label: 'NET', cls: 't-blue', title: t('NET: Geräte im Netzwerk mit Namen (DNS), MAC-Adresse, Hersteller und offenen Ports'), run: () => netWin() },
   { id: 'install', icon: 'install', label: t('Install'), cls: 't-red', title: t('Install: fünf eigene Bash-Skripte speichern und auf einem Rechner ausführen'), run: () => installWin() },
   '|',
   { id: 'help', icon: 'help', label: t('Hilfe'), title: t('Hilfe – Beschreibung aller Funktionen (F1)'), run: () => helpDialog() },
@@ -1383,7 +1386,7 @@ function openEditor(p, e, text) {
     <div class="ed-foot"><span class="lines"></span><span class="mut pos"></span><span class="mut ed-lang"></span><span class="sp"></span>
       <span class="mut">${t('Größe')}</span><input type="range" min="10" max="32" value="${size}"><span class="szv">${size}px</span></div>
   </div>`;
-  $('#areaRoot').appendChild(bg);
+  areaMount(bg);
   const ed = $('.ed', bg), ta = $('textarea', bg), hl = $('.ed-hl', bg), li = $('.li', bg), cur = $('.ed-curline', bg), spl = $('.ed-sp', bg);
   const gut = $('.ed-gutter', bg), gi = $('.gi', bg), findBar = $('.ed-find', bg), fq = $('.f-q', bg), fr = $('.f-r', bg);
   ta.value = text;
@@ -1651,6 +1654,8 @@ function openEditor(p, e, text) {
     renderAll(); ta.focus();
   };
   new ResizeObserver(runFit).observe(runBox);
+  const onColors = () => { if (RUN.term) RUN.term.options.theme = termTheme(); };
+  window.addEventListener('sfc-termcolors', onColors);
 
   const close = () => {
     if (dirty && !window.confirm(t('Ungespeicherte Änderungen verwerfen?'))) return;
@@ -1662,6 +1667,7 @@ function openEditor(p, e, text) {
     miniDrop(bg);
     bg.remove();
     document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('sfc-termcolors', onColors);
     window.removeEventListener('sfc-zoom', onZoom);
   };
   const onZoom = () => { lastLines = -1; applySize(); };
@@ -1781,7 +1787,7 @@ function openEditor(p, e, text) {
   $('input[type=range]', bg).oninput = (ev) => { size = +ev.target.value; applySize(); };
 
   const onKey = (ev) => {
-    if (bg.hidden || bg !== areaTop()) return;                  // minimiert oder ein anderes Fenster liegt darüber
+    if (!areaHasKeys(bg, ev)) return;                  // minimiert, ohne Fokus oder ein anderes Fenster liegt darüber
     if ($('#ctxmenu') && !$('#ctxmenu').hidden && ev.key === 'Escape') { hideCtx(); ev.stopPropagation(); return; }
     if (document.querySelector('.modal-bg')) return;   // Dialog darüber (z. B. Gehe zu Zeile)
     if (ev.target.closest && ev.target.closest('.tm-bg')) return; // Tasten im Terminal gehören dem Terminal
@@ -1831,7 +1837,7 @@ function openEditor(p, e, text) {
   });
 
   bg.addEventListener('mousedown', (ev) => { if (ev.target === bg) bg._down = true; });
-  bg.addEventListener('mouseup', (ev) => { if (ev.target === bg && bg._down) close(); bg._down = false; });
+  bg.addEventListener('mouseup', (ev) => { if (ev.target === bg && bg._down && !isWin(bg)) close(); bg._down = false; });
   applySize();
   setDirty(false);
   showFile();
@@ -1912,7 +1918,7 @@ document.addEventListener('drop', (e) => {
   dropOverlay(false);
   const p = AP();
   if (!p || !p.host) { toast(t('Zuerst links einen Rechner öffnen'), 'err'); return; }
-  if ($('#modalRoot').children.length || $('#areaRoot').children.length) return;
+  if ($('#modalRoot').children.length || $('#areaRoot').children.length || e.target.closest?.('.aw')) return;
   handleDrop(e, p, p.path);
 });
 document.addEventListener('dragend', () => dropOverlay(false));
@@ -2073,7 +2079,7 @@ function renderJobs() {
     else if (j.state === 'cancelled') info = t('Abgebrochen');
     else info = t('Fehler') + ': ' + (j.error || '');
     html += `<div class="job ${j.state}">
-      <div class="jt"><div class="jl" title="${esc(j.label)}">${esc(j.label)}</div>${j.state === 'running' ? `<button class="btn" data-cancel="${j.id}">${t('Abbrechen')}</button>` : ''}</div>
+      <div class="jt"><div class="jl" title="${esc(j.label)}">${esc(j.label)}</div>${j.op === 'script' ? `<button class="btn" data-out="${j.id}">${t('Ausgabe')}</button>` : ''}${j.state === 'running' ? `<button class="btn" data-cancel="${j.id}">${t('Abbrechen')}</button>` : ''}</div>
       <div class="js">${esc(info)}${j.current ? ' · ' + esc(j.current) : ''}</div>
       <div class="bar ${ind ? 'ind' : ''}"><i style="width:${j.state === 'running' ? pct : 100}%"></i></div>
       ${j.errors && j.errors.length ? `<div class="errs">${esc(j.errors.slice(0, 50).join('\n'))}</div>` : ''}
@@ -2095,6 +2101,7 @@ function renderJobs() {
     if (u) { u.cancel = true; u.xhr && u.xhr.abort(); return; }
     api(`jobs/${id}/cancel`, { json: {} }).then(() => pollJobs());
   }));
+  box.querySelectorAll('[data-out]').forEach((b) => (b.onclick = () => scriptOutWin(b.dataset.out, serverJobs.find((j) => j.id === b.dataset.out)?.label || 'Install')));
   // Laufen keine Aufträge mehr, schließt sich das Fenster nach 5 s von selbst (Maus darüber = offen lassen)
   clearTimeout(S.jobsAutoHide);
   if (!running) S.jobsAutoHide = setTimeout(function tick() {
@@ -2261,6 +2268,53 @@ function spellMenu(ev, ta, marks, after) {
 // Minimierte Fenster erscheinen links oben in der Seitenleiste (über den Rechnern); Klick oder Alt+M holt sie zurück.
 const MINI = { list: [] };
 const areaTop = () => [...$('#areaRoot').children].reverse().find((c) => !c.hidden) || null;
+// Editor/Notizen als frei verschiebbare Fenster (Config → Allgemein, LS areaWin) statt fest im Explorer-Bereich.
+// Ein Fenster (.aw) liegt in #floatRoot wie Belegung oder Info; Lage und Größe je Art in LS awGeo.
+const isWin = (bg) => bg.classList.contains('aw');
+function areaFront(bg) { if (isWin(bg)) bg.style.zIndex = ++FW.z; }
+// Gehört ein Tastendruck diesem Editor/Notizfenster? Fenster: nur mit Fokus darin; angedockt: das oberste.
+function areaHasKeys(bg, ev) {
+  if (bg.hidden) return false;
+  if (isWin(bg)) return bg.contains(ev.target);
+  return bg === areaTop() && !ev.target.closest?.('.aw');
+}
+function areaMount(bg) {
+  const win = LS.get('areaWin', false);
+  bg.classList.toggle('aw', win);
+  if (!win) {
+    ['left', 'top', 'width', 'height', 'zIndex'].forEach((k) => (bg.style[k] = ''));
+    $('#areaRoot').appendChild(bg);
+    areaSync();
+    return;
+  }
+  const kind = bg.classList.contains('nt-bg') ? 'nt' : 'ed';
+  if (bg.parentNode !== floatRoot()) {
+    const g = LS.get('awGeo', {})[kind] || { w: Math.min(1000 * ZF(), innerWidth * 0.8), h: Math.min(680 * ZF(), innerHeight * 0.8) };
+    const w = Math.min(g.w, innerWidth - 8), h = Math.min(g.h, innerHeight - 8);
+    const off = (document.querySelectorAll(`.${kind}-bg.aw`).length - 1) * 28;   // mehrere Editoren versetzt öffnen
+    const x = (g.x ?? (innerWidth - w) / 2) + off, y = (g.y ?? (innerHeight - h) / 2) + off;
+    Object.assign(bg.style, { width: w + 'px', height: h + 'px', left: Math.max(0, Math.min(innerWidth - w, x)) + 'px', top: Math.max(0, Math.min(innerHeight - h, y)) + 'px' });
+    floatRoot().appendChild(bg);
+    areaSync();
+  }
+  areaFront(bg);
+  if (bg._aw) return;
+  bg._aw = true;
+  bg.tabIndex = -1;         // Klick irgendwo ins Fenster gibt ihm den Tastaturfokus
+  bg.addEventListener('pointerdown', () => areaFront(bg), true);
+  const keep = () => {
+    if (!isWin(bg) || bg.hidden || !bg.isConnected || bg.classList.contains('fs-on')) return;
+    LS.set('awGeo', { ...LS.get('awGeo', {}), [kind]: { x: bg.offsetLeft, y: bg.offsetTop, w: bg.offsetWidth, h: bg.offsetHeight } });
+  };
+  dragWin(bg, $('.ed-head, .nt-head', bg), 'button, input, select', () => isWin(bg) && !bg.classList.contains('fs-on'), keep);
+  let timer = 0;
+  new ResizeObserver(() => {
+    bg.classList.toggle('narrow', isWin(bg) && bg.offsetWidth < 960 * ZF());   // Werkzeuge in eine zweite Zeile
+    clearTimeout(timer); timer = setTimeout(keep, 300);
+  }).observe(bg);
+}
+// Nach dem Umschalten in der Config alle offenen Editor-/Notizfenster umsetzen (Text und Zustand bleiben).
+function areaRemount() { document.querySelectorAll('.ed-bg, .nt-bg').forEach(areaMount); areaSync(); }
 function areaSync() { $('#areaRoot').classList.toggle('idle', !areaTop()); }
 function miniRender() {
   const box = $('#minibar');
@@ -2290,18 +2344,20 @@ function miniRestore(bg) {
   if (!m) return;
   MINI.list = MINI.list.filter((x) => x !== m);
   // Terminal über die ganze Breite verdeckt den Bereich → angedockt zeigen
-  if (TERM.el && !TERM.el.hidden) {
+  if (!LS.get('areaWin', false) && TERM.el && !TERM.el.hidden) {
     if (TERM.el.classList.contains('fs-on')) fsToggle(TERM.el, null, false);
     if (TERM.mode === 'max') { TERM.mode = 'dock'; LS.set('tmMode2', 'dock'); termLayout(); }
   }
   bg.hidden = false;
-  $('#areaRoot').appendChild(bg);      // nach oben legen
+  areaMount(bg);      // nach oben legen
   miniRender();
   if (m.onRestore) setTimeout(m.onRestore, 0);
 }
 function miniDrop(bg) { const n = MINI.list.length; MINI.list = MINI.list.filter((x) => x.bg !== bg); if (n !== MINI.list.length) miniRender(); }
 // Alt+M: oberstes Fenster minimieren – ist keins offen, das zuletzt minimierte zurückholen.
 function miniHotkey() {
+  const w = document.activeElement?.closest('.aw') || (!areaTop() && !MINI.list.length && document.querySelector('.aw:not([hidden])'));
+  if (w) { $('[data-a=min]', w).click(); return; }
   const top = areaTop();
   if (top && $('#areaRoot').getClientRects().length) { const b = $('[data-a=min]', top); if (b) b.click(); }
   else if (MINI.list.length) miniRestore(MINI.list[MINI.list.length - 1].bg);
@@ -2311,7 +2367,7 @@ const NOTE_DEF = { fg: '#000000', bg: '#ffeb3b', size: 18 };
 const NOTE_PRESETS = [['#000000', '#ffeb3b'], ['#ffeb3b', '#000000'], ['#000000', '#ffffff'], ['#ffffff', '#1e1e1e'], ['#000000', '#a5d6a7'], ['#000000', '#90caf9'], ['#000000', '#f48fb1']];
 
 async function notesDialog(opts = {}) {
-  if ($('.nt-bg')) { if ($('.nt-bg').hidden) miniRestore($('.nt-bg')); return; }
+  if ($('.nt-bg')) { if ($('.nt-bg').hidden) miniRestore($('.nt-bg')); else areaFront($('.nt-bg')); return; }
   let notes = [];
   let cur = null;          // aktuell bearbeitete Notiz (Kopie mit text/pw)
   let dirty = false;
@@ -2346,7 +2402,7 @@ async function notesDialog(opts = {}) {
           <button class="btn primary" data-a="save">${t('Speichern')} (${t('Strg+S')})</button></div>
       </div>
     </div></div>`;
-  $('#areaRoot').appendChild(bg);
+  areaMount(bg);
   const ta = $('textarea', bg), title = $('.n-title', bg), fg = $('.n-fg', bg), bgc = $('.n-bg', bg), enc = $('.n-enc', bg);
   const lock = $('.nt-lock', bg), empty = $('.nt-empty', bg), list = $('.items', bg), st = $('.st', bg);
   // Rechtschreibprüfung: Spiegel-Ebene über dem Textfeld mit roten Wellenlinien
@@ -2454,7 +2510,7 @@ async function notesDialog(opts = {}) {
     window.removeEventListener('sfc-zoom', applyLook);
   };
   const onKey = (ev) => {
-    if (bg.hidden || bg !== areaTop()) return;                     // minimiert oder Editor darüber
+    if (!areaHasKeys(bg, ev)) return;                     // minimiert, ohne Fokus oder Editor darüber
     if (document.querySelector('.modal-bg')) return;
     if (ev.target.closest && ev.target.closest('.tm-bg')) return;   // Tasten im Terminal gehören dem Terminal
     const c = ev.ctrlKey || ev.metaKey;
@@ -2522,7 +2578,17 @@ document.addEventListener('keydown', (e) => {
   e.stopImmediatePropagation();
   if (e.repeat) return;
   if (e.code === 'KeyM') { miniHotkey(); return; }
-  const notes = $('.nt-bg'), ed = [...document.querySelectorAll('#areaRoot > .ed-bg')].pop();
+  const eds = [...document.querySelectorAll('.ed-bg')];
+  const notes = $('.nt-bg'), ed = eds.find((x) => isWin(x) && x.contains(document.activeElement)) || eds.pop();
+  // Als Fenster: öffnen, nach vorn holen oder – wenn es den Fokus hat – schließen
+  const own = e.code === 'KeyN' ? notes : ed;
+  if (own ? isWin(own) : LS.get('areaWin', false)) {
+    if (!own) { if (e.code === 'KeyN') notesDialog(); else editorNew(); }
+    else if (own.hidden) miniRestore(own);
+    else if (own.contains(document.activeElement)) $('[data-a=close]', own).click();
+    else { areaFront(own); const ta = $('textarea', own); if (ta.disabled) own.focus(); else ta.focus(); }
+    return;
+  }
   if (e.code === 'KeyN' && notes && notes.hidden) { miniRestore(notes); return; }
   if (e.code === 'KeyE' && ed && ed.hidden && !(notes && !notes.hidden)) { miniRestore(ed); return; }
   // Terminal über die ganze Breite/Vollbild verdeckt den Bereich → Explorer-Seite wieder zeigen
@@ -2549,7 +2615,7 @@ document.addEventListener('keydown', (e) => {
   if ($('#modalRoot').children.length || areaTop() || $('.login')) return;
   if (TERM.el && !TERM.el.hidden && (TERM.mode === 'max' || e.target.closest('.tm-bg'))) return;
   const t = e.target;
-  if (t.closest && t.closest('.fw')) return;
+  if (t.closest && t.closest('.fw, .aw')) return;
   if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
   const p = AP();
   if (!p) return;
@@ -3132,6 +3198,12 @@ async function configDialog(selectId, startTab) {
             <label><input type="radio" name="tbcols" value="2" ${LS.get('tbCols', 2) === 2 ? 'checked' : ''}> ${t('Zwei Spalten')}</label>
           </div>
           <p class="hint">${t('Gilt für diesen Browser.')}</p>
+          <h3 style="margin-top:26px">${t('Editor und Notizen')}</h3>
+          <div class="radio-row" style="margin-top:8px">
+            <label><input type="radio" name="areawin" value="0" ${LS.get('areaWin', false) ? '' : 'checked'}> ${t('Im Bereich des Datei-Explorers')}</label>
+            <label><input type="radio" name="areawin" value="1" ${LS.get('areaWin', false) ? 'checked' : ''}> ${t('Als eigenes Fenster (verschiebbar, wie Belegung)')}</label>
+          </div>
+          <p class="hint">${t('Gilt für diesen Browser.')} ${t('Lage und Größe der Fenster werden gemerkt.')}</p>
         </div>`;
         const saveBrand = async () => {
           try { const r = await api('settings', { json: { brand: $('[name=brand]', root).value } }); applyBrand(r.brand); toast(t('Gespeichert'), 'ok'); }
@@ -3152,6 +3224,7 @@ async function configDialog(selectId, startTab) {
         }).catch(() => {});
         root.querySelectorAll('input[name=tbtext]').forEach((r) => (r.onchange = () => { LS.set('tbText', r.value === '1'); applyTbLayout(); }));
         root.querySelectorAll('input[name=tbcols]').forEach((r) => (r.onchange = () => { LS.set('tbCols', +r.value); applyTbLayout(); }));
+        root.querySelectorAll('input[name=areawin]').forEach((r) => (r.onchange = () => { LS.set('areaWin', r.value === '1'); areaRemount(); }));
         root.querySelectorAll('input[name=lang]').forEach((r) => (r.onchange = async () => {
           try { await api('settings', { json: { lang: r.value } }); LS.set('lang', r.value); location.reload(); }
           catch (e) { toast(e.message, 'err'); }
@@ -3795,19 +3868,20 @@ const HELP_TOOLS = {
   download: ['Lädt die Auswahl auf den eigenen PC; Ordner kommen als .tar.gz.', 'Downloads the selection to your PC; folders come as .tar.gz.'],
   pack: ['Erstellt aus der Auswahl ein Archiv: tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst oder tar. Formate, deren Programm auf dem Rechner fehlt, sind ausgegraut.', 'Creates an archive from the selection: tar.gz, zip, 7z, tar.xz, tar.bz2, tar.zst or tar. Formats whose program is missing on the host are greyed out.'],
   unpack: ['Öffnet das markierte Archiv: Inhalt ansehen, einzelne Dateien anzeigen, ganz oder teilweise entpacken.', 'Opens the selected archive: browse the contents, view single files, extract all or part of it.'],
-  du: ['Belegung wie Baobab: ermittelt mit du (3 Ebenen tief, nur dieses Dateisystem) die Größe aller Ordner unter dem aktuellen Ordner und zeigt sie als Liste mit Balken und als Ringdiagramm. Klick auf einen Ring/Eintrag geht hinein, Klick in die Mitte oder ↑ wieder hinaus, Doppelklick öffnet den Ordner im Explorer.', 'Disk usage like Baobab: uses du (3 levels deep, this file system only) to determine the size of all folders below the current folder and shows them as a list with bars and as a ring chart. Click a ring/entry to go in, click the centre or ↑ to go out, double-click opens the folder in the explorer.'],
+  du: ['Belegung wie Baobab: ermittelt mit du (3 Ebenen tief, nur dieses Dateisystem) die Größe aller Ordner unter dem aktuellen Ordner und zeigt sie als Liste mit Balken und als Ringdiagramm. Darüber steht die Gesamtgröße des Dateisystems mit belegtem und freiem Platz. Klick auf einen Ring/Eintrag geht hinein, Klick in die Mitte oder ↑ wieder hinaus, Doppelklick öffnet den Ordner im Explorer.', 'Disk usage like Baobab: uses du (3 levels deep, this file system only) to determine the size of all folders below the current folder and shows them as a list with bars and as a ring chart. Click a ring/entry to go in, click the centre or ↑ to go out, double-click opens the folder in the explorer.'],
   search: ['Filtert die Liste beim Tippen; Enter sucht rekursiv in allen Unterordnern (auch mit * und ?).', 'Filters the list while typing; Enter searches recursively in all subfolders (also with * and ?).'],
   font: ['Zoom der ganzen Oberfläche wie beim Seiten-Zoom (15 = 100 %, auch Strg + / Strg −). Wird je Browser/Gerät gespeichert – so passt es auf dem TV wie auf dem PC.', 'Zoom of the whole interface like page zoom (15 = 100 %, also Ctrl + / Ctrl −). Stored per browser/device – so it fits on the TV as well as on the PC.'],
   view: ['Umschalten zwischen Liste und Kacheln.', 'Switch between list and tiles.'],
   hidden: ['Versteckte Dateien (Name beginnt mit „.“) ein-/ausblenden.', 'Show/hide hidden files (name starts with “.”).'],
   slides: ['Zeigt alle Bilder des Ordners als Diaschau im Vollbild. Wechsel alle 5, 10, 20 oder 30 Sekunden; Pfeiltasten blättern, Leertaste = Pause, Esc beendet.', 'Shows all images of the folder as a full-screen slideshow. Change every 5, 10, 20 or 30 seconds; arrow keys browse, space = pause, Esc ends.'],
   refresh: ['Liest den Ordner neu ein.', 'Reloads the folder.'],
-  term: ['Öffnet ein SSH-Terminal zum Rechner im aktiven Fenster (im aktuellen Ordner). Es erscheint links neben dem Datei-Explorer, die Breite lässt sich am Trenner ziehen (Doppelklick = Hälfte). Mehrere Terminals als Reiter; in der Kopfleiste Schriftgröße, Kopieren/Einfügen, Explorer aus-/einblenden, Vollbild und Minimieren. Minimiert laufen die Sitzungen weiter – der blaue Punkt beim Rechner holt sie zurück.', 'Opens an SSH terminal to the host in the active pane (in the current folder). It appears to the left of the file explorer; drag the divider to change its width (double-click = half). Several terminals as tabs; the header holds font size, copy/paste, hide/show explorer, full screen and minimise. Minimised sessions keep running – the blue dot next to the host brings them back.'],
+  term: ['Öffnet ein SSH-Terminal zum Rechner im aktiven Fenster (im aktuellen Ordner). Es erscheint links neben dem Datei-Explorer, die Breite lässt sich am Trenner ziehen (Doppelklick = Hälfte). Mehrere Terminals als Reiter; jeder Reiter zeigt nur Rechner und IP; in der Kopfleiste Schriftgröße, Farben (Farbschemata wie in WebTerm oder jede Farbe einzeln), Kopieren/Einfügen, Explorer aus-/einblenden, Vollbild und Minimieren. Minimiert laufen die Sitzungen weiter – der blaue Punkt beim Rechner holt sie zurück.', 'Opens an SSH terminal to the host in the active pane (in the current folder). It appears to the left of the file explorer; drag the divider to change its width (double-click = half). Several terminals as tabs; each tab shows only host and IP; the header holds font size, colours (schemes as in WebTerm or every colour individually), copy/paste, hide/show explorer, full screen and minimise. Minimised sessions keep running – the blue dot next to the host brings them back.'],
   dual: ['Zwei Fenster nebeneinander – links und rechts verschiedene Rechner, ideal zum Kopieren von PC zu PC. Tab wechselt das aktive Fenster.', 'Two panes side by side – different hosts left and right, ideal for copying from PC to PC. Tab switches the active pane.'],
   notes: ['Notizzettel anlegen, bearbeiten und löschen – klassisch schwarz auf gelb, Schriftgröße und Farben je Notiz einstellbar. Mit Haken „Verschlüsselt“ wird der Text mit einem eigenen Passwort verschlüsselt gespeichert (Titel bleibt lesbar; Passwort vergessen = Text verloren). Auch im Editor oben über das Notiz-Symbol, markierter Text wird übernommen.', 'Create, edit and delete sticky notes – classic black on yellow, font size and colours per note. With “Encrypted” ticked the text is stored encrypted with its own password (the title stays readable; forgotten password = text lost). Also available in the editor via the note icon at the top; selected text is taken over.'],
   editor: ['Öffnet den Text-Editor mit einer leeren Datei (auch <b>Alt+E</b>, nochmals drücken schließt). Beim ersten Speichern wählt man Rechner, Ordner und Namen; über das Ordner-Symbol lassen sich vorhandene Dateien öffnen.', 'Opens the text editor with an empty file (also <b>Alt+E</b>, press again to close). The first save asks for host, folder and name; existing files can be opened via the folder icon.'],
   info: ['Systeminfo eines Rechners in einem eigenen Fenster: Linux-Version, Kernel, Laufzeit, CPU und Auslastung, Temperaturen, RAM, Festplatten und Belegung, Netzwerk, Benutzer, laufende und fehlgeschlagene Dienste, Docker-Container, offene Ports. Programmnamen fremder Dienste bei den Ports sieht nur root.', 'System information of a host in its own window: Linux version, kernel, uptime, CPU and load, temperatures, RAM, disks and usage, network, users, running and failed services, Docker containers, open ports. Program names of other users’ services are only visible to root.'],
-  install: ['Fünf Textfelder für eigene Bash-Skripte, je mit RUN-Knopf. Der Inhalt wird beim Tippen und beim Schließen automatisch (verschlüsselt) auf dem Server gespeichert. RUN führt das Skript auf dem oben gewählten Rechner in einem neuen Terminal aus – dort erscheinen die Ausgabe und Rückfragen (z. B. sudo-Passwort). Wird das Terminal geschlossen, bricht das Skript ab.', 'Five text fields for your own bash scripts, each with a RUN button. The contents are saved automatically (encrypted) on the server while typing and on closing. RUN executes the script on the host chosen at the top in a new terminal – output and prompts (e.g. sudo password) appear there. Closing the terminal aborts the script.'],
+  net: ['Netzwerk aus Sicht des gewählten Rechners: alle Geräte in seinem privaten Netz mit IP, Namen (DNS/mDNS), MAC-Adresse, Hersteller, Antwortzeit und offenen Ports (die üblichen TCP-Ports; Web-Ports sind anklickbar), dazu Netzwerkkarten, Gateway, DNS-Server und die offenen Ports des Rechners selbst. Große Netze werden auf den /24-Bereich um den Rechner begrenzt.', 'The network as seen from the chosen host: all devices in its private network with IP, names (DNS/mDNS), MAC address, vendor, response time and open ports (the usual TCP ports; web ports are clickable), plus network cards, gateway, DNS servers and the host’s own open ports. Large networks are limited to the /24 range around the host.'],
+  install: ['Fünf Textfelder für eigene Bash-Skripte, je mit RUN-Knopf. Der Inhalt wird beim Tippen und beim Schließen automatisch (verschlüsselt) auf dem Server gespeichert. RUN führt das Skript nach einer Rückfrage in dem Terminal aus, das gerade den Fokus hat – dort erscheinen Ausgabe und Rückfragen (z. B. sudo-Passwort). Ist kein Terminal offen, läuft es nach Rückfrage im Hintergrund über die SSH-Verbindung des aktiven Datei-Fensters; die Ausgabe zeigt der Knopf „Ausgabe“ in der Auftragsliste. Rückfragen des Skripts sind im Hintergrund nicht möglich.', 'Five text fields for your own bash scripts, each with a RUN button. The contents are saved automatically (encrypted) on the server while typing and on closing. RUN asks first and then executes the script in the terminal that currently has the focus – output and prompts (e.g. sudo password) appear there. If no terminal is open, it runs (after asking) in the background over the SSH connection of the active file pane; the “Output” button in the job list shows its output. Scripts cannot ask questions in the background.'],
   help: ['Diese Übersicht (F1).', 'This overview (F1).'],
   clip: ['TextClipboard: öffnet ein kleines Fenster mit Textfeld zum Tippen oder Einfügen. Beim Schließen (×, Esc, „Übernehmen“ oder Strg+Enter) wird der Text zur Zwischenablage des gewählten Rechners – vorbelegt ist die aktuelle SSH-Verbindung (sichtbares Terminal, sonst aktives Fenster). Läuft dort ein Linux-Desktop (X11 oder Wayland), lässt er sich dort mit Strg+V einfügen; nötig ist xclip oder xsel (X11) bzw. wl-clipboard (Wayland) und derselbe Benutzer wie am Desktop (oder root). „Ins Terminal“ (oder Strg+Umschalt+Enter) fügt den Text direkt in die SSH-Sitzung dieses Rechners ein, wie getippt und ohne Enter – dafür braucht es keinen Desktop; ist kein Terminal offen, wird eins geöffnet. In jedem Fall liegt der Text danach in der Zwischenablage des Browsers und des Terminals (Strg+V, Einfügen-Knopf, Rechtsklick). „Verwerfen“ schließt ohne Übernahme.', 'TextClipboard: opens a small window with a text field for typing or pasting. When it is closed (×, Esc, “Apply” or Ctrl+Enter) the text becomes the clipboard of the selected host – preset is the current SSH connection (visible terminal, otherwise active pane). If a Linux desktop (X11 or Wayland) is running there, paste it with Ctrl+V; this needs xclip or xsel (X11) or wl-clipboard (Wayland) and the same user as on the desktop (or root). “Into terminal” (or Ctrl+Shift+Enter) pastes the text straight into the SSH session of that host, as if typed and without Enter – no desktop needed; if no terminal is open, one is opened. In any case the text is afterwards in the clipboard of the browser and the terminal (Ctrl+V, paste button, right click). “Discard” closes without applying.'],
   calc: ['Taschenrechner: Basis DEC/HEX/BIN/OCT umschalten, das Ergebnis erscheint gleichzeitig in allen Basen, als Zeichen (CHR) und in DEC als Grad° Minuten′ Sekunden″; Klick auf eine Zeile kopiert sie. Ganzzahlen rechnen exakt (beliebig groß), Kommazahlen mit Punkt (nur DEC). Funktionen sin, cos, tan (auch asin/acos/atan getippt), log (Basis 10), ln, √, x², xʸ, π; DEG/RAD schaltet Grad/Bogenmaß um. % rechnet wie ein Tischrechner (200 + 10% = 220, 200 * 10% = 20), MOD ist der Rest der Division. Grad-Eingabe 12°30\'15" ergibt Dezimalgrad. Dazu AND/OR/XOR/NOT und Schieben; 0x…, 0b…, 0o…, 0d… und \'A\' gehen in jeder Basis. ASC wandelt die Zeichen im Feld „Text“ in Zahlencodes, CHR die Zahlen (mit Komma getrennt) in Zeichen.', 'Calculator: switch base DEC/HEX/BIN/OCT, the result is shown in all bases at once, as a character (CHR) and in DEC as degrees° minutes′ seconds″; click a line to copy it. Integers are exact (any size), decimals with a point (DEC only). Functions sin, cos, tan (asin/acos/atan typed), log (base 10), ln, √, x², xʸ, π; DEG/RAD switches degrees/radians. % works like a desk calculator (200 + 10% = 220, 200 * 10% = 20), MOD is the remainder. Degree input 12°30\'15" gives decimal degrees. Also AND/OR/XOR/NOT and shifts; 0x…, 0b…, 0o…, 0d… and \'A\' work in every base. ASC turns the characters in the “Text” field into codes, CHR turns numbers (comma separated) into characters.'],
@@ -3854,7 +3928,7 @@ const HELP_SECTIONS = [
     ['Eine Leiste oben: Dateiname und Pfad links, daneben alle Werkzeuge. <b>ABC</b> schaltet die <b>Rechtschreibprüfung</b> ein/aus (rote Wellenlinie; Rechtsklick aufs Wort = Vorschläge, ins Wörterbuch, ignorieren). Sprache in Config → Allgemein. Bei <b>.html</b>-Dateien zeigt das Auge eine <b>Vorschau</b> rechts, die beim Tippen mitläuft (Bilder/CSS neben der Datei werden mitgeladen).', 'One bar at the top: file name and path on the left, all tools next to it. <b>ABC</b> switches the <b>spell check</b> on/off (red wavy line; right-click the word = suggestions, add to dictionary, ignore). Language in Config → General. For <b>.html</b> files the eye shows a <b>preview</b> on the right that follows your typing (images/CSS next to the file are loaded too).'],
     ['<b>Strg+O</b> öffnet eine andere Datei (Dateiauswahl, auch auf einem anderen Rechner), das Uhr-Symbol zeigt die <b>zuletzt geöffneten Dateien</b>. <b>Strg+Umschalt+S</b> = Speichern unter, <b>Strg+P</b> = Drucken (mit Zeilennummern).', '<b>Ctrl+O</b> opens another file (file chooser, also on another host), the clock icon shows the <b>recently opened files</b>. <b>Ctrl+Shift+S</b> = save as, <b>Ctrl+P</b> = print (with line numbers).'],
     ['Python- und Shell-Skripte: <b>F5</b> speichert und startet das Skript auf dem Rechner (im Ordner der Datei, python3 -u bzw. bash). Die Ausgabe erscheint unten im Editor, Eingaben (input()) direkt dort. <b>Umschalt+F5</b> bricht ab (erst Strg+C, dann wird beendet).', 'Python and shell scripts: <b>F5</b> saves and runs the script on the host (in the file’s folder, python3 -u or bash). The output appears at the bottom of the editor, input (input()) goes right there. <b>Shift+F5</b> stops it (Ctrl+C first, then it is killed).'],
-    ['Editor und Notizen öffnen sich im Bereich des Datei-Explorers (rechts), das Terminal links bleibt dabei nutzbar. Editor, Notizen und Terminal haben einen <b>Vollbild</b>-Knopf.', 'Editor and notes open in the file explorer area (right); the terminal on the left stays usable. Editor, notes and terminal have a <b>full screen</b> button.'],
+    ['Editor und Notizen öffnen sich im Bereich des Datei-Explorers (rechts), das Terminal links bleibt dabei nutzbar. Editor, Notizen und Terminal haben einen <b>Vollbild</b>-Knopf. Unter Config → Allgemein lassen sich Editor und Notizen auf <b>eigene Fenster</b> umstellen (verschiebbar, Größe unten rechts ziehen).', 'Editor and notes open in the file explorer area (right); the terminal on the left stays usable. Editor, notes and terminal have a <b>full screen</b> button. Under Config → General, editor and notes can be switched to <b>separate windows</b> (movable, drag the bottom right corner to resize).'],
   ]],
   ['Alias im Terminal', 'Terminal aliases', [
     ['Config → Alias: Alias (z. B. ll = ls -alF) werden beim Öffnen jedes SSH-Terminals gesetzt – auf allen Rechnern gleich, nur für diese Sitzung; auf den Rechnern wird nichts gespeichert. Voraussetzung: bash als Anmelde-Shell.', 'Config → Alias: aliases (e.g. ll = ls -alF) are set whenever an SSH terminal is opened – the same on all hosts, only for that session; nothing is stored on the hosts. Requires bash as login shell.'],
@@ -4408,8 +4482,72 @@ const XTERM_LIGHT = {
   ...XFCE_PALETTE, background: '#ffffff', foreground: '#000000', cursor: '#000000', cursorAccent: '#ffffff',
   selectionBackground: '#000000', selectionForeground: '#ffffff',
 };
-// xterm-Farbschema passend zum Design.
-function termTheme() { return themeResolved() === 'light' ? XTERM_LIGHT : XTERM_DARK; }
+// Eigene Farben (Knopf „Farben“ in der Terminal-Leiste), Schemata wie in WebTerm.
+// LS tmColors = {preset, colors}; ohne Eintrag folgen die Farben dem Design (hell/dunkel).
+const ANSI_KEYS = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
+  'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite'];
+const TERM_PRESETS = (() => {
+  const VGA = '000000 aa0000 00aa00 aa5500 0000aa aa00aa 00aaaa aaaaaa 555555 ff5555 55ff55 ffff55 5555ff ff55ff 55ffff ffffff';
+  const SOL = '073642 dc322f 859900 b58900 268bd2 d33682 2aa198 eee8d5 002b36 cb4b16 586e75 657b83 839496 6c71c4 93a1a1 fdf6e3';
+  // Hintergrund, Text, Cursor, Text unter dem Cursor, Markierung, danach die 16 ANSI-Farben
+  const mk = (main, ansi) => {
+    const [background, foreground, cursor, cursorAccent, selectionBackground] = main.split(' ').map((c) => '#' + c);
+    return { background, foreground, cursor, cursorAccent, selectionBackground, ...Object.fromEntries(ansi.split(' ').map((c, i) => [ANSI_KEYS[i], '#' + c])) };
+  };
+  return {
+    'Neon Matrix': mk('0a0a0a 00ff41 ff0080 0a0a0a 00521a', '0a0a0a ff0080 00ff41 ffff00 0080ff ff0080 00ffff c0c0c0 404040 ff4080 40ff80 ffff80 4080ff ff40ff 40ffff ffffff'),
+    'Standard (dunkel)': mk('1e1e1e d4d4d4 aeafad 1e1e1e 264f78', '000000 cd3131 0dbc79 e5e510 2472c8 bc3fbc 11a8cd e5e5e5 666666 f14c4c 23d18b f5f543 3b8eea d670d6 29b8db ffffff'),
+    'Linux-Konsole': mk('000000 aaaaaa aaaaaa 000000 555555', VGA),
+    'Solarized Dunkel': mk('002b36 839496 93a1a1 002b36 0e4a5a', SOL),
+    'Solarized Hell': mk('fdf6e3 657b83 586e75 fdf6e3 e3dcc6', SOL),
+    Dracula: mk('282a36 f8f8f2 f8f8f2 282a36 44475a', '21222c ff5555 50fa7b f1fa8c bd93f9 ff79c6 8be9fd f8f8f2 6272a4 ff6e6e 69ff94 ffffa5 d6acff ff92df a4ffff ffffff'),
+    'Gruvbox Dunkel': mk('282828 ebdbb2 ebdbb2 282828 504945', '282828 cc241d 98971a d79921 458588 b16286 689d6a a89984 928374 fb4934 b8bb26 fabd2f 83a598 d3869b 8ec07c ebdbb2'),
+    Nord: mk('2e3440 d8dee9 d8dee9 2e3440 434c5e', '3b4252 bf616a a3be8c ebcb8b 81a1c1 b48ead 88c0d0 e5e9f0 4c566a bf616a a3be8c ebcb8b 81a1c1 b48ead 8fbcbb eceff4'),
+    Hell: mk('ffffff 383a42 526eff ffffff c9d0e0', '383a42 e45649 50a14f c18401 0184bc a626a4 0997b3 d0d0d0 4f525e e06c75 3f953a b08000 61afef c678dd 56b6c2 888888'),
+    'Retro Grün': mk('050d06 33ff66 33ff66 050d06 1d4d2a', VGA),
+    'Retro Bernstein': mk('120c02 ffb000 ffb000 120c02 4d3500', VGA),
+  };
+})();
+const termDesignTheme = () => (themeResolved() === 'light' ? XTERM_LIGHT : XTERM_DARK);
+function termTheme() { return LS.get('tmColors', null)?.colors || termDesignTheme(); }
+// Farben auf alle offenen Terminals (auch Skript-Ausgaben im Editor) und den Rand darum anwenden.
+function termApplyColors() {
+  const th = termTheme();
+  document.documentElement.style.setProperty('--tm-bgc', th.background);
+  TERM.sessions.forEach((x) => { x.term.options.theme = th; });
+  window.dispatchEvent(new Event('sfc-termcolors'));
+}
+termApplyColors();
+// Fenster „Terminal-Farben“: Schema wählen oder jede Farbe einzeln ändern, wirkt sofort.
+function termColorsWin() {
+  const open = $('.fw-tmc');
+  if (open) { open.style.zIndex = ++FW.z; return; }
+  const MAIN = [['background', t('Hintergrund')], ['foreground', t('Text')], ['cursor', 'Cursor'], ['cursorAccent', t('Text unter Cursor')], ['selectionBackground', t('Markierung')]];
+  const NAMES = ['Schwarz', 'Rot', 'Grün', 'Gelb', 'Blau', 'Magenta', 'Cyan', 'Weiß'].map((x) => t(x));
+  const inp = (k, title) => `<input type="color" data-k="${k}" title="${title}">`;
+  const { el } = floatWin({
+    title: t('Terminal-Farben'), icon: 'palette', cls: 'fw-tmc', w: 460,
+    body: `<div class="fw-row"><label>${t('Farbschema')}</label><select class="tc-pre"><option value="">${t('Wie das Design (hell/dunkel)')}</option>${Object.keys(TERM_PRESETS).map((n) => `<option value="${n}">${t(n)}</option>`).join('')}<option value="*">${t('Benutzerdefiniert')}</option></select></div>
+      <div class="tmc-main">${MAIN.map(([k, l]) => `<label>${inp(k, l)} ${l}</label>`).join('')}</div>
+      <div class="tmc-h">${t('ANSI-Farben (normal / hell)')}</div>
+      <div class="tmc-ansi">${NAMES.map((n) => `<span>${n}</span>`).join('')}${ANSI_KEYS.map((k, i) => inp(k, (i < 8 ? '' : t('Hell-')) + NAMES[i % 8])).join('')}</div>
+      <div class="fw-foot"><span class="fw-msg">${t('Gilt für diesen Browser und wirkt sofort.')}</span><button class="btn tmc-reset">${t('Standard wiederherstellen')}</button></div>`,
+  });
+  const sel = $('.tc-pre', el);
+  const sync = () => {
+    const c = termTheme();
+    sel.value = LS.get('tmColors', null)?.preset || '';
+    el.querySelectorAll('[data-k]').forEach((x) => (x.value = c[x.dataset.k]));
+  };
+  const set = (v) => { LS.set('tmColors', v); termApplyColors(); sync(); };
+  sel.onchange = () => {
+    if (!sel.value) set(null);
+    else set({ preset: sel.value, colors: { ...(TERM_PRESETS[sel.value] || termTheme()) } });
+  };
+  el.querySelectorAll('[data-k]').forEach((x) => (x.oninput = () => set({ preset: '*', colors: { ...termTheme(), [x.dataset.k]: x.value } })));
+  $('.tmc-reset', el).onclick = () => set(null);
+  sync();
+}
 
 // Text in die Zwischenablage (Fallback ohne HTTPS über execCommand).
 function termCopy(text) {
@@ -4434,6 +4572,7 @@ function termBuild() {
       <button class="tm-add" title="${t('Neues Terminal')}">${svg('plus')}</button>
       <span class="tm-sp"></span>
       <div class="fsz tm-fsz" title="${t('Schriftgröße')}"><div class="fb"><button data-d="-1">−</button><b class="tm-szv">${TERM.size}</b><button data-d="1">+</button></div></div>
+      <button class="tm-btn" data-a="colors" title="${t('Terminal-Farben')}">${svg('palette')}</button>
       <span class="tm-hsep"></span>
       <button class="tm-btn" data-a="copy" title="${t('Markierung kopieren (Strg+Umschalt+C)')}">${svg('copy')}</button>
       <button class="tm-btn" data-a="paste" title="${t('Einfügen (Strg+Umschalt+V)')}">${svg('paste')}</button>
@@ -4459,6 +4598,7 @@ function termBuild() {
     termFit();
   }));
   window.addEventListener('sfc-zoom', () => { TERM.sessions.forEach((s) => { s.term.options.fontSize = termFont(); }); termFit(); });
+  bg.querySelector('[data-a=colors]').onclick = () => termColorsWin();
   bg.querySelector('[data-a=copy]').onclick = () => { const s = TERM.active; if (s) { termCopy(s.term.getSelection()); s.term.focus(); } };
   bg.querySelector('[data-a=paste]').onclick = async () => {
     const s = TERM.active;
@@ -4539,7 +4679,7 @@ function termFit() {
   try { s.fit.fit(); } catch { /* */ }
 }
 
-// Letzte Zahl einer IPv4-Adresse (für die Reiter-Markierung).
+// Letzte Zahl einer IPv4-Adresse (Markierung in der Pfadzeile).
 function ipOctet(h) {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(h || '').trim());
   return m ? m[4] : '';
@@ -4552,8 +4692,8 @@ function termRenderTabs() {
   for (const s of TERM.sessions) {
     const tab = document.createElement('div');
     tab.className = 'tm-tab' + (s === TERM.active ? ' on' : '') + (s.alive ? '' : ' dead');
-    const oct = ipOctet(hostById(s.host)?.host);
-    tab.innerHTML = `<i></i><span>${esc(s.title)}</span>${oct ? `<b class="ip" title="${esc(hostById(s.host).host)}">${oct}</b>` : ''}<button title="${t('Terminal schließen')}">×</button>`;
+    const ip = hostById(s.host)?.host || '';
+    tab.innerHTML = `<i></i><span>${esc(s.title)}</span>${ip && ip !== s.title ? `<b class="ip">${esc(ip)}</b>` : ''}<button title="${t('Terminal schließen')}">×</button>`;
     tab.title = `${hostById(s.host)?.user || ''}@${hostById(s.host)?.host || ''} · ${s.term.cols}×${s.term.rows}${s.alive ? '' : t(' · getrennt – Enter verbindet neu')}`;
     tab.onclick = () => termActivate(s);
     $('button', tab).onclick = (ev) => { ev.stopPropagation(); termClose(s); };
@@ -4587,8 +4727,7 @@ function termClose(s) {
 function termConnect(s) {
   const base = location.pathname.replace(/[^/]*$/, '');
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base}api/term?` +
-    qs({ host: s.host, path: s.path || '', cols: s.term.cols, rows: s.term.rows, ...(s.script != null ? { script: s.script } : {}) });
-  s.script = null;   // Install-Skript nur einmal ausführen – „neu verbinden“ öffnet eine normale Shell
+    qs({ host: s.host, path: s.path || '', cols: s.term.cols, rows: s.term.rows });
   const ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
   s.ws = ws;
@@ -4607,8 +4746,7 @@ function termConnect(s) {
 }
 
 // Neue Terminal-Sitzung zu einem Rechner (optional in einem Ordner).
-// script: Nummer eines Install-Skripts (0–4), das statt der Shell ausgeführt wird.
-function termNew(hostId, path, script) {
+function termNew(hostId, path) {
   const h = hostById(hostId);
   if (!h) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
   if (h.rc) { toast(t('rclone-Speicher haben kein Terminal'), 'err'); return; }
@@ -4633,7 +4771,6 @@ function termNew(hostId, path, script) {
   term.open(el);
   const n = TERM.sessions.filter((x) => x.host === hostId).length;
   const s = { host: hostId, path, term, fit, el, alive: false, title: h.name + (n ? ` (${n + 1})` : '') };
-  if (script != null) { s.script = script; s.title = `Install ${script + 1} – ${h.name}`; }
   TERM.sessions.push(s);
 
   term.attachCustomKeyEventHandler((ev) => {
@@ -4648,7 +4785,6 @@ function termNew(hostId, path, script) {
   term.onData((d) => { if (s.alive && s.ws.readyState === 1) s.ws.send(JSON.stringify({ t: 'i', d })); });
   term.onBinary((d) => { if (s.alive && s.ws.readyState === 1) s.ws.send(Uint8Array.from(d, (c) => c.charCodeAt(0))); });
   term.onResize(({ cols, rows }) => { if (s.alive && s.ws.readyState === 1) s.ws.send(JSON.stringify({ t: 'r', c: cols, r: rows })); termRenderTabs(); });
-  term.onTitleChange((t) => { if (t) { s.title = t.length > 40 ? t.slice(0, 40) + '…' : t; termRenderTabs(); } });
   el.addEventListener('contextmenu', async (ev) => {
     ev.preventDefault();
     if (term.hasSelection()) { termCopy(term.getSelection()); term.clearSelection(); toast(t('Kopiert')); return; }
@@ -4698,6 +4834,7 @@ function duWin(p = AP()) {
     body: `<div class="du-top"><button class="fw-ib" data-a="up" title="${t('Übergeordneter Ordner')}">${svg('up')}</button>
         <div class="du-path"></div><span class="du-sum"></span>
         <button class="fw-ib" data-a="reload" title="${t('Neu ermitteln')}">${svg('refresh')}</button></div>
+      <div class="du-fs"></div>
       <div class="du-main"><div class="du-list"></div><div class="du-chart"><svg viewBox="-210 -210 420 420"></svg><div class="du-tip" hidden></div></div></div>
       <div class="fw-msg du-msg"></div>`,
   });
@@ -4731,6 +4868,17 @@ function duWin(p = AP()) {
     return root;
   };
   const pct = (a, b) => (b ? (a * 100 / b) : 0);
+  // Gesamtgröße des Dateisystems (df), wie „Belegung“ in der Systeminfo, dazu der Anteil dieses Ordners
+  let disk = null;
+  const drawFs = () => {
+    if (!disk || !disk.total) { $('.du-fs', el).innerHTML = ''; return; }
+    const u = Math.round(pct(disk.used, disk.total));
+    $('.du-fs', el).innerHTML = `<span>${t('Dateisystem')} <b>${esc(disk.mount)}</b></span>
+      <span>${t('Gesamtgröße')}: <b>${fmtSize(disk.total)}</b></span>
+      <span><i class="si-bar"><i class="${u >= 90 ? 'hi' : u >= 75 ? 'mid' : ''}" style="width:${Math.min(100, u)}%"></i></i> ${u} % · ${fmtSize(disk.used)} / ${fmtSize(disk.total)}</span>
+      <span>${t('Frei')}: <b>${fmtSize(disk.free)}</b></span>
+      ${view ? `<span>${t('Dieser Ordner')}: <b>${fmtSize(view.size)}</b> (${fmtP(pct(view.size, disk.total))})</span>` : ''}`;
+  };
   const fmtP = (v) => v.toLocaleString(LOC, { maximumFractionDigits: v >= 10 ? 0 : 1 }) + ' %';
   const hue = (i) => [210, 140, 35, 0, 280, 180, 55, 320, 100, 250][i % 10];
   const arc = (r0, r1, a0, a1) => {
@@ -4744,6 +4892,7 @@ function duWin(p = AP()) {
     $('.du-path', el).textContent = v.path;
     $('.du-sum', el).textContent = fmtSize(v.size);
     $('[data-a=up]', el).disabled = !v.parent && v.path === '/';
+    drawFs();
     // Liste: Unterordner mit Balken
     const rows = v.kids.map((k, i) => ({ k, i }));
     if (v.own) rows.push({ k: { name: t('(Dateien in diesem Ordner)'), size: v.own, files: true }, i: -1 });
@@ -4807,6 +4956,7 @@ function duWin(p = AP()) {
     msg.className = 'fw-msg du-msg';
     msg.innerHTML = `<span class="spin-dot"></span> ${t('Ermittle Ordnergrößen in {p} …', { p: esc(path) })}`;
     el.classList.add('busy');
+    api('df?' + qs({ host, path })).then((d) => { if (my === req) { disk = d; drawFs(); } }).catch(() => { if (my === req) { disk = null; drawFs(); } });
     try {
       const d = await api('du?' + qs({ host, path, depth: DU_DEPTH }));
       if (my !== req) return;
@@ -4826,9 +4976,35 @@ function duWin(p = AP()) {
 }
 
 const FW = { n: 0, z: 1 };
-function floatWin({ title, icon, body, cls = '', w = 420, onClose }) {
+function floatRoot() {
   let root = $('#floatRoot');
   if (!root) { root = document.createElement('div'); root.id = 'floatRoot'; document.body.appendChild(root); }
+  return root;
+}
+// Fenster an der Kopfleiste verschieben; skip = Selektor für Bedienelemente darin, ok() = gerade erlaubt?, done() = losgelassen.
+function dragWin(el, head, skip, ok, done) {
+  head.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest(skip) || (ok && !ok())) return;
+    e.preventDefault();
+    if (el.tabIndex === -1 && el.hasAttribute('tabindex') && !el.contains(document.activeElement)) el.focus();
+    const sx = e.clientX - el.offsetLeft, sy = e.clientY - el.offsetTop;
+    document.body.classList.add('win-drag');     // Vorschau-Rahmen (iframe) soll die Maus nicht schlucken
+    const mv = (ev) => {
+      el.style.left = Math.max(-el.offsetWidth + 60, Math.min(innerWidth - 60, ev.clientX - sx)) + 'px';
+      el.style.top = Math.max(0, Math.min(innerHeight - 30, ev.clientY - sy)) + 'px';
+    };
+    const up = () => {
+      document.body.classList.remove('win-drag');
+      ['pointerup', 'pointercancel'].forEach((n) => removeEventListener(n, up));
+      removeEventListener('pointermove', mv);
+      if (done) done();
+    };
+    addEventListener('pointermove', mv);
+    ['pointerup', 'pointercancel'].forEach((n) => addEventListener(n, up));
+  });
+}
+function floatWin({ title, icon, body, cls = '', w = 420, onClose }) {
+  const root = floatRoot();
   const el = document.createElement('div');
   el.className = 'fw ' + cls;
   el.style.width = `calc(${w} * var(--u))`;
@@ -4841,20 +5017,7 @@ function floatWin({ title, icon, body, cls = '', w = 420, onClose }) {
   const front = () => { el.style.zIndex = ++FW.z; };
   front();
   el.addEventListener('pointerdown', front, true);
-  // Verschieben an der Kopfleiste
-  const head = $('.fw-head', el);
-  head.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('.fw-x')) return;
-    e.preventDefault();
-    const sx = e.clientX - el.offsetLeft, sy = e.clientY - el.offsetTop;
-    const mv = (ev) => {
-      el.style.left = Math.max(-el.offsetWidth + 60, Math.min(innerWidth - 60, ev.clientX - sx)) + 'px';
-      el.style.top = Math.max(0, Math.min(innerHeight - 30, ev.clientY - sy)) + 'px';
-    };
-    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
-    addEventListener('pointermove', mv);
-    addEventListener('pointerup', up);
-  });
+  dragWin(el, $('.fw-head', el), '.fw-x');
   let closing = false;
   const close = async (how = 'x') => {
     if (closing) return;
@@ -5337,24 +5500,113 @@ function infoHtml(d) {
     details(t('Prozesse mit der höchsten CPU-Last'), tab(['PID', t('Benutzer'), 'CPU %', 'RAM %', t('Programm')], d.top.map((x) => x.map(esc))), d.top.length);
 }
 
+// ---- NET: Netzwerkkarten, Gateway und DNS des Rechners sowie alle Geräte in seinem Netz (siehe /api/net).
+const NET_WEB = { 80: 'http', 81: 'http', 443: 'https', 631: 'http', 3000: 'http', 5000: 'http', 5001: 'https', 5601: 'http', 7788: 'http', 8000: 'http', 8006: 'https', 8022: 'http', 8080: 'http', 8081: 'http', 8096: 'http', 8123: 'http', 8200: 'http', 8443: 'https', 8888: 'http', 9000: 'http', 9090: 'http', 9443: 'https', 10000: 'https', 32400: 'http' };
+function netWin() {
+  const cur = currentSshHost();
+  if (!cur) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
+  const opts = S.hosts.map((h) => `<option value="${h.id}" ${h.id === cur ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('');
+  const { el } = floatWin({
+    title: t('Netzwerk'), icon: 'net', cls: 'fw-info fw-net', w: 1040,
+    body: `<div class="fw-row"><label>${t('Aus Sicht von')}</label><select class="si-host">${opts}</select><button class="btn si-re">${svg('refresh')} ${t('Aktualisieren')}</button></div>
+      <div class="si-body"><div class="nw-dev"></div><div class="nw-own"></div></div>`,
+  });
+  const dev = $('.nw-dev', el), own = $('.nw-own', el), sel = $('.si-host', el);
+  const tab = (head, rows) => `<table class="si-tab"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr class="${r.cls || ''}">${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  const none = '<small>–</small>';
+  const port = (ip, [p, name]) => {
+    const txt = `${p}${name ? ` <small>${esc(name)}</small>` : ''}`;
+    return NET_WEB[p] ? `<a class="nw-port" href="${NET_WEB[p]}://${esc(ip)}:${p}/" target="_blank" rel="noopener noreferrer" title="${t('Im Browser öffnen')}">${txt}</a>` : `<span class="nw-port">${txt}</span>`;
+  };
+  let seq = 0;
+  const load = async () => {
+    const my = ++seq, host = sel.value;
+    own.innerHTML = `<div class="fw-msg">${t('Lese Netzwerkdaten …')}</div>`;
+    dev.innerHTML = `<section><h4>${t('Geräte im Netzwerk')}</h4><div class="fw-msg"><span class="spin-dot"></span> ${t('Suche Geräte und prüfe Ports … (dauert einige Sekunden)')}</div></section>`;
+    api('net?' + qs({ host })).then((d) => {
+      if (my !== seq) return;
+      own.innerHTML = `<section><h4>${t('Netzwerkkarten')}</h4>${tab([t('Gerät'), t('Status'), t('Adressen'), 'MAC', t('Geschwindigkeit'), t('Empfangen / Gesendet')],
+        d.links.map((x) => [`<b>${esc(x.dev)}</b>${x.wifi ? ' <small>WLAN</small>' : ''}`, x.state === 'up' ? `<span class="nw-up">${t('aktiv')}</span>` : esc(x.state), x.addrs.map(esc).join('<br>') || none, esc(x.mac) || none, x.speed ? x.speed + ' Mbit/s' : none, `${fmtSize(x.rx)} / ${fmtSize(x.tx)}`]))}</section>
+        <section><h4>Gateway &amp; DNS</h4><table class="si-kv"><tr><th>Gateway</th><td>${d.gw.map(esc).join('<br>') || none}</td></tr><tr><th>${t('DNS-Server')}</th><td>${d.dns.map(esc).join('<br>') || none}</td></tr>${d.search.length ? `<tr><th>${t('Suchdomäne')}</th><td>${d.search.map(esc).join(', ')}</td></tr>` : ''}</table></section>
+        ${d.ports.length ? `<section><details><summary>${t('Offene Ports auf {h}', { h: esc(hostById(host)?.name || '') })} <em>${d.ports.length}</em></summary>${tab(['Port', t('Programm'), t('Erreichbar')], d.ports.map((x) => [`${esc(x.port)}/${esc(x.proto)}`, esc(x.prog || '–'), x.local ? t('nur lokal') : t('im Netz')]))}</details></section>` : ''}`;
+    }).catch((e) => { if (my === seq) own.innerHTML = `<div class="fw-msg err">${esc(e.message)}</div>`; });
+    try {
+      const d = await api('net/scan?' + qs({ host }));
+      if (my !== seq) return;
+      const rows = d.devices.map((x) => {
+        const h = S.hosts.find((y) => y.host === x.ip);
+        const tags = [x.self && t('dieser Rechner'), x.gw && 'Gateway', x.dns && 'DNS'].filter(Boolean).map((y) => `<em class="nw-tag">${y}</em>`).join('');
+        const r = [`<b>${esc(x.ip)}</b>`, `${h ? `<b>${esc(h.name)}</b> ` : ''}${tags}`, x.names.map(esc).join('<br>') || none, x.mac ? `${esc(x.mac)}<br><small>${esc(x.random ? t('zufällige Adresse') : x.vendor)}</small>` : none,
+          x.up ? (x.ms != null ? x.ms.toLocaleString(LOC) + ' ms' : t('aktiv')) : `<small>${t('keine Antwort')}</small>`, x.ports.map((p) => port(x.ip, p)).join(' ') || none];
+        if (!x.up) r.cls = 'nw-off';
+        return r;
+      });
+      dev.innerHTML = `<section><h4>${t('Geräte im Netzwerk')} <em>${d.devices.length}${d.nets.length ? ' · ' + d.nets.map(esc).join(', ') : ''}</em></h4>
+        ${d.nets.length ? tab(['IP', t('Rechner'), t('Name (DNS)'), t('MAC / Hersteller'), t('Antwort'), t('Offene Ports')], rows) : `<div class="fw-msg">${t('Kein privates IPv4-Netz gefunden – es wird nur im eigenen Heimnetz gesucht.')}</div>`}
+        ${d.nets.length ? `<div class="fw-msg">${d.checked ? t('Geprüft: {n} übliche TCP-Ports je Gerät.', { n: d.checked }) : t('Ports nicht geprüft: Auf dem Rechner fehlt python3 bzw. bash.')}</div>` : ''}</section>`;
+    } catch (e) { if (my === seq) dev.innerHTML = `<section><h4>${t('Geräte im Netzwerk')}</h4><div class="fw-msg err">${esc(e.message)}</div></section>`; }
+  };
+  sel.onchange = load;
+  $('.si-re', el).onclick = load;
+  load();
+}
+
 // ---- Install: fünf Bash-Skripte, je mit RUN-Knopf. Der Text wird beim Tippen (nach 0,8 s), vor dem
-// Start und beim Schließen auf dem Server gespeichert. RUN öffnet ein Terminal auf dem gewählten Rechner;
-// dort sieht man die Ausgabe und kann Rückfragen (sudo-Passwort, apt …) beantworten.
+// Start und beim Schließen auf dem Server gespeichert. RUN prüft, ob ein Terminal offen ist: Dann läuft das
+// Skript nach Rückfrage in dem Terminal, das den Fokus hat. Sonst läuft es – ebenfalls nach Rückfrage – als
+// Hintergrund-Auftrag über die SSH-Verbindung des aktiven Datei-Fensters (/api/scripts/run).
+function installTarget() {
+  const s = TERM.active;
+  if (s && s.alive && TERM.el && !TERM.el.hidden && hostById(s.host)) return { term: s, host: hostById(s.host) };
+  const p = AP(), h = p && p.host && !isRc(p.host) ? hostById(p.host) : null;
+  return h ? { host: h } : null;
+}
+// Skript in die Shell eines Terminals eingeben. „bash -c '…'“ lässt die Tastatur für Rückfragen (sudo, apt …)
+// frei und klappt auch nach su oder ssh in diesem Terminal. Kann die Shell kein „bracketed paste“ (oder enthält
+// das Skript Steuerzeichen), geht der Text als base64 hinein. Das Leerzeichen am Anfang hält ihn aus der History.
+function termRunScript(s, text) {
+  text = text.replace(/\r\n?/g, '\n');
+  const plain = s.term.modes.bracketedPasteMode && !/[\x00-\x08\x0b-\x1f\x7f]/.test(text);
+  const b64 = () => b64Text(text).replace(/.{76}/g, '$&\n');
+  s.term.paste(plain ? ` bash -c '${text.replace(/'/g, "'\\''")}' install` : ` bash -c "$(printf %s '${b64()}' | base64 -d)" install`);
+  s.ws.send(JSON.stringify({ t: 'i', d: '\r' }));
+  s.term.focus();
+}
+function b64Text(text) {
+  let out = '';
+  new TextEncoder().encode(text).forEach((b) => (out += String.fromCharCode(b)));
+  return btoa(out);
+}
+// Ausgabe eines Hintergrund-Skripts; läuft mit, bis der Auftrag fertig ist.
+function scriptOutWin(jid, label) {
+  const { el } = floatWin({ title: label, icon: 'install', cls: 'fw-out', w: 760, body: '<pre class="so-pre"></pre><div class="fw-msg"></div>' });
+  const pre = $('.so-pre', el), msg = $('.fw-msg', el);
+  const tick = async () => {
+    if (!el.isConnected) return;
+    try {
+      const d = await api(`jobs/${jid}/output`);
+      const end = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+      pre.textContent = d.output || (d.state === 'running' ? '' : t('(keine Ausgabe)'));
+      if (end) pre.scrollTop = pre.scrollHeight;
+      msg.className = 'fw-msg' + (d.state === 'done' ? ' ok' : d.state === 'running' ? '' : ' err');
+      msg.textContent = d.state === 'running' ? t('Läuft im Hintergrund …') : d.state === 'done' ? t('Fertig') : d.state === 'cancelled' ? t('Abgebrochen') : d.error;
+      if (d.state === 'running') setTimeout(tick, 800);
+    } catch (e) { msg.className = 'fw-msg err'; msg.textContent = e.message; }
+  };
+  tick();
+}
 async function installWin() {
   const open = $('.fw-inst');
   if (open) { open.style.zIndex = ++FW.z; return; }
-  const cur = currentSshHost();
-  if (!cur) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
   let saved;
   try { saved = (await api('scripts')).scripts; } catch (e) { toast(e.message, 'err'); return; }
   if ($('.fw-inst')) return;   // Doppelklick: inzwischen schon offen
-  const opts = S.hosts.map((h) => `<option value="${h.id}" ${h.id === cur ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('');
   let timer = 0;
   const { el } = floatWin({
     title: 'Install', icon: 'install', cls: 'fw-inst', w: 640,
-    body: `<div class="fw-row"><label>${t('Ausführen auf')}</label><select class="in-host">${opts}</select></div>
-      ${saved.map((_, i) => `<div class="in-row"><b>${i + 1}</b><textarea rows="4" wrap="off" spellcheck="false" autocapitalize="off" placeholder="${t('Bash-Skript {n}', { n: i + 1 })}"></textarea><button class="btn in-run" title="${t('Skript {n} auf dem gewählten Rechner ausführen', { n: i + 1 })}">${svg('play')} RUN</button></div>`).join('')}
-      <div class="fw-msg">${t('Wird automatisch gespeichert. Die Ausgabe erscheint im Terminal.')}</div>`,
+    body: `<div class="fw-row in-target"></div>
+      ${saved.map((_, i) => `<div class="in-row"><b>${i + 1}</b><textarea rows="4" wrap="off" spellcheck="false" autocapitalize="off" placeholder="${t('Bash-Skript {n}', { n: i + 1 })}"></textarea><button class="btn in-run" title="${t('Skript {n} ausführen', { n: i + 1 })}">${svg('play')} RUN</button></div>`).join('')}
+      <div class="fw-msg">${t('Wird automatisch gespeichert.')}</div>`,
     onClose: async () => { if (!(await save())) return window.confirm(t('Speichern fehlgeschlagen. Trotzdem schließen?')); },
   });
   const tas = [...el.querySelectorAll('textarea')], msg = $('.fw-msg', el);
@@ -5394,9 +5646,41 @@ async function installWin() {
     const ok = await save();
     b.disabled = false;
     if (!ok) return;
-    termNew($('.in-host', el).value, '', i);
-    el.style.left = Math.max(8, innerWidth - el.offsetWidth - 12) + 'px';   // Platz für die Ausgabe links
+    const tg = installTarget();
+    if (!tg) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
+    const who = `<b>${esc(tg.host.name)}</b> (${esc(tg.host.user)}@${esc(tg.host.host)})`;
+    const text = tas[i].value;
+    const preview = `<pre class="in-pre">${esc(text.length > 1500 ? text.slice(0, 1500) + '\n…' : text)}</pre>`;
+    if (tg.term) {
+      const alt = tg.term.term.buffer.active.type === 'alternate';
+      if (!(await confirm_(t('Skript {n} ausführen', { n: i + 1 }), t('Skript {n} im Terminal „{t}“ auf {h} ausführen?', { n: i + 1, t: esc(tg.term.title), h: who }) +
+        (alt ? `<div class="msg err">${t('In diesem Terminal läuft gerade ein Programm (z. B. mc oder nano) – es würde den Text als Eingabe bekommen.')}</div>` : '') + preview, 'RUN', alt))) return;
+      if (!tg.term.alive) { toast(t('Das Terminal ist nicht mehr verbunden'), 'err'); return; }
+      termActivate(tg.term);
+      termRunScript(tg.term, text);
+      return;
+    }
+    if (!(await confirm_(t('Skript {n} ausführen', { n: i + 1 }), t('Kein Terminal offen. Skript {n} über die SSH-Verbindung des Datei-Explorers auf {h} ausführen?', { n: i + 1, h: who }) +
+      `<div class="msg info">${t('Wird im Hintergrund ausgeführt … Rückfragen (z. B. sudo-Passwort) sind dabei nicht möglich – dafür vorher ein Terminal öffnen.')}</div>` + preview, 'RUN'))) return;
+    try {
+      const { job } = await api('scripts/run', { json: { host: tg.host.id, n: i } });
+      msg.className = 'fw-msg';
+      msg.innerHTML = `${esc(t('Skript {n} wird im Hintergrund ausgeführt …', { n: i + 1 }))} <a href="#">${t('Ausgabe anzeigen')}</a>`;
+      $('a', msg).onclick = (ev) => { ev.preventDefault(); scriptOutWin(job.id, job.label); };
+      pollJobs();
+    } catch (e) { toast(e.message, 'err'); }
   }));
+  // Ziel laufend anzeigen: Terminal mit Fokus oder Datei-Explorer
+  const target = $('.in-target', el);
+  const showTarget = () => {
+    if (!el.isConnected) { clearInterval(tgTimer); return; }
+    const tg = installTarget();
+    const h = tg ? `<b>${esc(tg.term ? tg.term.title : tg.host.name)}</b> (${esc(tg.host.host)})` : '';
+    const html = !tg ? t('Kein Rechner ausgewählt') : tg.term ? `${svg('term')}<span>${t('Ausführen im Terminal')}: ${h}</span>` : `${svg('folder')}<span>${t('Kein Terminal offen – Ausführen im Hintergrund auf')}: ${h}</span>`;
+    if (target._h !== html) { target._h = html; target.innerHTML = html; }
+  };
+  const tgTimer = setInterval(showTarget, 500);
+  showTarget();
   tas[0].focus();
 }
 

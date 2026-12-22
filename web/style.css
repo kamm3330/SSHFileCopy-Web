@@ -422,11 +422,11 @@ mark.tk-find.on { background: #e0a526; color: #111; }
 .tm-add:hover, .tm-btn:hover { background: #363d46; color: #fff; }
 .tm-sp { flex: 1; }
 .tm-fsz { flex-direction: row; }
-.tm-body { flex: 1; position: relative; min-height: 0; padding: calc(6 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u)) calc(10 * var(--u)); background: #000000; }
+.tm-body { flex: 1; position: relative; min-height: 0; padding: calc(6 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u)) calc(10 * var(--u)); background: var(--tm-bgc, #000000); }
 .tm-term { position: absolute; inset: calc(6 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u)) calc(10 * var(--u)); }
 .tm-term[hidden] { display: none; }
 .tm-term .xterm { height: 100%; }
-.tm-term .xterm-viewport { background: #000000 !important; }
+.tm-term .xterm-viewport { background: var(--tm-bgc, #000000) !important; }
 
 /* ---------- Proxmox-Leiste ---------- */
 #pvebar { display: flex; align-items: center; gap: calc(6 * var(--u)); padding: calc(7 * var(--u)) calc(18 * var(--u)); border-bottom: 1px solid var(--border); background: #121418; flex-wrap: wrap; }
@@ -707,7 +707,7 @@ body.tb-notext #toolbar .fsz span { display: none; }
 .ed-runbox[hidden] { display: none; }
 .ed-tools [data-a=run] svg { fill: #5fd38d; width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
 .ed-tools [data-a=stop]:not(:disabled) svg { fill: #ff6b6b; }
-.ed-run { flex: 0 0 34%; display: flex; flex-direction: column; min-height: calc(120 * var(--u)); border-top: calc(3 * var(--u)) solid #3a3f47; background: #000; }
+.ed-run { flex: 0 0 34%; display: flex; flex-direction: column; min-height: calc(120 * var(--u)); border-top: calc(3 * var(--u)) solid #3a3f47; background: var(--tm-bgc, #000000); }
 .ed-run[hidden] { display: none; }
 .ed-run-head { display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(38 * var(--u)); padding: 0 calc(10 * var(--u)); background: #1f2328; flex: none; font-size: calc(13 * var(--u)); color: #c9ced6; }
 .ed-run-head .sp { flex: 1; }
@@ -716,7 +716,7 @@ body.tb-notext #toolbar .fsz span { display: none; }
 .ed-run.alive .ed-run-dot { background: var(--ok); box-shadow: 0 0 calc(6 * var(--u)) var(--ok); }
 .ed-run-term { flex: 1; min-height: 0; padding: calc(4 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u)) calc(8 * var(--u)); }
 .ed-run-term .xterm { height: 100%; }
-.ed-run-term .xterm-viewport { background: #000000 !important; }
+.ed-run-term .xterm-viewport { background: var(--tm-bgc, #000000) !important; }
 
 /* Dateiauswahl (Editor: Öffnen / Speichern unter) */
 .fpick .fp-list { height: 42vh; }
@@ -981,3 +981,57 @@ body.ex-max .pane-head .b-max { color: var(--accent); }
 .fw-du.busy .du-main { opacity: .45; }
 .fw-du .du-msg { flex: none; }
 .spin-dot { display: inline-block; width: calc(11 * var(--u)); height: calc(11 * var(--u)); border: 2px solid #79a7ff; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }
+
+/* ---- Editor: Öffnen hellblau, Zuletzt geöffnet hellgrün, Speichern hellrot */
+.ed-tools button[data-a=open] { color: #8ccbff; }
+.ed-tools button[data-a=recent] { color: #8fe39a; }
+.ed-tools button[data-a=save] { color: #ff9d96; }
+
+/* ---- Editor/Notizen als eigenes Fenster (Config → Allgemein): liegen in #floatRoot wie .fw */
+#floatRoot > .aw { position: absolute; inset: auto; pointer-events: auto; padding: 0; background: var(--bg); border: 1px solid #3a404b; border-radius: calc(10 * var(--u)); box-shadow: 0 calc(14 * var(--u)) calc(40 * var(--u)) #000a; resize: both; overflow: hidden; min-width: min(calc(420 * var(--u)), 96vw); min-height: calc(260 * var(--u)); max-width: 100vw; max-height: 100vh; outline: none; }
+#floatRoot > .aw[hidden] { display: none; }
+#floatRoot > .aw:focus-within { border-color: #5b7fbf; }
+#floatRoot > .aw.fs-on { position: fixed; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border: 0; border-radius: 0; resize: none; }
+.aw .ed, .aw .nt { border: 0; border-radius: 0; box-shadow: none; }
+.aw .ed-head, .aw .nt-head { cursor: move; user-select: none; touch-action: none; }
+.aw.fs-on .ed-head, .aw.fs-on .nt-head { cursor: default; }
+.aw.narrow .ed-head { flex-wrap: wrap; height: auto; padding: calc(4 * var(--u)) calc(8 * var(--u)); }
+.aw.narrow .ed-tools { order: 9; flex: 1 0 100%; flex-wrap: wrap; height: auto; }
+.aw.narrow .ed-tools .sep { height: calc(20 * var(--u)); }
+.aw.narrow .nt-list { width: calc(170 * var(--u)); }
+body.win-drag iframe { pointer-events: none; }
+
+/* ---- Terminal-Farben */
+.tm-tab .ip { white-space: nowrap; }
+.tmc-main { display: grid; grid-template-columns: 1fr 1fr; gap: calc(6 * var(--u)); }
+.tmc-main label { display: flex; align-items: center; gap: calc(7 * var(--u)); }
+.fw .tmc-main input[type=color], .fw .tmc-ansi input[type=color] { padding: 1px; height: calc(26 * var(--u)); width: calc(38 * var(--u)); cursor: pointer; }
+.tmc-h { color: #8b929c; }
+.tmc-ansi { display: grid; grid-template-columns: repeat(8, 1fr); gap: calc(5 * var(--u)); }
+.tmc-ansi span { font-size: calc(10.5 * var(--u)); color: #8b929c; text-align: center; }
+.fw .tmc-ansi input[type=color] { width: 100%; }
+
+/* ---- Belegung: Zeile mit der Größe des Dateisystems */
+.du-fs { display: flex; flex-wrap: wrap; gap: calc(4 * var(--u)) calc(18 * var(--u)); color: #c9ced6; font-variant-numeric: tabular-nums; }
+.du-fs:empty { display: none; }
+
+/* ---- Install: Ziel, Rückfrage, Ausgabe im Hintergrund */
+.in-target { background: #17191d; border: 1px solid #3a404b; border-radius: calc(7 * var(--u)); padding: calc(6 * var(--u)) calc(9 * var(--u)); }
+.in-target svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); fill: #79a7ff; flex: none; }
+.in-pre, .so-pre { font: calc(12.5 * var(--u))/1.4 var(--mono); background: #17191d; border: 1px solid #3a404b; border-radius: calc(7 * var(--u)); padding: calc(8 * var(--u)); overflow: auto; margin: calc(8 * var(--u)) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.in-pre { max-height: 32vh; }
+.so-pre { flex: 1; margin: 0; min-height: 0; }
+.fw-out { height: min(calc(440 * var(--u)), 80vh); }
+.fw-out .fw-msg { flex: none; }
+.fw-msg a { color: #79a7ff; }
+#jobs .jt .btn + .btn { margin-left: calc(6 * var(--u)); }
+
+/* ---- NET */
+.fw-net td { vertical-align: top; }
+.fw-net td > b { white-space: nowrap; }
+.nw-tag { display: inline-block; font-style: normal; font-size: calc(11 * var(--u)); color: #79a7ff; background: #1b2638; border: 1px solid #2f4466; border-radius: calc(4 * var(--u)); padding: 0 calc(5 * var(--u)); margin-right: calc(3 * var(--u)); }
+.nw-port { display: inline-block; background: #262b33; border: 1px solid #3a404b; border-radius: calc(4 * var(--u)); padding: 0 calc(5 * var(--u)); margin: 0 0 calc(3 * var(--u)); color: #e6e8eb; text-decoration: none; white-space: nowrap; }
+a.nw-port { color: #8ccbff; border-color: #2f4466; }
+a.nw-port:hover { background: #1b2638; }
+.nw-up { color: #5fd38d; }
+.nw-off td { opacity: .6; }
