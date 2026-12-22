@@ -120,6 +120,9 @@ Daten liegen in `~/.local/share/sshfilecopy`, **QUIT** beendet das Programm. Ohn
   **verschlüsselt** gespeichert (Fernet/AES, Schlüssel getrennt in `store.key`, Rechte 0600)
   und nie an den Browser zurückgegeben. **`store.key` mit sichern** – ohne ihn sind die
   gespeicherten Passwörter verloren.
+- **Export / Import** (Config): komplette Konfiguration samt Zugangsdaten in einer Datei, immer mit einem
+  eigenen Passwort verschlüsselt (PBKDF2 + Fernet/AES); `store.key` wird dafür nicht gebraucht.
+  Vor jedem Import wird der alte Stand im Datenordner gesichert (`backup-…`).
 - Das Zugangspasswort der Oberfläche wird nur als PBKDF2-Hash gespeichert.
 - Jede ändernde Anfrage braucht die Kopfzeile `X-SFC: 1` (CSRF-Schutz).
 - Wer die Oberfläche öffnen kann, hat Zugriff auf alle eingetragenen Rechner – im Netz
@@ -236,7 +239,8 @@ Build it with `deploy/appimage-build.sh [x86_64|aarch64]`.
 
 SSH passwords, private keys and the Proxmox password are stored **encrypted** in
 `config.json` (Fernet/AES, key in `store.key`, mode 0600) and are never sent to the browser –
-**back up `store.key`** together with the config. The access password is stored as a PBKDF2
+**back up `store.key`** together with the config, or use **Config → Export / Import**: the complete
+configuration in one password-encrypted file (the previous state is saved before each import). The access password is stored as a PBKDF2
 hash. Anyone who can open the interface can access all configured hosts, so use a login on
 shared networks and do not expose it to the internet.
 

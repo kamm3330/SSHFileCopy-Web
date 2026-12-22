@@ -1,5 +1,8 @@
 # Änderungen / Changelog
 
+## 1.10 – 2026-12-22
+- Config → Export / Import: komplette Konfiguration (Rechner mit Zugangsdaten, Links, Favoriten, Alias, Proxmox, rclone, Drop Save, Notizen, Install-Skripte, Wörterbuch, App-Schlüssel, Ansicht des Browsers) in einer mit Passwort verschlüsselten Datei sichern und auf einem anderen SSH File Copy einlesen. Beim Import wählbar, was übernommen wird; vorher wird der alte Stand gesichert, ein vorhandener Login bleibt erhalten
+
 ## 1.9 – 2026-12-22
 - Terminal: Farbeinstellungen (Palettensymbol in der Terminal-Leiste) mit den Farbschemata aus WebTerm; Hintergrund, Text, Cursor, Markierung und alle 16 ANSI-Farben auch einzeln wählbar
 - Terminal-Reiter zeigen nur noch Rechner und IP

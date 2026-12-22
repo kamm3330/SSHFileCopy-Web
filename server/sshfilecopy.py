@@ -26,7 +26,8 @@ Aufbau dieser Datei (von oben nach unten):
     8. Archive                anzeigen, entpacken, packen (Programme laufen auf dem Zielrechner)
     9. Notizen / Beenden      Notizen (optional mit Passwort verschlüsselt), QUIT-Knopf
    10. Terminal               WebSocket ↔ SSH-Shell
-   11. Start                 Entwicklungsserver von Werkzeug (threaded)
+   11. Export / Import       komplette Konfiguration als verschlüsselte Datei
+   12. Start                 Entwicklungsserver von Werkzeug (threaded)
 
 Umgebungsvariablen:
     SFC_DATA    Datenordner (config.json, Schlüssel)      Standard /var/lib/sshfilecopy
@@ -243,6 +244,13 @@ def migrate_secrets():
 
 # ---------------------------------------------------------------- Sprache (Meldungen des Servers)
 EN = {
+    "Das Passwort muss mindestens 8 Zeichen haben": "The password must have at least 8 characters",
+    "Das Zugangspasswort dieser Oberfläche ist falsch": "The access password of this interface is wrong",
+    "Datei zu groß": "File too large",
+    "Das ist keine Exportdatei von SSH File Copy": "This is not an SSH File Copy export file",
+    "Die Datei stammt von einer neueren Version – bitte SSH File Copy aktualisieren": "The file was made by a newer version – please update SSH File Copy",
+    "Falsches Passwort oder beschädigte Datei": "Wrong password or damaged file",
+    "Es laufen noch Aufträge – bitte erst abwarten oder abbrechen": "Jobs are still running – please wait or cancel them first",
     "rclone-Speicher haben keinen Desktop": "rclone storages have no desktop",
     "Text zu lang (höchstens 64 KB)": "Text too long (max. 64 KB)",
     "Text zu lang (höchstens 1 MB)": "Text too long (max. 1 MB)",
@@ -4410,6 +4418,228 @@ def transcode_run():
         if op == "enc":
             abort(500, f"Verschlüsseln fehlgeschlagen: {ex}")
         abort(422, "Entschlüsseln fehlgeschlagen – falsches Passwort, falsches Verfahren oder beschädigter Text")
+
+
+# ---------------------------------------------------------------- Komplette Konfiguration exportieren / importieren
+# Eine Datei mit allem aus dem Datenordner: config.json, Notizen, Install-Skripte, eigenes Wörterbuch,
+# App-Schlüssel und bekannte SSH-Hosts, dazu die Ansicht des Browsers (localStorage). Der Inhalt ist immer
+# mit einem Passwort verschlüsselt (wie Notizen: PBKDF2-SHA256 → Fernet), denn die gespeicherten
+# Zugangsdaten stehen darin lesbar – store.key des alten Servers wird so nicht gebraucht.
+# Vor dem Import wird der bisherige Stand nach <Datenordner>/backup-JJJJMMTT-HHMMSS kopiert.
+BACKUP_FORMAT = "sshfilecopy-config"
+BACKUP_MAX = 64 * 1024 * 1024
+BACKUP_PW_MIN = 8
+BACKUP_KEEP = 5
+_backup_lock = threading.Lock()
+
+
+def _secrets_out(v, lost):
+    """Verschlüsselte Werte ("enc:v1:…") in {"$secret": Klartext} umwandeln (rekursiv)."""
+    if isinstance(v, dict):
+        return {k: _secrets_out(x, lost) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_secrets_out(x, lost) for x in v]
+    if isinstance(v, str) and v.startswith(ENC_PREFIX):
+        s = dec(v)
+        if not s:
+            lost.append(1)
+        return {"$secret": s}
+    return v
+
+
+def _secrets_in(v):
+    """Umkehrung von _secrets_out: Geheimnisse mit dem Schlüssel dieses Servers verschlüsseln."""
+    if isinstance(v, dict):
+        if set(v) == {"$secret"}:
+            return enc(str(v["$secret"]))
+        return {k: _secrets_in(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_secrets_in(x) for x in v]
+    return v
+
+
+def _read_text(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def _write_private(path, text):
+    """Datei atomar mit Rechten 0600 schreiben."""
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def _spell_words_raw():
+    try:
+        return json.loads(_read_text(SPELL_WORDS) or "null")
+    except ValueError:
+        return None
+
+
+@app.post("/api/config/export")
+def config_export():
+    """Alles in eine verschlüsselte Datei: {password, login_password, browser} → {name, content, lost}."""
+    import base64
+    d = body()
+    pw = str(d.get("password") or "")
+    if len(pw) < BACKUP_PW_MIN:
+        abort(400, "Das Passwort muss mindestens 8 Zeichen haben")
+    if Fernet is None:
+        abort(500, "python3-cryptography fehlt")
+    cfg = load_cfg()
+    # Die Datei enthält alle Zugangsdaten: bei aktivem Login das Zugangspasswort noch einmal verlangen
+    if cfg.get("access_password") and not check_pw(str(d.get("login_password") or ""), cfg["access_password"]):
+        time.sleep(1)
+        abort(403, "Das Zugangspasswort dieser Oberfläche ist falsch")
+    lost = []
+    data = {
+        "config": _secrets_out(cfg, lost),
+        "notes": notes_load(),
+        "scripts": scripts_load(),
+        "spell_words": _spell_words_raw(),
+        "app_key": {"key": _read_text(APP_KEY), "pub": _read_text(APP_KEY + ".pub")},
+        "known_hosts": _read_text(KNOWN_HOSTS),
+        "browser": d.get("browser") if isinstance(d.get("browser"), dict) else {},
+    }
+    salt = os.urandom(16)
+    now = time.time()
+    content = json.dumps({
+        "format": BACKUP_FORMAT, "version": 1, "created": int(now),
+        "kdf": "pbkdf2-sha256", "rounds": NOTE_ROUNDS, "salt": base64.b64encode(salt).decode(),
+        "data": note_key(pw, salt).encrypt(json.dumps(data, ensure_ascii=False).encode("utf-8")).decode(),
+    }, indent=1)
+    return jsonify(name=time.strftime("sshfilecopy-config-%Y-%m-%d_%H%M.json", time.localtime(now)),
+                   content=content, lost=len(lost))
+
+
+def _backup_open(content, pw):
+    """Exportdatei prüfen und entschlüsseln → (Inhalt, Erstellungszeit)."""
+    import base64
+    from cryptography.fernet import InvalidToken
+    if Fernet is None:
+        abort(500, "python3-cryptography fehlt")
+    if len(content) > BACKUP_MAX:
+        abort(413, "Datei zu groß")
+    try:
+        box = json.loads(content)
+        if box["format"] != BACKUP_FORMAT:
+            raise ValueError
+        ver, created = int(box["version"]), int(box["created"])
+        salt, token = base64.b64decode(box["salt"]), box["data"].encode()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        abort(400, "Das ist keine Exportdatei von SSH File Copy")
+    if ver != 1 or box.get("rounds") != NOTE_ROUNDS:
+        abort(400, "Die Datei stammt von einer neueren Version – bitte SSH File Copy aktualisieren")
+    try:
+        data = json.loads(note_key(pw, salt).decrypt(token))
+    except InvalidToken:
+        time.sleep(1)
+        abort(403, "Falsches Passwort oder beschädigte Datei")
+    cfg = data.get("config") if isinstance(data, dict) else None
+    ok = isinstance(cfg, dict) and isinstance(cfg.get("hosts"), list) and all(
+        isinstance(h, dict) and all(isinstance(h.get(k), str) and h[k] for k in ("id", "name", "host", "user"))
+        for h in cfg["hosts"])
+    ok = ok and all(isinstance(n, dict) and n.get("id") for n in data.get("notes") or [])
+    if not ok:
+        abort(400, "Das ist keine Exportdatei von SSH File Copy")
+    return data, created
+
+
+def _backup_current():
+    """Bisherigen Stand sichern (nur die letzten BACKUP_KEEP Sicherungen bleiben)."""
+    name = time.strftime("backup-%Y%m%d-%H%M%S")
+    dst = os.path.join(DATA_DIR, name)
+    os.makedirs(dst, mode=0o700, exist_ok=True)
+    for fn in (CONFIG_FILE, STORE_KEY, NOTES_FILE, SCRIPTS_FILE, SPELL_WORDS, APP_KEY, APP_KEY + ".pub", KNOWN_HOSTS):
+        if os.path.exists(fn):
+            shutil.copy2(fn, dst)
+    old = sorted(n for n in os.listdir(DATA_DIR) if re.fullmatch(r"backup-\d{8}-\d{6}", n))
+    for n in old[:-BACKUP_KEEP]:
+        shutil.rmtree(os.path.join(DATA_DIR, n), ignore_errors=True)
+    return name
+
+
+def _merge_known_hosts(text):
+    """Bekannte SSH-Hosts ergänzen; hier schon gespeicherte Host-Schlüssel haben Vorrang."""
+    cur = _read_text(KNOWN_HOSTS)
+    have = {tuple(ln.split()[:2]) for ln in cur.splitlines() if len(ln.split()) >= 3}
+    add = [ln for ln in text.splitlines() if len(ln.split()) >= 3 and tuple(ln.split()[:2]) not in have]
+    if add:
+        _write_private(KNOWN_HOSTS, "\n".join(cur.splitlines() + add) + "\n")
+
+
+@app.post("/api/config/import")
+def config_import():
+    """Exportdatei einlesen: {content, password, apply, parts, login}.
+
+    Ohne apply nur prüfen und den Inhalt als Übersicht melden; mit apply die Teile aus parts
+    (config, notes, scripts, words, key) ersetzen. login=true übernimmt auch das Zugangspasswort der Datei."""
+    d = body()
+    data, created = _backup_open(str(d.get("content") or ""), str(d.get("password") or ""))
+    new = data["config"]
+    if not d.get("apply"):
+        return jsonify(
+            created=created, brand=new.get("brand") or "SSH File Copy",
+            hosts=[h["name"] for h in new["hosts"]], links=len(new.get("links") or []),
+            favorites=len(new.get("favorites") or []), aliases=len(new.get("aliases") or []),
+            proxmox=bool(new.get("proxmox")), rclone=bool(new.get("rclone")), dropsave=bool(new.get("dropsave")),
+            notes=len(data.get("notes") or []), scripts=sum(1 for s in data.get("scripts") or [] if s),
+            words=bool(data.get("spell_words")), key=bool((data.get("app_key") or {}).get("key")),
+            login=bool(new.get("access_password")), browser=bool(data.get("browser")),
+            cur_login=bool(load_cfg().get("access_password")))
+    parts = set(d.get("parts") or [])
+    key = data.get("app_key") or {}
+    if "key" in parts and key.get("key"):
+        _load_pkey(key["key"])     # bricht bei unbrauchbarem Schlüssel ab, bevor etwas geändert wird
+    with _backup_lock:
+        with _jobs_lock:
+            if any(j["state"] == "running" for j in _jobs.values()):
+                abort(409, "Es laufen noch Aufträge – bitte erst abwarten oder abbrechen")
+        name = _backup_current()
+        if "key" in parts and key.get("key"):
+            _write_private(APP_KEY, key["key"])
+            _write_private(APP_KEY + ".pub", key.get("pub") or "")
+        if "config" in parts:
+            with _cfg_lock:
+                cur = load_cfg()
+                cfg = _secrets_in(new)
+                # Der Import darf einen vorhandenen Zugangsschutz nie unbemerkt aufheben oder ändern
+                if not (d.get("login") and new.get("access_password")):
+                    cfg["access_password"] = cur.get("access_password")
+                cfg["setup_done"] = True
+                save_cfg(cfg)
+            if cfg["access_password"]:
+                session.permanent = True
+                session["ok"] = True
+            _merge_known_hosts(str(data.get("known_hosts") or ""))
+        if "notes" in parts:
+            with _notes_lock:
+                notes_save(data.get("notes") or [])
+        if "scripts" in parts:
+            sc = [str(x or "") for x in data.get("scripts") or []]
+            with _scripts_lock:
+                _write_private(SCRIPTS_FILE, json.dumps({"scripts": [enc(x) for x in (sc + [""] * SCRIPT_N)[:SCRIPT_N]]}, indent=1))
+        if "words" in parts and data.get("spell_words"):
+            _write_private(SPELL_WORDS, json.dumps(data["spell_words"], ensure_ascii=False, indent=1))
+    # Offene Verbindungen können zu alten Zugangsdaten gehören
+    with _conns_lock:
+        old = list(_conns.values())
+        _conns.clear()
+    for c in old:
+        try:
+            c.close()
+        except Exception:
+            pass
+    with _rc_lock:
+        _rc_cache.update(key=None, t=0, remotes=None)
+        _rc_about.clear()
+    return jsonify(ok=True, backup=name, browser=data.get("browser") if d.get("browser") else None)
 
 
 # --- Statische Dateien (nur für Betrieb ohne nginx)

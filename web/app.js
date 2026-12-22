@@ -17,7 +17,7 @@
  *   Dialoge / Aktionen  modal(), Kopieren/Verschieben, Löschen, Umbenennen, Rechte, Zwischenablage
  *   Editor              openEditor()
  *   Drag & Drop / Hochladen / Aufträge / Kontextmenü / Tastatur
- *   Konfiguration       configDialog() mit Tabs Rechner, Links, Proxmox, Sicherheit, Allgemein, Hilfe
+ *   Konfiguration       configDialog() mit Tabs Rechner, Links, Proxmox, Sicherheit, Allgemein, Export / Import, Hilfe
  *   Ersteinrichtung     setupDialog()
  *   Proxmox-Leiste      pvePoll(), renderPve(), pveAction()
  *   Drop Save           dsLoad(), dsRender(), dsSend(), dsUpload() – Config-Tab drawDs()
@@ -2663,7 +2663,7 @@ async function configDialog(selectId, startTab) {
   let pub = '';
   let authState = await api('auth/state');
   api('pubkey').then((d) => { pub = d.key; const el = document.querySelector('.pubkey'); if (el) el.textContent = pub; });
-  const TABS = [['hosts', t('Rechner (SSH-Verbindungen)')], ['links', t('Links')], ['fav', t('Favoriten')], ['alias', 'Alias'], ['pve', 'Proxmox'], ['rc', 'rclone'], ['ds', 'Drop Save'], ['sec', t('Sicherheit & Schlüssel')], ['gen', t('Allgemein')], ['help', t('Hilfe')]];
+  const TABS = [['hosts', t('Rechner (SSH-Verbindungen)')], ['links', t('Links')], ['fav', t('Favoriten')], ['alias', 'Alias'], ['pve', 'Proxmox'], ['rc', 'rclone'], ['ds', 'Drop Save'], ['sec', t('Sicherheit & Schlüssel')], ['gen', t('Allgemein')], ['bak', 'Export / Import'], ['help', t('Hilfe')]];
 
   await modal({
     title: t('Konfiguration'),
@@ -2690,6 +2690,7 @@ async function configDialog(selectId, startTab) {
         else if (tab === 'ds') drawDs();
         else if (tab === 'rc') drawRc();
         else if (tab === 'gen') drawGen();
+        else if (tab === 'bak') drawBak();
         else drawHelp();
       };
 
@@ -3145,7 +3146,7 @@ async function configDialog(selectId, startTab) {
           <button class="btn primary" data-a="setpw">${t('Übernehmen')}</button> ${authState.protected ? `<button class="btn" data-a="logout">${t('Abmelden')}</button>` : ''}
           <div class="out"></div>
           <h3 style="margin-top:28px">${t('Gespeicherte Zugangsdaten')}</h3>
-          <p class="hint">${t('SSH-Passwörter, private Schlüssel und das Proxmox-Passwort werden auf dem Server verschlüsselt (AES, Schlüsseldatei getrennt, nur für den Dienst lesbar) abgelegt. Die Web-Oberfläche zeigt nur „gespeichert“ an – auslesen lassen sie sich darüber nicht. Das Zugangspasswort selbst wird nur als PBKDF2-Hash gespeichert.')}</p>
+          <p class="hint">${t('SSH-Passwörter, private Schlüssel und das Proxmox-Passwort werden auf dem Server verschlüsselt (AES, Schlüsseldatei getrennt, nur für den Dienst lesbar) abgelegt. Die Web-Oberfläche zeigt nur „gespeichert“ an – auslesen lassen sie sich darüber nicht, außer über die verschlüsselte Exportdatei. Das Zugangspasswort selbst wird nur als PBKDF2-Hash gespeichert.')}</p>
           <h3 style="margin-top:28px">${t('Öffentlicher App-Schlüssel')}</h3>
           <p class="hint">${t('Diesen Schlüssel kann man auch von Hand in <code>~/.ssh/authorized_keys</code> eines Rechners eintragen und dort „App-Schlüssel“ als Anmeldung wählen.')}</p>
           <div class="pubkey">${esc(pub || t('lade …'))}</div>
@@ -3233,6 +3234,96 @@ async function configDialog(selectId, startTab) {
           applyTheme(r.value);
           try { await api('settings', { json: { theme: r.value } }); } catch (e) { toast(e.message, 'err'); }
         }));
+      };
+
+      // Komplette Konfiguration als verschlüsselte Datei sichern / einlesen
+      const drawBak = () => {
+        root.innerHTML = `<div class="cfg-form">
+          <h3>${t('Konfiguration exportieren')}</h3>
+          <p class="hint">${t('Speichert alles in einer Datei: Rechner samt Passwörtern und Schlüsseln, Links, Favoriten, Alias, Proxmox, rclone-Einstellung, Drop Save, Notizen, Install-Skripte, Wörterbuch, App-Schlüssel und die Ansicht dieses Browsers. Die Datei ist mit dem Passwort verschlüsselt – ohne das Passwort lässt sie sich nicht mehr öffnen.')}</p>
+          <div class="frow"><div class="field"><label>${t('Passwort für die Datei (mindestens 8 Zeichen)')}</label><input type="password" name="xp1" autocomplete="new-password"></div>
+          <div class="field"><label>${t('Wiederholen')}</label><input type="password" name="xp2" autocomplete="new-password"></div></div>
+          ${authState.protected ? `<div class="frow"><div class="field"><label>${t('Zugangspasswort dieser Oberfläche (zur Sicherheit)')}</label><input type="password" name="xlp" autocomplete="off"></div></div>` : ''}
+          <button class="btn primary" data-a="exp">${t('Exportieren')}</button>
+          <div class="out" data-o="exp"></div>
+          <h3 style="margin-top:28px">${t('Konfiguration importieren')}</h3>
+          <p class="hint">${t('Exportdatei wählen und das Passwort der Datei eingeben. Danach wird angezeigt, was darin steht; geändert wird erst nach „Jetzt importieren“.')}</p>
+          <div class="frow"><div class="field"><label>${t('Exportdatei')}</label><input type="file" name="ifile" accept=".json,application/json"></div>
+          <div class="field"><label>${t('Passwort der Datei')}</label><input type="password" name="ipw" autocomplete="off"></div></div>
+          <button class="btn" data-a="chk">${t('Datei prüfen')}</button>
+          <div class="out" data-o="imp"></div>
+        </div>`;
+        const say = (o, kind, text) => { const el = $(`[data-o=${o}]`, root); if (el) el.innerHTML = text ? `<div class="msg ${kind}">${esc(text)}</div>` : ''; };
+        const val = (n) => { const el = $(`[name=${n}]`, root); return el ? el.value : ''; };
+
+        $('[data-a=exp]', root).onclick = async (ev) => {
+          const btn = ev.currentTarget, pw = val('xp1');
+          if (pw.length < 8) return say('exp', 'err', t('Das Passwort muss mindestens 8 Zeichen haben.'));
+          if (pw !== val('xp2')) return say('exp', 'err', t('Die Passwörter stimmen nicht überein.'));
+          const browser = {};
+          for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('sfc.')) browser[k] = localStorage.getItem(k); }
+          btn.disabled = true;
+          say('exp', 'info', t('Datei wird erstellt …'));
+          try {
+            const r = await api('config/export', { json: { password: pw, login_password: val('xlp'), browser } });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([r.content], { type: 'application/json' }));
+            a.download = r.name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+            say('exp', r.lost ? 'err' : 'ok', t('Gespeichert als {n}', { n: r.name }) + (r.lost ? '\n' + t('{n} gespeicherte Passwörter waren nicht lesbar und fehlen in der Datei.', { n: r.lost }) : ''));
+          } catch (e) { say('exp', 'err', e.message); }
+          btn.disabled = false;
+        };
+
+        let content = '';
+        const reset = () => { content = ''; say('imp', '', ''); };
+        $('[name=ifile]', root).onchange = reset;
+        $('[name=ipw]', root).oninput = reset;
+        $('[data-a=chk]', root).onclick = async (ev) => {
+          const btn = ev.currentTarget, f = $('[name=ifile]', root).files[0], pw = val('ipw');
+          if (!f) return say('imp', 'err', t('Bitte eine Exportdatei wählen.'));
+          btn.disabled = true;
+          say('imp', 'info', t('Datei wird geprüft …'));
+          try {
+            const txt = await f.text();
+            const r = await api('config/import', { json: { content: txt, password: pw } });
+            content = txt;
+            showImport(r, pw);
+          } catch (e) { say('imp', 'err', e.message); }
+          btn.disabled = false;
+        };
+
+        const showImport = (r, pw) => {
+          const out = $('[data-o=imp]', root);
+          if (!out) return;
+          const extra = [[r.links, t('Links')], [r.favorites, t('Favoriten')], [r.aliases, 'Alias']].filter(([n]) => n).map(([n, l]) => `${n} ${l}`)
+            .concat(r.proxmox ? ['Proxmox'] : [], r.rclone ? ['rclone'] : [], r.dropsave ? ['Drop Save'] : []);
+          const box = (k, label, on = true) => `<label style="display:block;margin:6px 0"><input type="checkbox" data-p="${k}" ${on ? 'checked' : ''}> ${label}</label>`;
+          out.innerHTML = `<div class="msg info">${t('Export von „{b}“ vom {d}', { b: esc(r.brand), d: esc(fmtDateLong(r.created)) })}</div>
+            ${box('config', `<b>${t('Einstellungen und {n} Rechner', { n: r.hosts.length })}</b>${r.hosts.length ? ': ' + esc(r.hosts.join(', ')) : ''}${extra.length ? '<br><small>' + esc(extra.join(' · ')) + '</small>' : ''}`)}
+            ${r.key ? box('key', t('App-Schlüssel (für Rechner mit Anmeldung „App-Schlüssel“)')) : ''}
+            ${r.notes ? box('notes', t('{n} Notizen', { n: r.notes })) : ''}
+            ${r.scripts ? box('scripts', t('{n} Install-Skripte', { n: r.scripts })) : ''}
+            ${r.words ? box('words', t('Eigenes Wörterbuch')) : ''}
+            ${r.browser ? box('browser', t('Ansicht (Schriftgröße, Spalten, Farben …) für diesen Browser')) : ''}
+            ${r.login ? box('login', t('Zugangspasswort (Login) aus der Datei übernehmen'), !r.cur_login) : ''}
+            <p class="hint">${t('Die gewählten Teile werden ersetzt, nicht zusammengeführt. Der bisherige Stand wird vorher auf dem Server gesichert.')} ${r.cur_login ? t('Der Login dieser Oberfläche bleibt, wenn der Haken beim Zugangspasswort fehlt.') : ''}</p>
+            <button class="btn primary" data-a="imp">${t('Jetzt importieren')}</button><div class="out" data-o="run"></div>`;
+          const on = (k) => { const c = $(`[data-p=${k}]`, out); return !!(c && c.checked); };
+          $('[data-a=imp]', out).onclick = async (ev) => {
+            const btn = ev.currentTarget;
+            const parts = ['config', 'key', 'notes', 'scripts', 'words'].filter(on);
+            if (!parts.length && !on('browser')) return say('run', 'err', t('Nichts ausgewählt'));
+            btn.disabled = true;
+            try {
+              const d = await api('config/import', { json: { content, password: pw, apply: true, parts, login: on('login'), browser: on('browser') } });
+              if (d.browser) for (const [k, v] of Object.entries(d.browser)) if (k.startsWith('sfc.') && typeof v === 'string') localStorage.setItem(k, v);
+              say('run', 'ok', t('Import fertig. Alter Stand: {n}. Die Seite wird neu geladen …', { n: d.backup }));
+              setTimeout(() => location.reload(), 1800);
+            } catch (e) { say('run', 'err', e.message); btn.disabled = false; }
+          };
+        };
       };
 
       const drawHelp = () => { root.innerHTML = `<div class="cfg-form help-body">${helpHtml()}</div>`; };
@@ -3978,8 +4069,9 @@ const HELP_SECTIONS = [
     ['<b>Im Hintergrund</b>: Haken im Dialog „Kopieren/Verschieben nach …“ oder Knopf im Auftragsfenster – das Fenster bleibt zu, der Fortschritt steht unten in der Statusleiste (Klick öffnet es wieder). Kopieren läuft auf dem Server weiter, auch wenn der Browser geschlossen wird; nur das Hochladen vom eigenen PC braucht die offene Seite.', '<b>In the background</b>: checkbox in the “Copy/Move to …” dialog or button in the jobs box – the box stays closed, progress is shown in the status bar (click reopens it). Copying continues on the server even if the browser is closed; only uploads from your own PC need the open page.'],
   ]],
   ['Config & Sicherheit', 'Config & security', [
-    ['Rechner mit Passwort, App-Schlüssel (einmal „Schlüssel übertragen“) oder eigenem privaten Schlüssel. Zugangsdaten werden verschlüsselt gespeichert und nie an den Browser gegeben.', 'Hosts with password, app key (“Install key” once) or your own private key. Credentials are stored encrypted and never sent to the browser.'],
+    ['Rechner mit Passwort, App-Schlüssel (einmal „Schlüssel übertragen“) oder eigenem privaten Schlüssel. Zugangsdaten werden verschlüsselt gespeichert und nie lesbar an den Browser gegeben.', 'Hosts with password, app key (“Install key” once) or your own private key. Credentials are stored encrypted and never sent to the browser in readable form.'],
     ['Zugang zur Oberfläche mit oder ohne Login (Config → Sicherheit), Sprache Deutsch/Englisch und Design Hell/Dunkel/Automatisch (Config → Allgemein).', 'Access to the interface with or without login (Config → Security), language German/English and design light/dark/automatic (Config → General).'],
+    ['<b>Export / Import</b> (Config): die komplette Konfiguration in einer mit Passwort verschlüsselten Datei sichern und auf einem anderen SSH File Copy einlesen. Vor dem Import wird der bisherige Stand im Datenordner gesichert (<code>backup-…</code>).', '<b>Export / Import</b> (Config): save the complete configuration in one password-encrypted file and load it on another SSH File Copy. Before the import, the previous state is saved in the data folder (<code>backup-…</code>).'],
   ]],
 ];
 // Aufbau des Programms – welche Datei macht was (für alle, die den Quelltext ändern wollen)
