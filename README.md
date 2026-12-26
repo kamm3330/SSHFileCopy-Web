@@ -86,6 +86,16 @@ Installiert werden `python3-flask`, `python3-paramiko`, `python3-simple-websocke
 Der Dienst läuft als eigener, abgeschotteter systemd-Benutzer (`DynamicUser`), die Daten
 liegen in `/var/lib/sshfilecopy`.
 
+### Debian-Paket (.deb)
+
+```bash
+sudo apt install ./sshfilecopy_1.11_all.deb
+```
+
+Für Debian, Ubuntu und Raspberry Pi OS auf jeder Architektur. Der Dienst läuft ohne nginx direkt auf Port 7788, Adresse und Port
+stehen in `/etc/default/sshfilecopy`. Wer bisher `install.sh` benutzt hat, kann das Paket darüber installieren, Daten und nginx-Seite
+bleiben. `apt remove` behält die Daten, `apt purge` löscht sie. Selbst bauen: `deploy/deb-build.sh` → `dist/`.
+
 ### Docker
 
 ```bash
@@ -223,6 +233,9 @@ sudo sh deploy/install.sh
 Then open **http://&lt;server-ip&gt;:7788/**. On first start you choose whether to use the
 interface **with login** (password) or **without login**. Add hosts under **Config**.
 Run `install.sh` again to update.
+
+**Debian package:** `sudo apt install ./sshfilecopy_1.11_all.deb` (Debian, Ubuntu, Raspberry Pi OS, any architecture). It runs as a
+service on port 7788 without nginx; address and port are set in `/etc/default/sshfilecopy`. `apt purge` also deletes the stored data.
 
 Docker: `docker build -t sshfilecopy .` and `docker compose -f docker/docker-compose.yml up -d`
 (port 7788, data in the `/data` volume).

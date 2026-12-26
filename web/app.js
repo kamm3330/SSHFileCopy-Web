@@ -212,7 +212,8 @@ const BRAND_DEF = 'SSH File Copy';
 function applyBrand(name) {
   const n = (name || '').trim() || BRAND_DEF;
   $('#brandName').textContent = n;
-  $('#brandName').title = n;
+  $('#brandName').title = n + ' – ' + t('in neuem Tab öffnen');
+  $('#brandName').href = location.href.split('#')[0];
   document.title = n;
 }
 
@@ -861,6 +862,20 @@ function buildToolbar() {
     q.onclick = () => quitApp();
     $('#toolbar').appendChild(q);
   }
+}
+
+// Seitenleiste und Werkzeugleiste einzeln nach links einklappen (schmaler Streifen rechts daneben), je Browser gemerkt.
+function applyCols() {
+  for (const [key, cls, id, name] of [['sbOff', 'sb-off', '#sbGrip', t('Rechner und Links')], ['tbOff', 'tb-off', '#tbGrip', t('Werkzeuge')]]) {
+    const off = LS.get(key, false), g = $(id);
+    document.body.classList.toggle(cls, off);
+    g.title = name + ': ' + (off ? t('einblenden') : t('ausblenden'));
+    g.setAttribute('aria-expanded', String(!off));
+    g.innerHTML = `<i>${off ? '›' : '‹'}</i><span>${name}</span>`;
+    g.onclick = () => { LS.set(key, !off); applyCols(); setTimeout(termFit, 30); };
+  }
+  // Minimierte Fenster bleiben erreichbar: ohne Seitenleiste stehen sie oben neben Drop Save
+  if (LS.get('sbOff', false)) $('#dropSave').after($('#minibar')); else $('.brand').after($('#minibar'));
 }
 
 // Knöpfe aktivieren/deaktivieren je nach Auswahl; Statusleiste aktualisieren.
@@ -3981,7 +3996,8 @@ const HELP_TOOLS = {
 };
 const HELP_SECTIONS = [
   ['Linke Spalte', 'Left column', [
-    ['<b>Kopf</b>: Name (in Config → Allgemein frei wählbar) und Uhr; Maus über der Uhr zeigt das Datum.', '<b>Header</b>: name (freely selectable in Config → General) and clock; hovering over the clock shows the date.'],
+    ['<b>Kopf</b>: Name (in Config → Allgemein frei wählbar) und Uhr; Klick auf den Namen öffnet SSH File Copy in einem neuen Tab, Maus über der Uhr zeigt das Datum.', '<b>Header</b>: name (freely selectable in Config → General) and clock; a click on the name opens SSH File Copy in a new tab, hovering over the clock shows the date.'],
+    ['<b>Ein-/Ausblenden</b>: Die schmalen Streifen rechts neben der linken Spalte und rechts neben der Werkzeugleiste klappen beide einzeln nach links ein und wieder aus; alles andere rückt nach. Der Zustand wird je Browser gemerkt.', '<b>Show/hide</b>: the narrow strips to the right of the left column and of the toolbar fold each of them to the left and back again; everything else moves up. The state is remembered per browser.'],
     ['<b>Minimiert</b>: Editor und Notizen lassen sich minimieren (Knopf ▁ oder <b>Alt+M</b>); sie erscheinen dann ganz oben über den Rechnern. Klick oder nochmals Alt+M holt sie zurück.', '<b>Minimised</b>: editor and notes can be minimised (▁ button or <b>Alt+M</b>); they then appear at the very top above the hosts. A click or Alt+M again brings them back.'],
     ['<b>Rechner</b> (obere zwei Drittel, eigener Bildlauf): alle in Config eingetragenen PCs in der dort festgelegten Reihenfolge (▲▼ in Config). Nach je 7 Rechnern trennt eine Linie die Gruppen.', '<b>Hosts</b> (upper two thirds, own scrolling): all PCs entered in Config in the order set there (▲▼ in Config). A line separates every group of 7 hosts.'],
     ['Klick auf einen Namen öffnet den Rechner im <b>aktiven</b> Fenster (blau umrandet) im eingestellten Startordner. Ein blauer Rahmen links markiert den Rechner des aktiven Fensters, <b>L</b>/<b>R</b> zeigt im Zwei-Fenster-Modus, wo er offen ist.', 'A click on a name opens the host in the <b>active</b> pane (blue frame) in its start folder. A blue bar on the left marks the host of the active pane, <b>L</b>/<b>R</b> shows in two-pane mode where it is open.'],
@@ -5804,5 +5820,6 @@ async function init() {
 
 S.panes = [new Pane(0), new Pane(1)];
 buildToolbar();
+applyCols();
 layoutPanes();
 init();

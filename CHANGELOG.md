@@ -1,5 +1,12 @@
 # Änderungen / Changelog
 
+## 1.11 – 2026-12-26
+- Linke Spalte (Rechner, Links) und Werkzeugleiste lassen sich einzeln nach links ein- und ausklappen, alles andere rückt nach; der Zustand wird je Browser gemerkt
+- Werkzeugleiste reicht bis ganz nach oben; Drop Save/Proxmox, rclone und Favoriten beginnen rechts daneben. Editor und Notizen enden links an der Werkzeugleiste
+- Klick auf den Namen links oben öffnet SSH File Copy in einem neuen Tab
+- Notizen: Kopfzeile 30 % niedriger
+- Debian-Paket `sshfilecopy_1.11_all.deb`: läuft als Dienst auf Port 7788, ohne nginx; bauen mit `deploy/deb-build.sh`
+
 ## 1.10 – 2026-12-22
 - Config → Export / Import: komplette Konfiguration (Rechner mit Zugangsdaten, Links, Favoriten, Alias, Proxmox, rclone, Drop Save, Notizen, Install-Skripte, Wörterbuch, App-Schlüssel, Ansicht des Browsers) in einer mit Passwort verschlüsselten Datei sichern und auf einem anderen SSH File Copy einlesen. Beim Import wählbar, was übernommen wird; vorher wird der alte Stand gesichert, ein vorhandener Login bleibt erhalten
 

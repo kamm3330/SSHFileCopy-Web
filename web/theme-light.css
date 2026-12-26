@@ -357,6 +357,8 @@ html[data-theme=light] .nw-port { background: #d8dfea; border: 1px solid #bcc4d1
 html[data-theme=light] a.nw-port { color: #034168; border-color: #a6c0e8; }
 html[data-theme=light] a.nw-port:hover { background: #d7e6ff; }
 html[data-theme=light] .nw-up { color: #08562f; }
+html[data-theme=light] .colgrip { background: #fdfdff; color: #6f7883; }
+html[data-theme=light] .colgrip:hover { background: #dbe0e9; color: #111111; }
 
 /* ---- aus tools/light-extra.css ---- */
 /* SPDX-License-Identifier: GPL-3.0-or-later

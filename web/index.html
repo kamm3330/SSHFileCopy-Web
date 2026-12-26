@@ -25,7 +25,7 @@
 <body>
 <div id="app">
 <aside id="sidebar">
-  <div class="brand"><span id="brandName">SSH File Copy</span><span id="clockTime">--:--:--</span></div>
+  <div class="brand"><a id="brandName" href="./" target="_blank" rel="noopener">SSH File Copy</a><span id="clockTime">--:--:--</span></div>
   <nav id="minibar" hidden></nav>
   <nav id="hostlist"></nav>
   <nav id="linklist"></nav>
@@ -33,21 +33,24 @@
     <button id="btnConfig" class="side-item">Config</button>
   </div>
 </aside>
+<button id="sbGrip" class="colgrip" type="button"></button>
+<!-- Werkzeugleiste über die ganze Höhe; sie und die Seitenleiste lassen sich einzeln nach links einklappen -->
+<header id="toolbar">
+  <div id="tbActions"></div>
+</header>
+<button id="tbGrip" class="colgrip" type="button"></button>
 
 <main id="main">
   <div id="pvebar"><button id="dropSave" title="Drop Save">Drop Save</button><div id="pveInner"></div></div>
   <div id="belowPve">
   <div id="rcbar" hidden></div>
-  <!-- Zeile: links Terminal (in der Breite verschiebbar), rechts Werkzeugleiste + Datei-Explorer -->
+  <!-- Zeile: links Terminal (in der Breite verschiebbar), rechts Favoriten + Datei-Explorer -->
   <div id="mainRow">
     <div id="termRoot"></div>
     <div id="tmSplit"></div>
     <div id="rightCol">
       <div id="favbar"></div>
       <div id="rightRow">
-        <header id="toolbar">
-          <div id="tbActions"></div>
-        </header>
         <div id="work">
           <div id="panes"></div>
         </div>
@@ -55,7 +58,7 @@
     </div>
   </div>
   <!-- Editor und Notizen erscheinen hier: rechts vom Terminal, bis hoch zur Proxmox-Leiste
-       (über rclone- und Favoritenleiste, Werkzeugleiste und Datei-Explorer) -->
+       (über rclone- und Favoritenleiste und Datei-Explorer); links enden sie an der Werkzeugleiste -->
   <div id="areaRoot"></div>
   </div>
 </main>
