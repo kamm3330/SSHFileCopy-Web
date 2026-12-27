@@ -1107,3 +1107,32 @@ body.area-front #areaRoot { z-index: 63; }
 .ed-tab button:hover, .ed-tabs .ed-add:hover { background: #3a424c; }
 .ed-tabs svg { width: calc(14 * var(--u)); height: calc(14 * var(--u)); fill: currentColor; }
 .ficon img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* ---- SYNC */
+.fw-sync { height: min(calc(460 * var(--u)), 88vh); }
+.sy-top { flex-wrap: wrap; }
+.sy-bak { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fw-sync .si-tab td { vertical-align: middle; padding-top: calc(7 * var(--u)); padding-bottom: calc(7 * var(--u)); }
+.fw-sync .btn, .sy-f, .sy-on, .sy-act { white-space: nowrap; }
+.fw-sync .sy-foot { flex: none; }
+.sy-ar { color: #ffd60a; font-size: calc(17 * var(--u)); font-weight: 700; margin: 0 calc(8 * var(--u)); }
+.sy-dot { display: inline-block; width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%; background: #6b7280; margin-right: calc(5 * var(--u)); }
+.sy-dot.on { background: #34c759; }
+.sy-dot.off { background: #e53935; }
+.fw-sync .sy-cron { width: calc(118 * var(--u)); font-family: var(--mono); display: block; }
+.sy-on input { vertical-align: middle; }
+.sy-act { text-align: right; }
+.sy-act .fw-ib { display: inline-grid; }
+.sy-bad { color: #ff6b7a; }
+.sy-skip { color: #ffb74d; font-size: calc(12 * var(--u)); }
+.sy-two { display: grid; grid-template-columns: 1fr 1fr; gap: calc(16 * var(--u)); }
+.sy-pick { min-width: 0; }
+.sy-pick .field { margin: calc(5 * var(--u)) 0; }
+.sy-pick .picker { height: calc(190 * var(--u)); }
+.sy-pf { display: flex; align-items: center; gap: calc(8 * var(--u)); margin-top: calc(6 * var(--u)); }
+.sy-pf .btn { flex: none; }
+.sy-dlg .chk .sy-s { width: calc(80 * var(--u)); background: #17191d; color: #e6e8eb; border: 1px solid #3a404b; border-radius: calc(6 * var(--u)); padding: calc(4 * var(--u)); font: inherit; }
+.sy-cn { min-height: calc(16 * var(--u)); }
+.sy-pre { max-height: 34vh; overflow: auto; }
+.sy-warn { color: #ffb74d; max-height: 16vh; }
+@media (max-width: 760px) { .sy-two { grid-template-columns: 1fr; } }

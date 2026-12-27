@@ -1,5 +1,12 @@
 # Änderungen / Changelog
 
+## 1.14 – 2026-12-27
+- SYNC (Werkzeugleiste und Startmenü des Desktops): zwei Ordner auf beliebigen eingerichteten Rechnern abgleichen, in beide Richtungen oder nur in eine. Lese- und Schreibrechte werden vorher geprüft; die neuere Datei gewinnt
+- Ein BACKUP-Ordner für alle Syncs: Gelöschte Dateien kommen vor dem Löschen dorthin, je Lauf in einen Ordner mit Datum und Uhrzeit. Ist der BACKUP-Rechner aus, werden Löschungen später nachgeholt. Er darf auf demselben Rechner und auch innerhalb eines Sync-Ordners liegen (dann wird er beim Abgleich ausgelassen)
+- Start von Hand, über eine Crontab-Zeile je Sync (läuft im Dienst, auch ohne Browser) oder einige Sekunden, nachdem einer der beiden Rechner eingeschaltet wurde. Fehlt ein Rechner, wird der Lauf ausgelassen und vermerkt
+- Der erste Lauf zeigt einen Plan und muss bestätigt werden, ebenso ungewöhnlich viele Löschungen oder ein leerer Ordner (Laufwerk nicht eingebunden)
+- COPY in der Sync-Liste: Auftrag mit allen Einstellungen kopieren, vor dem Speichern anpassbar
+
 ## 1.13 – 2026-12-27
 - Desktop: „Erscheinungsbild“ (Rechtsklick auf die Fläche oder Startmenü) mit 13 Farbstilen (Greybird, Adwaita, Arc, Yaru, Nord …) und den Symbolthemen elementary-xfce, elementary-xfce-dark, GNOME, Yaru (mit Farbvarianten) und hicolor; Symbolgröße und Anzahl der Arbeitsflächen (1–12) einstellbar
 - Desktop: Rechtsklick auf ein Symbol → „Symbol ändern“: Bild aus einem der Themen, eigenes Bild oder Bilddatei von einem Rechner

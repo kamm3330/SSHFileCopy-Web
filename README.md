@@ -28,6 +28,8 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **Diaschau** im Vollbild: 5 / 10 / 20 / 30 s, Reihenfolge A–Z, neueste zuerst oder zufällig
 - **Editor** mit Zeilennummern, Syntaxfarben, Suchen & Ersetzen
 - **SSH-Terminal** (xterm.js) mit Reitern, Farbschemata, Vollbild oder angedockt
+- **SYNC**: zwei Ordner auf beliebigen Rechnern abgleichen (beide Richtungen oder nur eine), von Hand, per
+  Crontab-Zeile oder nach dem Einschalten eines Rechners; gelöschte Dateien kommen vorher in einen BACKUP-Ordner
 - **Drop Save**: grünes Feld oben links – darauf gezogene Dateien/Ordner (aus einem Fenster
   oder vom eigenen PC) – oder per Kontextmenü „Drop Save“ – landen im Hintergrund in **einem**
   verschlüsselten 7z-Archiv (AES-256, auch die Dateinamen); Klick + Passwort zeigt den Inhalt, Einträge löschen, umbenennen,
@@ -194,6 +196,8 @@ shut down VMs.
 - Full-screen **slideshow**: 5 / 10 / 20 / 30 s, order A–Z, newest first or random
 - **Editor** with line numbers, syntax colours, find & replace
 - **SSH terminal** (xterm.js) with tabs, full screen or docked
+- **SYNC**: synchronise two folders on any hosts (both directions or one way), manually, by crontab line or
+  after a host was switched on; deleted files are moved to a BACKUP folder first
 - **Drop Save**: green field at the top left – files/folders dropped on it (from a pane or
   from your own PC) – or sent via the “Drop Save” context menu entry – are added in the
   background to **one** encrypted 7z archive (AES-256, file names too); click + password shows the contents, entries can be deleted, renamed and moved, folders created

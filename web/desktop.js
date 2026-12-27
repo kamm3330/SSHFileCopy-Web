@@ -41,6 +41,7 @@ const DT = (() => {
     ['info', t('Systeminfo'), () => infoWin()],
     ['net', t('Netzwerk'), () => netWin()],
     ['pie', t('Belegung'), () => duWin()],
+    ['refresh', 'SYNC', () => syncWin()],
     ['install', t('Install-Skripte'), () => installWin()],
     ['lock', 'Drop Save', () => $('#dropSave').click()],
     ['camera', t('Bildschirmfoto'), () => DX.shot()],

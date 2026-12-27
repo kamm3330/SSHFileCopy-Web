@@ -382,6 +382,14 @@ html[data-theme=light] .ed-tab:hover { background: #d7dee7; }
 html[data-theme=light] .ed-tab.on { background: #fcfcfc; color: #111111; }
 html[data-theme=light] .ed-tabs .ed-add { color: #232629; }
 html[data-theme=light] .ed-tab button:hover, html[data-theme=light] .ed-tabs .ed-add:hover { background: #b9c3cf; }
+html[data-theme=light] .sy-ar { color: #372c00; }
+html[data-theme=light] .sy-dot { background: #838b99; }
+html[data-theme=light] .sy-dot.on { background: #0b6827; }
+html[data-theme=light] .sy-dot.off { background: #d92b2b; }
+html[data-theme=light] .sy-bad { color: #a80e34; }
+html[data-theme=light] .sy-skip { color: #533400; }
+html[data-theme=light] .sy-dlg .chk .sy-s { background: #f5f7fd; color: #202224; border: 1px solid #bcc4d1; }
+html[data-theme=light] .sy-warn { color: #533400; }
 
 /* ---- aus tools/light-extra.css ---- */
 /* SPDX-License-Identifier: GPL-3.0-or-later

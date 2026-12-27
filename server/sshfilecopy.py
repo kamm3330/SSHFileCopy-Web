@@ -27,7 +27,8 @@ Aufbau dieser Datei (von oben nach unten):
     9. Notizen / Beenden      Notizen (optional mit Passwort verschlüsselt), QUIT-Knopf
    10. Terminal               WebSocket ↔ SSH-Shell
    11. Export / Import       komplette Konfiguration als verschlüsselte Datei
-   12. Start                 Entwicklungsserver von Werkzeug (threaded)
+   12. SYNC                  Ordner zweier Rechner abgleichen, Crontab, nach dem Einschalten
+   13. Start                 Entwicklungsserver von Werkzeug (threaded)
 
 Umgebungsvariablen:
     SFC_DATA    Datenordner (config.json, Schlüssel)      Standard /var/lib/sshfilecopy
@@ -246,6 +247,53 @@ def migrate_secrets():
 
 # ---------------------------------------------------------------- Sprache (Meldungen des Servers)
 EN = {
+    "Sync nicht gefunden": "Sync not found",
+    "Das Hauptverzeichnis / kann nicht gewählt werden": "The root directory / cannot be chosen",
+    "Das ist kein Ordner": "This is not a folder",
+    "Keine Leserechte in diesem Ordner": "No read permission in this folder",
+    "Keine Schreibrechte in diesem Ordner": "No write permission in this folder",
+    "Die Testdatei kam verändert zurück": "The test file came back modified",
+    "nicht lesbar": "not readable",
+    "Dateiname ist nicht in UTF-8": "File name is not UTF-8",
+    "hat sich gerade geändert": "has just changed",
+    "{n} Symlinks werden nicht synchronisiert": "{n} symlinks are not synchronised",
+    "gleiches Datum, aber verschiedene Größe – bitte selbst entscheiden": "same date but different size – please decide yourself",
+    "Datei im Ziel ist neuer und bleibt erhalten": "file at the destination is newer and is kept",
+    "in der Quelle gelöscht, im Ziel aber geändert – bleibt erhalten": "deleted at the source but changed at the destination – kept",
+    "Ein Ordner ist LEER. Ist das Laufwerk dort eingebunden? Auf der anderen Seite würden {n} Dateien gelöscht.": "One folder is EMPTY. Is the drive mounted there? {n} files would be deleted on the other side.",
+    "Ungewöhnlich viele Löschungen: {n} Dateien.": "Unusually many deletions: {n} files.",
+    "Es gibt dort eine Datei gleichen Namens": "There is a file with the same name",
+    "Kopie ist unvollständig (Datenträger voll?)": "The copy is incomplete (disk full?)",
+    "neuer": "newer",
+    "wartet auf einen anderen Sync": "waiting for another sync",
+    "Ein Rechner dieses Syncs ist nicht mehr eingerichtet": "A host of this sync is no longer configured",
+    "Nicht erreichbar: ": "Not reachable: ",
+    "Verbinden, Lesen und Schreiben prüfen": "Connecting, checking read and write access",
+    "Ordner fehlt (Laufwerk nicht eingebunden?)": "Folder missing (drive not mounted?)",
+    "Kein BACKUP-Ordner eingerichtet": "No BACKUP folder configured",
+    "Dieser Ordner ist als BACKUP-Ordner für gelöschte Dateien eingetragen und kann nicht zugleich synchronisiert werden. Bitte im SYNC-Fenster über „BACKUP-Ordner …“ einen anderen BACKUP-Ordner wählen": "This folder is set as the BACKUP folder for deleted files and cannot be synchronised as well. Please choose another BACKUP folder with “BACKUP folder …” in the SYNC window",
+    "Dieser Ordner wird schon synchronisiert und kann nicht zugleich BACKUP-Ordner sein – bitte einen eigenen Ordner für gelöschte Dateien wählen": "This folder is already synchronised and cannot be the BACKUP folder as well – please choose a separate folder for deleted files",
+    "BACKUP-Ordner {p} liegt im Sync-Ordner und wird nicht mitsynchronisiert": "BACKUP folder {p} is inside the sync folder and is not synchronised",
+    "Die beiden Ordner dürfen nicht ineinander liegen": "The two folders must not be inside each other",
+    "Die Uhren der Rechner gehen {n} Minuten auseinander – „neuer“ kann falsch sein": "The clocks of the hosts differ by {n} minutes – “newer” may be wrong",
+    "Dateien": "files",
+    "Vergleichen": "Comparing",
+    "Bitte Plan ansehen und bestätigen": "Please review and confirm the plan",
+    "Zu wenig Speicherplatz": "Not enough disk space",
+    "BACKUP-Rechner: {e} – {n} Löschungen werden später nachgeholt": "BACKUP host: {e} – {n} deletions will be done later",
+    "hat sich gerade geändert – kommt beim nächsten Mal dran": "has just changed – will be handled next time",
+    "Ordner bleibt, er ist nicht leer": "folder is kept, it is not empty",
+    "BACKUP-Kopie unvollständig – nichts gelöscht": "BACKUP copy incomplete – nothing deleted",
+    "gelöscht": "deleted",
+    "alles aktuell": "everything up to date",
+    "Die Crontab-Zeile braucht fünf Felder: Minute Stunde Tag Monat Wochentag": "The crontab line needs five fields: minute hour day month weekday",
+    "Crontab-Zeile, ungültiges Feld: ": "Crontab line, invalid field: ",
+    "Der erste Lauf muss von Hand gestartet und bestätigt werden": "The first run must be started and confirmed manually",
+    "Bitte Rechner und Ordner wählen": "Please choose host and folder",
+    "Bitte einen Namen eingeben": "Please enter a name",
+    "Diesen Namen gibt es schon": "This name already exists",
+    "Bitte zuerst den BACKUP-Ordner festlegen": "Please set the BACKUP folder first",
+    "Dieser Sync läuft gerade – bitte erst abbrechen": "This sync is running – please cancel it first",
     "Keine Antwort seit {n} Sekunden – Auftrag beendet": "No response for {n} seconds – job ended",
     "Symlink lässt sich am Ziel nicht anlegen – das Dateisystem dort kennt vermutlich keine Links (FAT, exFAT, SMB). Bitte „Inhalt statt Link“ wählen": "The symlink cannot be created at the destination – the file system there probably has no links (FAT, exFAT, SMB). Please choose “content instead of link”",
     "Link führt im Kreis – übersprungen": "Link leads in a circle – skipped",
@@ -4987,6 +5035,983 @@ def config_import():
     return jsonify(ok=True, backup=name, browser=data.get("browser") if d.get("browser") else None)
 
 
+# ---------------------------------------------------------------- SYNC: Ordner zwischen zwei Rechnern abgleichen
+# Ein Sync = zwei Ordner (Seite a und b) auf eingerichteten Rechnern, Richtung both|ab|ba. Die Definitionen stehen in
+# config.json ("syncs", "sync_backup" = ein BACKUP-Ordner für alle). Je Sync liegt im Datenordner unter sync/:
+#   <id>.json       Merkzettel: Größe/Datum jeder Datei auf beiden Seiten nach dem letzten Abgleich. Nur damit lässt
+#                   sich „gelöscht“ von „neu“ unterscheiden; ohne Merkzettel wird nie etwas gelöscht.
+#   <id>.last.json  Ergebnis und Protokoll des letzten Laufs, ggf. ein Plan, der bestätigt werden muss.
+# Regeln: Neuere Datei gewinnt (ohne BACKUP). Gelöschtes kommt erst ins BACKUP, dann wird es auf der anderen Seite
+# gelöscht. Auf einer Seite gelöscht, auf der anderen geändert: die geänderte bleibt. Erster Lauf und ungewöhnlich
+# viele Löschungen brauchen eine Bestätigung im Browser – der Zeitplan führt sie nie von selbst aus.
+SYNC_DIR = os.path.join(DATA_DIR, "sync")
+SYNC_TMP = ".sfcsync-tmp-"
+SYNC_TOL = 2                     # Sekunden: gröbere Zeitstempel (FAT) gelten noch als gleich
+SYNC_PROBE = 10                  # alle … Sekunden prüfen, ob ein Rechner eingeschaltet wurde
+SYNC_OFF_AFTER = 3               # so viele Fehlversuche nacheinander = ausgeschaltet
+_sync_run = threading.Lock()     # Syncs laufen nacheinander (sie können sich Ordner teilen)
+_sync_lock = threading.Lock()    # schützt _sync_jobs und die Dateien *.last.json
+_sync_jobs = {}                  # Sync-ID → laufender Auftrag
+
+
+def sync_find(sid, cfg=None):
+    """Definition eines Syncs, sonst 404."""
+    for s in (cfg or load_cfg()).get("syncs", []):
+        if s["id"] == sid:
+            return s
+    abort(404, "Sync nicht gefunden")
+
+
+def _sync_file(sid, ext):
+    return os.path.join(SYNC_DIR, sid + ext)
+
+
+def _sync_json(path):
+    """JSON-Datei lesen, {} wenn sie fehlt oder beschädigt ist."""
+    try:
+        d = json.loads(_read_text(path) or "{}")
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _sync_write(path, data):
+    os.makedirs(SYNC_DIR, mode=0o700, exist_ok=True)
+    _write_private(path, json.dumps(data, ensure_ascii=False))
+
+
+def sync_last_update(sid, **kw):
+    """Einzelne Felder von <id>.last.json ändern (None = entfernen)."""
+    with _sync_lock:
+        d = _sync_json(_sync_file(sid, ".last.json"))
+        for k, v in kw.items():
+            if v is None:
+                d.pop(k, None)
+            else:
+                d[k] = v
+        _sync_write(_sync_file(sid, ".last.json"), d)
+
+
+def sync_sig(s, hosts):
+    """Kennung der beiden Ordner: Ändert sich Rechner, Adresse oder Ordner, gilt der alte Merkzettel nicht mehr."""
+    return [[s[k]["host"], (hosts.get(s[k]["host"]) or {}).get("host", ""), s[k]["path"]] for k in "ab"]
+
+
+def sync_state(s, hosts):
+    """Merkzettel laden; passt er nicht zu den Ordnern, leer beginnen. ok = erster Lauf mit diesen Regeln bestätigt."""
+    d = _sync_json(_sync_file(s["id"], ".json"))
+    if d.get("sig") != sync_sig(s, hosts) or not isinstance(d.get("files"), dict):
+        d = {"files": {}, "dirs": [], "ok": False}
+    if d.get("rule") != [s["dir"], s["del"]]:
+        d["ok"] = False
+    return d
+
+
+def host_up(h):
+    """Antwortet der SSH-Port? (kurz, ohne Anmeldung)"""
+    try:
+        with socket.create_connection((h["host"], int(h.get("port") or 22)), timeout=2):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
+def sync_connect(c):
+    """Verbindung aufbauen; ausgeschaltete Rechner verständlich melden. Bewusst ohne host_up() davor: sshd (ab 9.8)
+    sperrt Adressen kurz, von denen viele Verbindungen ohne Anmeldung kommen."""
+    try:
+        c.transport_()
+    except paramiko.SSHException:
+        raise
+    except (OSError, EOFError) as ex:
+        raise RuntimeError(tr("Nicht erreichbar: ") + c.h["name"]) from ex
+    return c
+
+
+def _under(p, root):
+    return p == root or p.startswith(root.rstrip("/") + "/")
+
+
+def _same_machine(h1, h2):
+    return h1["id"] == h2["id"] or (h1["host"].lower(), int(h1.get("port") or 22)) == (h2["host"].lower(), int(h2.get("port") or 22))
+
+
+def sync_overlap(h1, p1, h2, p2):
+    """Liegen zwei Ordner auf derselben Maschine ineinander?"""
+    return _same_machine(h1, h2) and (_under(p1, p2) or _under(p2, p1))
+
+
+def sync_backup_rel(h, root, hosts, bak):
+    """Liegt der BACKUP-Ordner in diesem Sync-Ordner? → relativer Pfad ("" = derselbe Ordner), sonst None.
+    Ein BACKUP darin wird beim Abgleich ausgelassen; ein Sync-Ordner unterhalb des BACKUP-Ordners stört nicht."""
+    if not bak or bak["host"] not in hosts or not _same_machine(h, hosts[bak["host"]]) or not _under(bak["path"], root):
+        return None
+    return bak["path"][len(root):].strip("/")
+
+
+def sync_check(sftp, path):
+    """Ordner auflösen und Lesen/Schreiben mit einer Testdatei prüfen → (echter Pfad, Abweichung der Uhr in s)."""
+    path = sftp.normalize(resolve(sftp, path))
+    if path == "/":
+        abort(400, "Das Hauptverzeichnis / kann nicht gewählt werden")
+    if not stat.S_ISDIR(sftp.stat(path).st_mode):
+        abort(400, "Das ist kein Ordner")
+    try:
+        sftp.listdir_attr(path)
+    except PermissionError:
+        abort(403, "Keine Leserechte in diesem Ordner")
+    tmp = posixpath.join(path, SYNC_TMP + "test-" + uuid.uuid4().hex[:8])
+    data = os.urandom(1024)
+    now = time.time()
+    try:
+        try:
+            with sftp.open(tmp, "wb") as f:
+                f.write(data)
+        except OSError:
+            abort(403, "Keine Schreibrechte in diesem Ordner")
+        with sftp.open(tmp, "rb") as f:
+            if f.read() != data:
+                abort(500, "Die Testdatei kam verändert zurück")
+        clock = (sftp.lstat(tmp).st_mtime or 0) - now
+    finally:
+        try:
+            sftp.remove(tmp)
+        except OSError:
+            pass
+    return path, int(clock)
+
+
+def _sync_ignored(name):
+    return name.startswith((SYNC_TMP, ".syncapp-tmp-", ".Trash-")) or name == "lost+found"
+
+
+def sync_scan(j, sftp, root, label, omit=None):
+    """Ordner rekursiv einlesen → {files: {pfad: (größe, zeit)}, dirs: set, blocked: {pfad: grund}, links: n}.
+    blocked = Zustand unbekannt (nicht lesbar, Symlink, Sonderdatei): wird samt Inhalt nie angefasst.
+    omit = relativer Pfad, der ausgelassen wird (BACKUP-Ordner im Sync-Ordner); gilt dadurch auch auf der Gegenseite."""
+    t = {"files": {}, "dirs": set(), "blocked": {omit: ""} if omit else {}, "links": 0}
+    todo = [""]
+    while todo:
+        check_cancel(j)
+        d = todo.pop()
+        full = posixpath.join(root, d) if d else root
+        j["current"] = f"{label}: {d or root}"
+        try:
+            ents = sftp.listdir_attr(full)
+        except (PermissionError, UnicodeError) as ex:
+            if not d:
+                raise
+            t["dirs"].discard(d)
+            t["blocked"][d] = tr("nicht lesbar") if isinstance(ex, PermissionError) else tr("Dateiname ist nicht in UTF-8")
+            continue
+        except FileNotFoundError:
+            if not d:
+                raise
+            t["dirs"].discard(d)         # gerade verschwunden – beim nächsten Lauf eindeutig
+            t["blocked"][d] = tr("hat sich gerade geändert")
+            continue
+        for a in ents:
+            n, m = a.filename, a.st_mode or 0
+            rel = posixpath.join(d, n) if d else n
+            if omit and rel == omit:
+                continue
+            if _sync_ignored(n):
+                if n.startswith(SYNC_TMP) and stat.S_ISREG(m) and time.time() - (a.st_mtime or 0) > 86400:
+                    try:
+                        sftp.remove(posixpath.join(full, n))    # Rest eines abgebrochenen Laufs
+                    except OSError:
+                        pass
+            elif stat.S_ISLNK(m):
+                t["blocked"][rel] = ""
+                t["links"] += 1
+            elif stat.S_ISDIR(m):
+                t["dirs"].add(rel)
+                todo.append(rel)
+            elif stat.S_ISREG(m):
+                t["files"][rel] = (a.st_size or 0, int(a.st_mtime or 0))
+            else:
+                t["blocked"][rel] = tr("Sonderdatei übersprungen")
+    return t
+
+
+def sync_plan(direction, delete, base, a, b):
+    """Vergleichen, ohne etwas anzufassen → (Aktionen, Hinweise, Anzahl unverändert).
+
+    base = {"files": {pfad: [a_größe, a_zeit, b_größe, b_zeit]}, "dirs": set}; bereits gleiche Dateien werden darin
+    vermerkt, beidseitig verschwundene gestrichen. Aktion: (op, seite, pfad, a_info, b_info), seite = wo geändert wird;
+    op = del | rmdir | mkdir | copy. Reihenfolge: löschen, Ordner entfernen, Ordner anlegen, kopieren."""
+    to_b, to_a = direction != "ba", direction != "ab"
+    blocked = {**a["blocked"], **b["blocked"]}
+    notes = [f"{p}: {why}" for p, why in sorted(blocked.items()) if why]
+    links = a["links"] + b["links"]
+    if links:
+        notes.append(tr("{n} Symlinks werden nicht synchronisiert").replace("{n}", str(links)))
+
+    def skip(p):
+        """Liegt der Pfad in einem unbekannten Bereich?"""
+        if not blocked:
+            return False
+        while p:
+            if p in blocked:
+                return True
+            p = p.rpartition("/")[0]
+        return False
+
+    bf, bd, same = base["files"], base["dirs"], 0
+    dels, rmd, mkd, copies = [], [], [], []
+    files = sorted(set(a["files"]) | set(b["files"]))
+    dirs = sorted(a["dirs"] | b["dirs"])
+    for p in files:
+        if skip(p):
+            continue
+        x, y, e = a["files"].get(p), b["files"].get(p), bf.get(p)
+        xc = x is not None and (e is None or list(x) != e[:2])
+        yc = y is not None and (e is None or list(y) != e[2:])
+        if x and y:
+            if not xc and not yc:
+                same += 1
+                continue
+            diff = x[1] - y[1]
+            if abs(diff) <= SYNC_TOL:
+                if x[0] == y[0]:
+                    bf[p] = [*x, *y]
+                    same += 1
+                    continue
+                if direction != "both":
+                    side = "b" if to_b else "a"
+                elif xc != yc:
+                    side = "b" if xc else "a"
+                else:
+                    notes.append(f"{p}: {tr('gleiches Datum, aber verschiedene Größe – bitte selbst entscheiden')}")
+                    continue
+            else:
+                side = "b" if diff > 0 else "a"
+            if not (to_b if side == "b" else to_a):
+                notes.append(f"{p}: {tr('Datei im Ziel ist neuer und bleibt erhalten')}")
+                continue
+            copies.append(("copy", side, p, x, y))
+            continue
+        # Nur auf einer Seite vorhanden
+        have, chg = ("a", xc) if x else ("b", yc)
+        other = "b" if have == "a" else "a"
+        fwd, back = (to_b, to_a) if have == "a" else (to_a, to_b)     # darf dorthin kopiert / hier gelöscht werden?
+        if e is None or (fwd and (not back or chg)):
+            if fwd:
+                copies.append(("copy", other, p, x, y))
+        elif chg:
+            notes.append(f"{p}: {tr('in der Quelle gelöscht, im Ziel aber geändert – bleibt erhalten')}")
+        elif delete:
+            dels.append(("del", have, p, x, y))
+    present = set(files)
+    for p in [p for p in bf if p not in present and not skip(p)]:
+        del bf[p]
+    for p in dirs:
+        if skip(p):
+            continue
+        ina, inb = p in a["dirs"], p in b["dirs"]
+        if ina and inb:
+            bd.add(p)
+            continue
+        have, other = ("a", "b") if ina else ("b", "a")
+        fwd, back = (to_b, to_a) if ina else (to_a, to_b)
+        if fwd and (p not in bd or not back):
+            mkd.append(("mkdir", other, p, None, None))
+        elif p in bd and delete and back:
+            rmd.append(("rmdir", have, p, None, None))
+    for p in [p for p in bd if p not in a["dirs"] and p not in b["dirs"] and not skip(p)]:
+        bd.discard(p)
+    # Ordner nur entfernen, wenn darin nichts erhalten bleibt; sonst auf der Gegenseite wieder anlegen
+    gone = {x[2] for x in dels}
+    keep = set()
+    for p in [f for f in files if f not in gone] + list(blocked) + [d for d in dirs if d not in {x[2] for x in rmd}]:
+        while (p := p.rpartition("/")[0]) and p not in keep:
+            keep.add(p)
+    for x in [x for x in rmd if x[2] in keep]:
+        other = "b" if x[1] == "a" else "a"
+        if to_b if other == "b" else to_a:
+            mkd.append(("mkdir", other, x[2], None, None))
+    rmd = sorted((x for x in rmd if x[2] not in keep), key=lambda x: x[2], reverse=True)
+    return dels + rmd + sorted(mkd, key=lambda x: x[2]) + copies, notes, same
+
+
+def sync_danger(acts, base, a, b):
+    """Warntext bei ungewöhnlichen Löschungen (leerer Ordner = Laufwerk nicht eingebunden?), sonst ""."""
+    da, db = (sum(1 for x in acts if x[0] == "del" and x[1] == s) for s in "ab")
+    n = da + db
+    if da and not b["files"] or db and not a["files"]:
+        return tr("Ein Ordner ist LEER. Ist das Laufwerk dort eingebunden? Auf der anderen Seite würden {n} Dateien gelöscht.").replace("{n}", str(n))
+    if n > 50 or (n >= 5 and n * 4 > len(base["files"])):
+        return tr("Ungewöhnlich viele Löschungen: {n} Dateien.").replace("{n}", str(n))
+    return ""
+
+
+def _sync_same(info, sftp, path):
+    """Ist die Datei noch so wie beim Einlesen? info None = es darf dort nichts geben."""
+    try:
+        s = sftp.lstat(path)
+    except FileNotFoundError:
+        return info is None
+    return info is not None and stat.S_ISREG(s.st_mode) and (s.st_size, int(s.st_mtime)) == tuple(info)
+
+
+def _sync_mkdirs(sftp, path):
+    """Ordner samt Elternordnern anlegen."""
+    try:
+        if not stat.S_ISDIR(sftp.stat(path).st_mode):
+            raise RuntimeError(tr("Es gibt dort eine Datei gleichen Namens"))
+    except FileNotFoundError:
+        parent = posixpath.dirname(path)
+        if parent != path:
+            _sync_mkdirs(sftp, parent)
+        sftp.mkdir(path)
+
+
+def _sync_put(j, src, dst, sp, dp, info, tmp, replace):
+    """Datei von Seite src nach dst kopieren: Zwischendatei, Größe prüfen, Datum setzen, dann erst umbenennen.
+    src/dst = {"id", "conn", "sftp"}. replace = vorhandene Zieldatei ersetzen (Besitzer bleibt)."""
+    s_sftp, d_sftp = src["sftp"], dst["sftp"]
+    done = False
+    before = j["done"]
+    try:
+        if src["conn"] is dst["conn"] and info[0] > 4 * 1024 * 1024:
+            run_copy(j, src["conn"], f"cp -- {shlex.quote(sp)} {shlex.quote(tmp)}")
+            j["done"] += info[0]
+        else:
+            with s_sftp.open(sp, "rb") as fin:
+                fin.prefetch(info[0])
+                with d_sftp.open(tmp, "wb") as fout:
+                    fout.set_pipelined(True)
+                    while True:
+                        check_cancel(j)
+                        buf = fin.read(CHUNK)
+                        if not buf:
+                            break
+                        fout.write(buf)
+                        j["done"] += len(buf)
+        if not _sync_same(info, s_sftp, sp):
+            return False
+        st = d_sftp.lstat(tmp)
+        if st.st_size != info[0]:
+            raise RuntimeError(tr("Kopie ist unvollständig (Datenträger voll?)"))
+        old = d_sftp.lstat(dp) if replace else None
+        if old and (old.st_uid, old.st_gid) != (st.st_uid, st.st_gid):
+            try:
+                d_sftp.chown(tmp, old.st_uid, old.st_gid)
+            except OSError:
+                pass
+        try:
+            d_sftp.chmod(tmp, stat.S_IMODE(s_sftp.lstat(sp).st_mode))
+        except OSError:
+            pass
+        d_sftp.utime(tmp, (info[1], info[1]))
+        try:
+            d_sftp.posix_rename(tmp, dp)
+        except (FileNotFoundError, PermissionError):
+            raise
+        except OSError:                          # Server ohne posix-rename: alte Datei erst beiseite legen
+            if old:
+                d_sftp.rename(dp, tmp + ".alt")
+            try:
+                d_sftp.rename(tmp, dp)
+            except OSError:
+                if old:
+                    d_sftp.rename(tmp + ".alt", dp)
+                raise
+            if old:
+                d_sftp.remove(tmp + ".alt")
+        done = True
+        return True
+    finally:
+        if not done:
+            j["done"] = before
+            try:
+                d_sftp.remove(tmp)
+            except Exception:
+                pass
+
+
+def _sync_text(x, names):
+    """Eine Aktion als Protokollzeile."""
+    op, side, p, a, b = x
+    to = names[side]
+    if op == "del":
+        return f"✕ {to}: {p}"
+    if op == "rmdir":
+        return f"✕ {to}: {p}/"
+    if op == "mkdir":
+        return f"→ {to}: {p}/"
+    return f"→ {to}: {p}" + ("" if (b if side == "b" else a) is None else f"  ({tr('neuer')})")
+
+
+def _sync_token(acts):
+    """Prüfsumme der heiklen Aktionen (Löschen, Ersetzen): Eine Bestätigung gilt nur für genau diesen Plan."""
+    hot = [x[:3] for x in acts if x[0] == "del" or (x[0] == "copy" and x[3] and x[4])]
+    return hashlib.sha256(json.dumps(hot).encode()).hexdigest()[:24]
+
+
+def job_sync(j, s, trigger, confirm):
+    """Einen Sync ausführen. confirm = Prüfsumme des im Browser bestätigten Plans (oder None)."""
+    sid, log, stats = s["id"], [], {"a": 0, "b": 0, "del": 0, "notes": 0}
+    conns, result = {}, {"ok": False, "msg": ""}
+    j["_beat"], j["_stall"], j["_close"] = time.time(), STALL_SFTP, []
+    threading.Thread(target=watch_job, args=(j,), daemon=True).start()
+
+    def say(line):
+        if len(log) < 5000:
+            log.append(line)
+
+    def note(line):
+        stats["notes"] += 1
+        say("⚠ " + line)
+
+    def side(hid):
+        """Eigene Verbindung zum Rechner (frisch, damit keine alte aus der Zeit vor dem Ausschalten benutzt wird)."""
+        if hid not in conns:
+            c = Conn(find_host(hid))
+            j["_close"].append(c)
+            sync_connect(c)
+            conns[hid] = {"id": hid, "conn": c, "sftp": c.sftp()}
+        return conns[hid]
+
+    held = False
+    try:
+        j["current"] = tr("wartet auf einen anderen Sync")
+        while not (held := _sync_run.acquire(timeout=0.5)):
+            check_cancel(j)
+        cfg = load_cfg()
+        hosts = {h["id"]: h for h in cfg["hosts"]}
+        for k in "ab":
+            if s[k]["host"] not in hosts:
+                raise RuntimeError(tr("Ein Rechner dieses Syncs ist nicht mehr eingerichtet"))
+        names = {k: hosts[s[k]["host"]]["name"] for k in "ab"}
+        if names["a"] == names["b"]:
+            names = {k: f"{names[k]}:{s[k]['path']}" for k in "ab"}
+        j["current"] = tr("Verbinden, Lesen und Schreiben prüfen")
+        A, B = side(s["a"]["host"]), side(s["b"]["host"])
+        roots, clocks = {}, {}
+        for k, c in (("a", A), ("b", B)):
+            check_cancel(j)
+            try:
+                real, clocks[k] = sync_check(c["sftp"], s[k]["path"])
+            except FileNotFoundError:
+                raise RuntimeError(f"{names[k]}: {tr('Ordner fehlt (Laufwerk nicht eingebunden?)')} {s[k]['path']}") from None
+            except Exception as ex:
+                if getattr(ex, "description", None):
+                    raise RuntimeError(f"{names[k]}: {tr(ex.description)}") from ex
+                raise
+            roots[k] = real
+        bak = cfg.get("sync_backup")
+        if s["del"]:
+            if not bak or bak["host"] not in hosts:
+                raise RuntimeError(tr("Kein BACKUP-Ordner eingerichtet"))
+        omit = {k: sync_backup_rel(hosts[s[k]["host"]], roots[k], hosts, bak) for k in "ab"}
+        if s["del"] and "" in omit.values():
+            raise RuntimeError(tr("Dieser Ordner ist als BACKUP-Ordner für gelöschte Dateien eingetragen und kann nicht zugleich synchronisiert werden. Bitte im SYNC-Fenster über „BACKUP-Ordner …“ einen anderen BACKUP-Ordner wählen") + f": {bak['path']}")
+        if sync_overlap(hosts[s["a"]["host"]], roots["a"], hosts[s["b"]["host"]], roots["b"]):
+            raise RuntimeError(tr("Die beiden Ordner dürfen nicht ineinander liegen"))
+        if abs(clocks["a"] - clocks["b"]) > 120:
+            note(tr("Die Uhren der Rechner gehen {n} Minuten auseinander – „neuer“ kann falsch sein").replace("{n}", str(abs(clocks["a"] - clocks["b"]) // 60)))
+
+        st = sync_state(s, hosts)
+        base = {"files": st["files"], "dirs": set(st.get("dirs") or [])}
+
+        def save(ok):
+            _sync_write(_sync_file(sid, ".json"), {"sig": sync_sig(s, hosts), "rule": [s["dir"], s["del"]], "ok": ok,
+                                                   "files": base["files"], "dirs": sorted(base["dirs"])})
+
+        a = sync_scan(j, A["sftp"], roots["a"], names["a"], omit["a"])
+        b = sync_scan(j, B["sftp"], roots["b"], names["b"], omit["b"])
+        for k in "ab":
+            if omit[k]:
+                say(f"{names[k]}: " + tr("BACKUP-Ordner {p} liegt im Sync-Ordner und wird nicht mitsynchronisiert").replace("{p}", omit[k]))
+        say(f"{names['a']}: {len(a['files'])} · {names['b']}: {len(b['files'])} {tr('Dateien')}")
+        j["current"] = tr("Vergleichen")
+        acts, notes, same = sync_plan(s["dir"], s["del"], base, a, b)
+        for n in notes:
+            note(n)
+        danger = sync_danger(acts, base, a, b)
+        token = _sync_token(acts)
+        cnt = {k: sum(1 for x in acts if x[0] == "copy" and x[1] == k) for k in "ab"}
+        size = {k: sum((x[3] if k == "b" else x[4])[0] for x in acts if x[0] == "copy" and x[1] == k) for k in "ab"}
+        ndel = sum(1 for x in acts if x[0] == "del")
+        if (not st["ok"] or danger) and confirm != token:
+            # Nichts ändern: Plan ablegen, der Browser zeigt ihn und startet mit der Prüfsumme neu
+            result.update(need=True, msg=danger or tr("Bitte Plan ansehen und bestätigen"))
+            pending = {"token": token, "danger": danger, "first": not st["ok"], "names": names, "copy": cnt, "size": size,
+                       "del": {k: sum(1 for x in acts if x[0] == "del" and x[1] == k) for k in "ab"}, "same": same,
+                       "notes": notes[:100], "acts": [_sync_text(x, names) for x in acts[:500]], "more": max(0, len(acts) - 500)}
+            sync_last_update(sid, pending=pending)
+            j["need"] = True
+            return
+        sync_last_update(sid, pending=None)
+        save(st["ok"])
+
+        # Platz prüfen, bevor etwas geschrieben wird
+        for k, c in (("a", A), ("b", B)):
+            if size[k]:
+                code, out, _ = c["conn"].run(f"df -Pk -- {shlex.quote(roots[k])}", timeout=20)
+                f = out.strip().splitlines()[-1].split() if code == 0 and out.strip() else []
+                if len(f) >= 6 and f[3].isdigit() and int(f[3]) * 1024 < size[k] + 20 * 1024 * 1024:
+                    raise RuntimeError(f"{names[k]}: {tr('Zu wenig Speicherplatz')}")
+
+        j["total"], j["done"], j["indeterminate"] = sum(size.values()), 0, not sum(size.values())
+        Z, stamp = None, time.strftime("%Y-%m-%d_%H-%M-%S")
+        safe = re.sub(r'[/\\:*?"<>|\x00-\x1f]', "_", s["name"]).strip(". ") or sid
+        if ndel:
+            try:
+                Z = side(bak["host"])
+                sync_check(Z["sftp"], bak["path"])
+            except Cancelled:
+                raise
+            except Exception as ex:
+                Z = None
+                note(tr("BACKUP-Rechner: {e} – {n} Löschungen werden später nachgeholt").replace("{n}", str(ndel))
+                     .replace("{e}", tr(getattr(ex, "description", None) or err_text(ex))))
+        saved, late = time.time(), tr("hat sich gerade geändert – kommt beim nächsten Mal dran")
+        for i, (op, k, p, x, y) in enumerate(acts):
+            check_cancel(j)
+            if op in ("del", "rmdir") and Z is None and ndel:
+                continue
+            c, o = (A, B) if k == "a" else (B, A)
+            path = posixpath.join(roots[k], p)
+            opath = posixpath.join(roots["b" if k == "a" else "a"], p)
+            j["current"] = f"{names[k]}: {p}"
+            try:
+                if op == "mkdir":
+                    _sync_mkdirs(c["sftp"], path)
+                    base["dirs"].add(p)
+                elif op == "rmdir":
+                    try:
+                        c["sftp"].rmdir(path)
+                    except FileNotFoundError:
+                        pass
+                    except PermissionError:
+                        raise
+                    except OSError:
+                        note(f"{p}/: {tr('Ordner bleibt, er ist nicht leer')}")
+                        continue
+                    base["dirs"].discard(p)
+                elif op == "del":
+                    if not _sync_same(x or y, c["sftp"], path):
+                        note(f"{p}: {late}")
+                        continue
+                    try:
+                        if stat.S_ISREG(o["sftp"].lstat(opath).st_mode):
+                            note(f"{p}: {late}")
+                            continue
+                    except FileNotFoundError:
+                        pass
+                    bdst = posixpath.join(bak["path"], stamp, safe, p)
+                    _sync_mkdirs(Z["sftp"], posixpath.dirname(bdst))
+                    moved = False
+                    if Z["id"] == c["id"]:
+                        try:
+                            c["sftp"].rename(path, bdst)       # gleiches Laufwerk: verschieben (überschreibt nie)
+                            moved = True
+                        except OSError:
+                            pass
+                    if not moved:
+                        total = j["done"]
+                        ok = _sync_put(j, c, Z, path, bdst, x or y, posixpath.join(posixpath.dirname(bdst), f"{SYNC_TMP}{j['id']}-{i}"), False)
+                        j["done"] = total                      # zählt nicht zum Kopierfortschritt
+                        if not ok or not _sync_same(x or y, c["sftp"], path):
+                            note(f"{p}: {late}")
+                            continue
+                        if Z["sftp"].lstat(bdst).st_size != (x or y)[0]:
+                            raise RuntimeError(tr("BACKUP-Kopie unvollständig – nichts gelöscht"))
+                        c["sftp"].remove(path)
+                    base["files"].pop(p, None)
+                    stats["del"] += 1
+                else:
+                    src = x if k == "b" else y
+                    if not _sync_same(src, o["sftp"], opath) or not _sync_same(y if k == "b" else x, c["sftp"], path):
+                        note(f"{p}: {late}")
+                        continue
+                    _sync_mkdirs(c["sftp"], posixpath.dirname(path))
+                    if not _sync_put(j, o, c, opath, path, src, posixpath.join(posixpath.dirname(path), f"{SYNC_TMP}{j['id']}-{i}"), (y if k == "b" else x) is not None):
+                        note(f"{p}: {late}")
+                        continue
+                    n = c["sftp"].lstat(path)
+                    new = [n.st_size, int(n.st_mtime)]
+                    base["files"][p] = [*src, *new] if k == "b" else [*new, *src]
+                    stats[k] += 1
+                j["files"] += 1
+                say(_sync_text((op, k, p, x, y), names))
+            except Cancelled:
+                raise
+            except Exception as ex:
+                check_cancel(j)
+                for q in (A, B):                               # Verbindung weg? Dann nicht jede weitere Datei versuchen
+                    if not q["conn"].transport or not q["conn"].transport.is_active():
+                        raise RuntimeError(f"{find_host(q['id'])['name']}: {tr('Verbindung abgebrochen')}") from ex
+                j["errors"].append(f"{p}: {err_text(ex)}")
+                say(f"✗ {p}: {err_text(ex)}")
+            finally:
+                if time.time() - saved > 15:
+                    save(st["ok"])
+                    saved = time.time()
+        # Bestätigt gilt der Sync erst, wenn ein bestätigter Lauf ohne Fehler durchging
+        save(st["ok"] or (confirm == token and not j["errors"]))
+        result["ok"] = not j["errors"]
+    except Cancelled:
+        result["msg"] = j["error"] if j.get("_stalled") else tr("Abgebrochen")
+        raise
+    except Exception as ex:
+        result["msg"] = tr(getattr(ex, "description", None) or err_text(ex))
+        if getattr(ex, "description", None) or isinstance(ex, paramiko.AuthenticationException):
+            result["msg"] = tr("Anmeldung fehlgeschlagen") if isinstance(ex, paramiko.AuthenticationException) else result["msg"]
+            raise RuntimeError(result["msg"]) from ex
+        raise
+    finally:
+        try:
+            if "base" in locals() and "st" in locals() and "save" in locals():
+                if not result["ok"] and not result.get("need") and "acts" in locals():
+                    save(st["ok"])                            # auch nach Abbruch merken, was schon erledigt ist
+        finally:
+            if held:
+                _sync_run.release()
+            for c in conns.values():
+                threading.Thread(target=_close_quiet, args=(c["conn"],), daemon=True).start()
+            if j.get("_stalled") and not result["msg"]:
+                result["msg"] = j["error"]
+            parts = [f"{stats[k]} → {names[k]}" for k in "ba" if stats[k]] if "names" in locals() else []
+            if stats["del"]:
+                parts.append(f"{stats['del']} {tr('gelöscht')}")
+            text = ", ".join(parts) or (tr("alles aktuell") if result["ok"] else "")
+            if j["errors"] and not result["msg"]:
+                result["msg"] = f"{len(j['errors'])} {tr('Fehler')}"
+            msg = " – ".join(x for x in (result["msg"], text) if x)
+            say(("✓ " if result["ok"] else "… " if result.get("need") else "✗ ") + msg)
+            sync_last_update(sid, t=int(time.time()), ok=result["ok"], need=bool(result.get("need")), msg=msg,
+                             notes=stats["notes"], trigger=trigger, log=log, skip=None)
+            with _sync_lock:
+                _sync_jobs.pop(sid, None)
+
+
+def sync_start(s, trigger, confirm=None):
+    """Sync als Hintergrund-Auftrag starten; läuft er schon, kommt der laufende Auftrag zurück."""
+    with _sync_lock:
+        j = _sync_jobs.get(s["id"])
+        if j and j["state"] == "running":
+            return j
+        j = new_job("sync", f"SYNC: {s['name']}")
+        j.update(bg=True, sync=s["id"], src_host=s["a"]["host"], src_dir=s["a"]["path"],
+                 dst_host=s["b"]["host"], dst_dir=s["b"]["path"], indeterminate=True)
+        _sync_jobs[s["id"]] = j
+    start_job(j, job_sync, dict(s), trigger, confirm)
+    return j
+
+
+# --- Zeitplan: Crontab-Zeile (Minute Stunde Tag Monat Wochentag) in der Zeitzone des Servers
+CRON_WORDS = {"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *"}
+CRON_NAMES = [{}, {}, {}, {n: i + 1 for i, n in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())},
+              {n: i for i, n in enumerate("sun mon tue wed thu fri sat".split())}]
+CRON_RANGE = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
+
+
+def cron_parse(expr):
+    """Crontab-Zeile → (fünf Mengen, Tag eingeschränkt?, Wochentag eingeschränkt?); ValueError bei Fehlern."""
+    f = CRON_WORDS.get(expr.strip().lower(), expr).split()
+    if len(f) != 5:
+        raise ValueError(tr("Die Crontab-Zeile braucht fünf Felder: Minute Stunde Tag Monat Wochentag"))
+    sets = []
+    for i, field in enumerate(f):
+        lo, hi = CRON_RANGE[i]
+        vals = set()
+        for part in field.lower().split(","):
+            m = re.fullmatch(r"(\*|\w+)(?:-(\w+))?(?:/(\d+))?", part)
+            try:
+                if not m:
+                    raise ValueError
+                step = int(m[3]) if m[3] else 1
+                num = lambda x: CRON_NAMES[i][x] if x in CRON_NAMES[i] else int(x)
+                if m[1] == "*":
+                    if m[2]:
+                        raise ValueError
+                    x, y = lo, hi
+                else:
+                    x = num(m[1])
+                    y = num(m[2]) if m[2] else hi if m[3] else x
+                if step < 1 or not lo <= x <= y <= hi:
+                    raise ValueError
+            except ValueError:
+                raise ValueError(tr("Crontab-Zeile, ungültiges Feld: ") + part) from None
+            vals.update(range(x, y + 1, step))
+        sets.append(vals)
+    if 7 in sets[4]:
+        sets[4].add(0)
+    return sets, not f[2].startswith("*"), not f[4].startswith("*")
+
+
+def _cron_day(c, t):
+    """Passt der Tag? Wie bei cron: sind Tag UND Wochentag eingeschränkt, genügt einer von beiden."""
+    (_, _, dom, mon, dow), rd, rw = c
+    if t.tm_mon not in mon:
+        return False
+    d, w = t.tm_mday in dom, (t.tm_wday + 1) % 7 in dow
+    return (d or w) if rd and rw else d and w
+
+
+def cron_match(c, t):
+    return t.tm_min in c[0][0] and t.tm_hour in c[0][1] and _cron_day(c, t)
+
+
+def cron_next(c, now=None, n=1):
+    """Die nächsten n Zeitpunkte (Unix-Zeit), höchstens rund vier Jahre im Voraus."""
+    out, now = [], now or time.time()
+    d = time.localtime(now)
+    for k in range(1500):
+        noon = time.mktime((d.tm_year, d.tm_mon, d.tm_mday + k, 12, 0, 0, 0, 0, -1))
+        day = time.localtime(noon)
+        if not _cron_day(c, day):
+            continue
+        for h in sorted(c[0][1]):
+            for m in sorted(c[0][0]):
+                t = time.mktime((day.tm_year, day.tm_mon, day.tm_mday, h, m, 0, 0, 0, -1))
+                if t > now and time.localtime(t).tm_hour == h:
+                    out.append(int(t))
+                    if len(out) >= n:
+                        return out
+    return out
+
+
+def sync_auto(s, trigger):
+    """Automatischer Start (Zeitplan, Rechner eingeschaltet): nur wenn beide Rechner da sind und der erste Lauf bestätigt ist."""
+    cfg = load_cfg()
+    hosts = {h["id"]: h for h in cfg["hosts"]}
+    pair = [hosts.get(s[k]["host"]) for k in "ab"]
+    why = ""
+    if not all(pair):
+        why = tr("Ein Rechner dieses Syncs ist nicht mehr eingerichtet")
+    elif not sync_state(s, hosts)["ok"]:
+        why = tr("Der erste Lauf muss von Hand gestartet und bestätigt werden")
+    else:
+        off = [h["name"] for h in pair if not host_up(h)]
+        if off:
+            why = tr("Nicht erreichbar: ") + ", ".join(dict.fromkeys(off))
+    if why:
+        sync_last_update(s["id"], skip={"t": int(time.time()), "msg": why, "trigger": trigger})
+        return
+    sync_start(s, trigger)
+
+
+def sync_scheduler():
+    """Dauerläufer: Crontab-Zeilen jede Minute, dazu Rechner mit der Option „nach dem Einschalten“ beobachten."""
+    minute, probed = time.strftime("%Y%m%d%H%M"), 0
+    fails, off, due = {}, set(), {}          # Fehlversuche je Rechner, sicher ausgeschaltete, fällige Syncs {id: zeit}
+
+    def auto(s, trigger):
+        threading.Thread(target=sync_auto, args=(s, trigger), daemon=True).start()
+
+    while True:
+        time.sleep(1)
+        try:
+            now = time.time()
+            stamp = time.strftime("%Y%m%d%H%M", time.localtime(now))
+            tick, look = stamp > minute, now - probed >= SYNC_PROBE     # > : die doppelte Stunde im Herbst zählt einmal
+            if not (tick or look or due):
+                continue
+            cfg = load_cfg()
+            syncs = cfg.get("syncs", [])
+            if tick:
+                minute = stamp
+                for s in syncs:
+                    if s.get("cron") and cron_match(cron_parse(s["cron"]), time.localtime(now)):
+                        auto(s, "cron")
+            if look:
+                probed = now
+                watch = {s[k]["host"] for s in syncs if s.get("onstart") for k in "ab"}
+                hosts = [h for h in cfg["hosts"] if h["id"] in watch]
+                fails = {k: v for k, v in fails.items() if k in watch}
+                off &= watch
+                if hosts:
+                    from concurrent.futures import ThreadPoolExecutor
+                    with ThreadPoolExecutor(max_workers=min(16, len(hosts))) as ex:
+                        up = list(ex.map(host_up, hosts))
+                    for h, ok in zip(hosts, up):
+                        if not ok:
+                            fails[h["id"]] = fails.get(h["id"], 0) + 1
+                            if fails[h["id"]] >= SYNC_OFF_AFTER:
+                                off.add(h["id"])
+                            continue
+                        fails[h["id"]] = 0
+                        if h["id"] in off:             # war aus, ist jetzt an
+                            off.discard(h["id"])
+                            for s in syncs:
+                                if s.get("onstart") and h["id"] in (s["a"]["host"], s["b"]["host"]):
+                                    due[s["id"]] = time.time() + s.get("delay", 60)
+            for sid in [k for k, t in due.items() if t <= time.time()]:
+                del due[sid]
+                s = next((x for x in syncs if x["id"] == sid and x.get("onstart")), None)
+                if s:
+                    auto(s, "start")
+        except Exception as ex:
+            app.logger.warning("SYNC-Zeitplan: %s", ex)
+
+
+def sync_public(s, hosts):
+    """Sync mit Zustand für den Browser."""
+    last = _sync_json(_sync_file(s["id"], ".last.json"))
+    d = {k: s.get(k) for k in ("id", "name", "a", "b", "dir", "del", "cron", "onstart", "delay")}
+    d["confirmed"] = sync_state(s, hosts)["ok"]
+    d["last"] = {k: last.get(k) for k in ("t", "ok", "need", "msg", "notes", "trigger")} if last.get("t") else None
+    d["skip"], d["pending"] = last.get("skip"), bool(last.get("pending"))
+    try:
+        d["next"] = (cron_next(cron_parse(s["cron"])) or [None])[0] if s.get("cron") else None
+    except ValueError:
+        d["next"] = None
+    j = _sync_jobs.get(s["id"])
+    d["job"] = j["id"] if j and j["state"] == "running" else None
+    return d
+
+
+@app.get("/api/sync")
+def sync_list():
+    """Alle Syncs mit Zustand, dazu der BACKUP-Ordner."""
+    cfg = load_cfg()
+    hosts = {h["id"]: h for h in cfg["hosts"]}
+    return jsonify(syncs=[sync_public(s, hosts) for s in cfg.get("syncs", [])], backup=cfg.get("sync_backup"),
+                   now=int(time.time()), tz=time.strftime("%Z"))
+
+
+def _sync_side(d):
+    """Eine Seite aus der Anfrage prüfen: Rechner erreichbar, Ordner les- und beschreibbar → ({host, path}, Uhr)."""
+    if not isinstance(d, dict) or not d.get("path") or is_rc(str(d.get("host") or "")):
+        abort(400, "Bitte Rechner und Ordner wählen")
+    h = find_host(d["host"])
+    try:
+        sftp = sync_connect(conn(h["id"])).sftp()
+    except RuntimeError as ex:
+        abort(502, str(ex))
+    try:
+        path, clock = sync_check(sftp, str(d["path"]))
+    finally:
+        sftp.close()
+    return {"host": h["id"], "path": path}, clock
+
+
+@app.post("/api/sync/check")
+def sync_check_api():
+    """Lese- und Schreibrechte eines Ordners prüfen."""
+    side, clock = _sync_side(body())
+    return jsonify(ok=True, clock=clock, **side)
+
+
+@app.get("/api/sync/cron")
+def sync_cron_api():
+    """Crontab-Zeile prüfen und die nächsten drei Zeitpunkte liefern."""
+    try:
+        return jsonify(next=cron_next(cron_parse(request.args.get("expr", "")), n=3))
+    except ValueError as ex:
+        abort(400, str(ex))
+
+
+@app.post("/api/sync/backup")
+def sync_backup_set():
+    """BACKUP-Ordner (einer für alle Syncs) prüfen und festlegen."""
+    side, _ = _sync_side(body())
+    with _cfg_lock:
+        cfg = load_cfg()
+        hosts = {h["id"]: h for h in cfg["hosts"]}
+        for s in cfg.get("syncs", []):
+            for k in "ab":
+                if s["del"] and s[k]["host"] in hosts and sync_backup_rel(hosts[s[k]["host"]], s[k]["path"], hosts, side) == "":
+                    abort(400, tr("Dieser Ordner wird schon synchronisiert und kann nicht zugleich BACKUP-Ordner sein – bitte einen eigenen Ordner für gelöschte Dateien wählen") + f": {side['path']}")
+        cfg["sync_backup"] = side
+        save_cfg(cfg)
+    return jsonify(ok=True, backup=side)
+
+
+@app.post("/api/sync")
+def sync_save():
+    """Sync anlegen oder ändern. Neue oder geänderte Ordner werden vorher auf Lesen/Schreiben geprüft."""
+    d = body()
+    cfg = load_cfg()
+    old = sync_find(d["id"], cfg) if d.get("id") else None
+    name = str(d.get("name") or "").strip()[:80]
+    if not name:
+        abort(400, "Bitte einen Namen eingeben")
+    if d.get("dir") not in ("both", "ab", "ba"):
+        abort(400, "Ungültige Anfrage")
+    cron = " ".join(str(d.get("cron") or "").split())
+    if cron:
+        try:
+            cron_parse(cron)
+        except ValueError as ex:
+            abort(400, str(ex))
+    try:
+        delay = min(86400, max(0, int(d.get("delay") if d.get("delay") not in (None, "") else 60)))
+    except (TypeError, ValueError):
+        abort(400, "Ungültige Anfrage")
+    sides = {}
+    for k in "ab":
+        x = d.get(k) or {}
+        if old and x.get("host") == old[k]["host"] and x.get("path") == old[k]["path"]:
+            sides[k] = old[k]          # unverändert: der Rechner darf gerade ausgeschaltet sein
+        else:
+            sides[k], _ = _sync_side(x)
+    new = {"id": old["id"] if old else uuid.uuid4().hex[:10], "name": name, **sides, "dir": d["dir"], "del": bool(d.get("del")),
+           "cron": cron, "onstart": bool(d.get("onstart")), "delay": delay}
+    with _cfg_lock:
+        cfg = load_cfg()
+        hosts = {h["id"]: h for h in cfg["hosts"]}
+        syncs = cfg.setdefault("syncs", [])
+        if any(s["name"].lower() == name.lower() and s["id"] != new["id"] for s in syncs):
+            abort(400, "Diesen Namen gibt es schon")
+        bak = cfg.get("sync_backup")
+        if new["del"] and not bak:
+            abort(400, "Bitte zuerst den BACKUP-Ordner festlegen")
+        if all(sides[k]["host"] in hosts for k in "ab"):
+            if sync_overlap(hosts[sides["a"]["host"]], sides["a"]["path"], hosts[sides["b"]["host"]], sides["b"]["path"]):
+                abort(400, "Die beiden Ordner dürfen nicht ineinander liegen")
+            if new["del"] and any(sync_backup_rel(hosts[sides[k]["host"]], sides[k]["path"], hosts, bak) == "" for k in "ab"):
+                abort(400, tr("Dieser Ordner ist als BACKUP-Ordner für gelöschte Dateien eingetragen und kann nicht zugleich synchronisiert werden. Bitte im SYNC-Fenster über „BACKUP-Ordner …“ einen anderen BACKUP-Ordner wählen") + f": {bak['path']}")
+        i = next((i for i, s in enumerate(syncs) if s["id"] == new["id"]), None)
+        if i is None:
+            syncs.append(new)
+        else:
+            syncs[i] = new
+        save_cfg(cfg)
+    return jsonify(ok=True, id=new["id"])
+
+
+@app.post("/api/sync/<sid>/run")
+def sync_run_api(sid):
+    """START-SYNC: beide Rechner prüfen, dann als Hintergrund-Auftrag starten."""
+    s = sync_find(sid)
+    off = [h["name"] for h in (find_host(s[k]["host"]) for k in "ab") if not host_up(h)]
+    if off:
+        abort(502, tr("Nicht erreichbar: ") + ", ".join(dict.fromkeys(off)))
+    return jsonify(job=job_public(sync_start(s, "hand", body().get("confirm"))))
+
+
+@app.get("/api/sync/<sid>/last")
+def sync_last_api(sid):
+    """Protokoll des letzten Laufs und ein Plan, der auf Bestätigung wartet."""
+    sync_find(sid)
+    d = _sync_json(_sync_file(sid, ".last.json"))
+    return jsonify(log=d.get("log") or [], pending=d.get("pending"), t=d.get("t"), msg=d.get("msg"))
+
+
+@app.delete("/api/sync/<sid>")
+def sync_delete(sid):
+    """Sync aus der Liste entfernen (Dateien auf den Rechnern bleiben unberührt)."""
+    j = _sync_jobs.get(sid)
+    if j and j["state"] == "running":
+        abort(409, "Dieser Sync läuft gerade – bitte erst abbrechen")
+    with _cfg_lock:
+        cfg = load_cfg()
+        sync_find(sid, cfg)
+        cfg["syncs"] = [s for s in cfg["syncs"] if s["id"] != sid]
+        save_cfg(cfg)
+    for ext in (".json", ".last.json"):
+        try:
+            os.remove(_sync_file(sid, ext))
+        except OSError:
+            pass
+    return jsonify(ok=True)
+
+
 # --- Videos und Musik: ffprobe/ffmpeg auf dem Server, der die Oberfläche ausliefert.
 # ffmpeg liest die Datei über eine interne Adresse mit kurzlebigem Kennwort (mit Range, also spulbar).
 _raw_tokens = {}
@@ -5609,6 +6634,7 @@ def static_files(p="index.html"):
 if __name__ == "__main__":
     ensure_app_key()
     migrate_secrets()
+    threading.Thread(target=sync_scheduler, daemon=True).start()
     from werkzeug.serving import run_simple
     print(f"SSH File Copy auf http://{LISTEN}:{PORT}/", file=sys.stderr)
     run_simple(LISTEN, PORT, app, threaded=True, use_reloader=False)
