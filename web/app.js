@@ -88,7 +88,11 @@ const P = {
   clipboard: 'M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z',
   calc: 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5.97 4.06L14.09 6l1.41 1.41L16.91 6l1.06 1.06-1.41 1.41 1.41 1.41-1.06 1.06-1.41-1.4-1.41 1.41-1.06-1.06 1.41-1.41-1.41-1.42zm-6.78.66h5v1.5h-5v-1.5zM11.5 16h-2v2H8v-2H6v-1.5h2v-2h1.5v2h2V16zm6.5 1.25h-5v-1.5h5v1.5zm0-2.5h-5v-1.5h5v1.5z',
   key: 'M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z',
-  minimize: 'M6 19h12v2H6z',
+  // Fensterknöpfe (überall gleich, rechts): Minimieren, Maximieren, Wiederherstellen – Schließen = close
+  minimize: 'M5 11h14v2H5z',
+  winmax: 'M5 5v14h14V5H5zm2 2h10v10H7V7z',
+  winrest: 'M8 4v4H4v12h12v-4h4V4H8zm2 2h8v8h-2V8h-6V6zM6 10h8v8H6v-8z',
+  desktop: 'M21 3H3c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 13H3V5h18v11z',
   spell: 'M12.45 16h2.09L9.43 3H7.57L2.46 16h2.09l1.12-3h5.64l1.14 3zm-6.02-5L8.5 5.48 10.57 11H6.43zm15.16.59-8.09 8.09L9.83 16l-1.41 1.41 5.09 5.09L23 13l-1.41-1.41z',
   pie: 'M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z',
   net: 'M10 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-1v3h6v5h1a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h1v-3H7v3h1a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h1v-5h6V8h-1a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z',
@@ -222,22 +226,24 @@ function applyBrand(name) {
 function fsToggle(win, btn, on) {
   on = on ?? !win.classList.contains('fs-on');
   win.classList.toggle('fs-on', on);
-  if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-  if (!on && document.fullscreenElement && !document.querySelector('.fs-on')) document.exitFullscreen?.().catch(() => {});
+  if (on && !S.desk && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  if (!on && !S.desk && document.fullscreenElement && !document.querySelector('.fs-on')) document.exitFullscreen?.().catch(() => {});
   fsButtons();
   if (win.classList.contains('tm-bg')) setTimeout(termFit, 60);
   win.dispatchEvent(new Event('fschange'));
 }
+// Die drei Fensterknöpfe rechts oben: Minimieren, Maximieren, Schließen – für alle Fenster gleich.
+const winBtns = () => `<span class="wbs"><button class="wb" data-a="min" title="${t('Minimieren (Alt+M)')}">${svg('minimize')}</button><button class="wb" data-a="fs" data-fs title="${t('Maximieren (Vollbild)')}">${svg('winmax')}</button><button class="wb wb-x" data-a="close" title="${t('Schließen')}">${svg('close')}</button></span>`;
 function fsButtons() {
   document.querySelectorAll('[data-fs]').forEach((b) => {
     const on = !!b.closest('.fs-on');
-    b.innerHTML = svg(on ? 'fsexit' : 'fullscreen');
-    b.title = on ? t('Vollbild beenden') : t('Vollbild');
+    b.innerHTML = svg(on ? 'winrest' : 'winmax');
+    b.title = on ? t('Vollbild beenden') : t('Maximieren (Vollbild)');
   });
 }
 document.addEventListener('fullscreenchange', () => {
   // Browser-Vollbild mit Esc/F11 verlassen → auch die Fenster wieder normal
-  if (!document.fullscreenElement) {
+  if (!document.fullscreenElement && !S.desk) {
     document.querySelectorAll('.fs-on').forEach((w) => { w.classList.remove('fs-on'); w.dispatchEvent(new Event('fschange')); });
     fsButtons();
     setTimeout(termFit, 60);
@@ -250,6 +256,7 @@ const S = {
   hostState: {},           // id -> 'on' | 'err'
   reach: {},               // id -> true (erreichbar) | false (aus)
   dual: false,   // Start immer im Ein-Fenster-Modus
+  desk: false,   // virtueller Desktop aktiv (desktop.js)
   active: 0,
   panes: [],
   clip: null,              // {op:'copy'|'move', host, paths}
@@ -264,10 +271,12 @@ const S = {
 const ZF = () => S.fontSize / 15;
 function applyFont() {
   S.fontSize = Math.max(9, Math.min(32, S.fontSize));
+  const before = +document.documentElement.style.getPropertyValue('--z') || 1;
   document.documentElement.style.setProperty('--z', String(ZF()));
   LS.set('fs', S.fontSize);
   const v = $('#fszVal');
   if (v) v.textContent = S.fontSize;
+  if (S.desk) DT.scaled(ZF() / before);
   window.dispatchEvent(new Event('sfc-zoom'));
 }
 applyFont();
@@ -355,7 +364,7 @@ class Pane {
         <button class="nbtn b-reload" title="${t('Neu laden (Strg+R)')}">${svg('refresh')}</button>
         <input class="pathbox" spellcheck="false" placeholder="/">
         <input class="filterbox" hidden placeholder="${t('Filtern – Enter = rekursiv suchen')}">
-        <button class="nbtn b-max" title="${t('Nur den Datei-Explorer zeigen (maximieren)')}">${svg(document.body.classList.contains('ex-max') ? 'fsexit' : 'fullscreen')}</button>
+        <button class="nbtn b-max" title="${t('Nur den Datei-Explorer zeigen (maximieren)')}">${svg(document.body.classList.contains('ex-max') ? 'winrest' : 'winmax')}</button>
       </div>
       <div class="cols">
         <div data-k="name">${t('Name')}</div><div class="r" data-k="size" data-c="size">${t('Größe')}</div>
@@ -660,7 +669,7 @@ function setActive(i) {
   renderSidebar(); updateUI();
 }
 const AP = () => S.panes[S.active];
-const otherPane = () => (S.dual ? S.panes[1 - S.active] : null);
+const otherPane = () => (S.desk ? DT.otherPane() : S.dual ? S.panes[1 - S.active] : null);
 
 // Ein oder zwei Fenster anzeigen.
 function layoutPanes() {
@@ -712,6 +721,7 @@ function fileTypeLong(e) {
 // Rechnerliste der linken Spalte zeichnen (Status-Punkt, L/R-Markierung, Drag & Drop).
 function renderSidebar() {
   const nav = $('#hostlist');
+  if (S.desk) DT.refresh();
   if (!S.hosts.length) { nav.innerHTML = `<div class="side-empty">${t('Noch keine Rechner.<br>Über „Config“ hinzufügen.')}</div>`; return; }
   nav.innerHTML = '';
   S.hosts.forEach((h, i) => {
@@ -759,6 +769,7 @@ function renderSidebar() {
   });
   renderRc();
   renderFav();
+  if (S.desk) DT.refresh();
 }
 
 // Erreichbarkeit der Rechner regelmäßig prüfen
@@ -784,6 +795,7 @@ function renderLinks() {
 async function reloadLinks() {
   try { S.links = (await api('links')).links; } catch { S.links = []; }
   renderLinks();
+  if (S.desk) DT.refresh();
 }
 
 // Werkzeugleiste
@@ -816,6 +828,7 @@ const TOOLS = [
   { id: 'notes', icon: 'note', label: t('Notizen'), cls: 't-yellow', title: t('Notizen erstellen und bearbeiten (auch mit Passwort verschlüsselt)') + ' (Alt+N)', run: () => notesDialog() },
   { id: 'info', icon: 'info', label: t('Info'), cls: 't-blue', title: t('Systeminfo des Rechners: CPU, Laufwerke, Linux-Version, Benutzer, Dienste …'), run: () => infoWin() },
   { id: 'net', icon: 'net', label: 'NET', cls: 't-blue', title: t('NET: Geräte im Netzwerk mit Namen (DNS), MAC-Adresse, Hersteller und offenen Ports'), run: () => netWin() },
+  { id: 'desk', icon: 'desktop', label: 'Desktop', cls: 't-green', title: t('Virtueller Desktop: Arbeitsfläche mit Startmenü, Taskleiste und Fenstern'), run: () => DT.enter() },
   { id: 'install', icon: 'install', label: t('Install'), cls: 't-red', title: t('Install: fünf eigene Bash-Skripte speichern und auf einem Rechner ausführen'), run: () => installWin() },
   '|',
   { id: 'help', icon: 'help', label: t('Hilfe'), title: t('Hilfe – Beschreibung aller Funktionen (F1)'), run: () => helpDialog() },
@@ -878,6 +891,18 @@ function applyCols() {
   if (LS.get('sbOff', false)) $('#dropSave').after($('#minibar')); else $('.brand').after($('#minibar'));
 }
 
+// Ist ein Werkzeug für die Auswahl im Fenster p benutzbar?
+function toolOk(tl, p) {
+  const n = p.sel.size;
+  if (isRc(p.host) && ['chmod', 'pack', 'unpack'].includes(tl.id)) return false;    // rclone: keine Rechte, keine Archive
+  if (tl.need === 'host') return !!p.host;
+  if (tl.need === 'sel') return !!p.host && n > 0;
+  if (tl.need === 'one') return !!p.host && n === 1;
+  if (tl.need === 'clip') return !!p.host && !!S.clip;
+  if (tl.need === 'imgs') return !!p.host && p.visible.some((x) => !x.dir && IMG_RX.test(x.name));
+  if (tl.need === 'arch') { const e = n === 1 ? p.selected()[0] : null; return !!(p.host && e && !e.dir && isArchive(e.name)); }
+  return true;
+}
 // Knöpfe aktivieren/deaktivieren je nach Auswahl; Statusleiste aktualisieren.
 function updateUI() {
   const p = AP();
@@ -886,20 +911,10 @@ function updateUI() {
   for (const tl of TOOLS) {
     if (tl === '|' || tl.special) continue;
     const b = $('#tb-' + tl.id);
-    let ok = true;
-    if (tl.need === 'host') ok = !!p.host;
-    if (tl.need === 'sel') ok = !!p.host && n > 0;
-    if (tl.need === 'one') ok = !!p.host && n === 1;
-    if (tl.need === 'clip') ok = !!p.host && !!S.clip;
-    if (tl.need === 'imgs') ok = !!p.host && p.visible.some((x) => !x.dir && IMG_RX.test(x.name));
-    if (tl.need === 'arch') { const s1 = n === 1 ? p.selected()[0] : null; ok = !!(p.host && s1 && !s1.dir && isArchive(s1.name)); }
-    b.disabled = !ok;
+    b.disabled = !toolOk(tl, p);
   }
-  if (isRc(p.host)) {
-    // rclone-Speicher: keine Rechte, keine Archive, kein Terminal
-    ['chmod', 'pack', 'unpack'].forEach((id) => { $('#tb-' + id).disabled = true; });
-    if (!TERM.sessions.length) $('#tb-term').disabled = true;
-  }
+  if (isRc(p.host) && !TERM.sessions.length) $('#tb-term').disabled = true;     // rclone-Speicher: kein Terminal
+  if (S.desk) DT.paneSync();
   $('#tb-view').innerHTML = svg(p.view === 'grid' ? 'list' : 'grid') + `<span>${p.view === 'grid' ? t('Liste') : t('Kacheln')}</span>`;
   $('#tb-hidden').classList.toggle('on', p.hidden);
   $('#tb-dual').classList.toggle('on', S.dual);
@@ -1194,6 +1209,7 @@ const PREVIEW = /\.(png|jpe?g|gif|webp|svg|bmp|ico|mp4|webm|ogv|mp3|ogg|wav|flac
 // Datei öffnen: Archiv → Archivansicht, Bild/Video/Audio/PDF → Vorschau, sonst Editor.
 async function openFile(p, e) {
   if (isArchive(e.name)) { openArchive(p, e); return; }
+  if (S.desk && DA.open(p, e)) return;          // Desktop: Bild, PDF, Video und Musik im eigenen Fenster
   if (PREVIEW.test(e.name)) {
     const url = 'api/download?' + qs({ host: p.host, path: e.full, inline: 1 });
     const n = e.name.toLowerCase();
@@ -1353,8 +1369,6 @@ function openEditor(p, e, text) {
   const tb = (id, icon, title) => `<button data-a="${id}" title="${title}">${svg(icon)}</button>`;
   bg.innerHTML = `<div class="ed">
     <div class="ed-head">
-      <button class="eb" data-a="close" title="${t('Schließen (Esc)')}">${svg('close')}</button>
-      <button class="eb" data-a="min" title="${t('Minimieren (Alt+M)')}">${svg('minimize')}</button>
       <div class="ed-title"><span class="nm"></span><small></small></div>
     <div class="ed-tools">
       ${tb('open', 'open', t('Datei öffnen (Strg+O)'))}${tb('recent', 'history', t('Zuletzt geöffnet'))}${tb('save', 'save', t('Speichern (Strg+S)'))}${tb('saveas', 'saveas', t('Speichern unter … (Strg+Umschalt+S)'))}${tb('print', 'print', t('Drucken (Strg+P)'))}
@@ -1371,8 +1385,8 @@ function openEditor(p, e, text) {
       <div class="sep"></div>
       ${tb('spell', 'spell', t('Rechtschreibprüfung an/aus'))}<span class="ed-pvbox">${tb('preview', 'eye', t('HTML-Vorschau an/aus'))}</span>
     </div>
-      <button class="eb" data-a="fs" data-fs>${svg('fullscreen')}</button>
       <button class="eb" data-a="menu" title="${t('Menü')}">${svg('vmore')}</button>
+      ${winBtns()}
     </div>
     <div class="ed-find" hidden>
       <input type="text" class="f-q" placeholder="${t('Suchen')}" spellcheck="false">
@@ -1681,6 +1695,7 @@ function openEditor(p, e, text) {
     clearTimeout(SP.timer); clearTimeout(PV.timer);
     miniDrop(bg);
     bg.remove();
+    areaSync();
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('sfc-termcolors', onColors);
     window.removeEventListener('sfc-zoom', onZoom);
@@ -1913,7 +1928,7 @@ let dragDepth = 0;
 // Hinweis-Fläche „Hier ablegen“ beim Ziehen von Dateien über das Browserfenster.
 function dropOverlay(on) {
   let o = $('#dropOverlay');
-  if (!on) { dragDepth = 0; if (o) o.hidden = true; return; }
+  if (!on || S.desk) { if (!on) dragDepth = 0; if (o) o.hidden = true; return; }   // Desktop: Ziel ist das Fenster unter der Maus
   if (!o) { o = document.createElement('div'); o.id = 'dropOverlay'; document.body.appendChild(o); }
   const p = AP();
   const h = p && hostById(p.host);
@@ -1931,6 +1946,7 @@ document.addEventListener('drop', (e) => {
   if (!isFileDrag(e)) return;
   e.preventDefault();
   dropOverlay(false);
+  if (S.desk) { toast(t('Bitte in ein Dateifenster oder auf einen Rechner ziehen')); return; }
   const p = AP();
   if (!p || !p.host) { toast(t('Zuerst links einen Rechner öffnen'), 'err'); return; }
   if ($('#modalRoot').children.length || $('#areaRoot').children.length || e.target.closest?.('.aw')) return;
@@ -2282,23 +2298,41 @@ function spellMenu(ev, ta, marks, after) {
 // ------------------------------------------------------------------ Minimieren (Editor, Notizen)
 // Minimierte Fenster erscheinen links oben in der Seitenleiste (über den Rechnern); Klick oder Alt+M holt sie zurück.
 const MINI = { list: [] };
-const areaTop = () => [...$('#areaRoot').children].reverse().find((c) => !c.hidden) || null;
+const areaTop = () => [...$('#areaRoot').children].filter((c) => !c.hidden).sort((a, b) => b.style.zIndex - a.style.zIndex)[0] || null;
 // Editor/Notizen als frei verschiebbare Fenster (Config → Allgemein, LS areaWin) statt fest im Explorer-Bereich.
 // Ein Fenster (.aw) liegt in #floatRoot wie Belegung oder Info; Lage und Größe je Art in LS awGeo.
+// Mit dem virtuellen Desktop starten? (Config → Allgemein, LS startView: last | desk | classic)
+const startDesk = () => ({ desk: true, classic: false })[LS.get('startView', 'last')] ?? LS.get('desk', false);
+const areaAsWin = () => S.desk || LS.get('areaWin', false);
 const isWin = (bg) => bg.classList.contains('aw');
-function areaFront(bg) { if (isWin(bg)) bg.style.zIndex = ++FW.z; }
+// Nach vorn holen: Reihenfolge allein über z-index (FW.z zählt hoch), egal ob angedockt oder als Fenster.
+// Angedockte liegen in #areaRoot; body.area-front hebt den ganzen Bereich über die schwebenden Fenster.
+function areaFront(bg) {
+  bg.style.zIndex = ++FW.z;
+  document.body.classList.toggle('area-front', bg.parentNode === $('#areaRoot'));
+  if (S.desk) DT.front(bg);
+}
+// Beliebiges Fenster (.ed-bg, .nt-bg, .fw) sichtbar machen und nach vorn holen.
+function winRaise(bg) {
+  if (bg.hidden) { miniRestore(bg); return; }
+  areaFront(bg);
+  if (bg._focus) { bg._focus(); return; }
+  const ta = $('textarea', bg);
+  if (ta && !ta.disabled) ta.focus(); else if (bg.tabIndex === -1) bg.focus();
+}
 // Gehört ein Tastendruck diesem Editor/Notizfenster? Fenster: nur mit Fokus darin; angedockt: das oberste.
 function areaHasKeys(bg, ev) {
   if (bg.hidden) return false;
   if (isWin(bg)) return bg.contains(ev.target);
-  return bg === areaTop() && !ev.target.closest?.('.aw');
+  return bg === areaTop() && !ev.target.closest?.('.aw, .fw');
 }
 function areaMount(bg) {
-  const win = LS.get('areaWin', false);
+  const win = areaAsWin();
   bg.classList.toggle('aw', win);
   if (!win) {
-    ['left', 'top', 'width', 'height', 'zIndex'].forEach((k) => (bg.style[k] = ''));
-    $('#areaRoot').appendChild(bg);
+    ['left', 'top', 'width', 'height'].forEach((k) => (bg.style[k] = ''));
+    if (bg.parentNode !== $('#areaRoot')) $('#areaRoot').appendChild(bg);
+    if (!bg.hidden) areaFront(bg);
     areaSync();
     return;
   }
@@ -2330,7 +2364,11 @@ function areaMount(bg) {
 }
 // Nach dem Umschalten in der Config alle offenen Editor-/Notizfenster umsetzen (Text und Zustand bleiben).
 function areaRemount() { document.querySelectorAll('.ed-bg, .nt-bg').forEach(areaMount); areaSync(); }
-function areaSync() { $('#areaRoot').classList.toggle('idle', !areaTop()); }
+function areaSync() {
+  const top = areaTop();
+  $('#areaRoot').classList.toggle('idle', !top);
+  if (!top) document.body.classList.remove('area-front');
+}
 function miniRender() {
   const box = $('#minibar');
   box.innerHTML = '';
@@ -2359,19 +2397,20 @@ function miniRestore(bg) {
   if (!m) return;
   MINI.list = MINI.list.filter((x) => x !== m);
   // Terminal über die ganze Breite verdeckt den Bereich → angedockt zeigen
-  if (!LS.get('areaWin', false) && TERM.el && !TERM.el.hidden) {
+  const area = !bg.classList.contains('fw');
+  if (area && !areaAsWin() && TERM.el && !TERM.el.hidden) {
     if (TERM.el.classList.contains('fs-on')) fsToggle(TERM.el, null, false);
     if (TERM.mode === 'max') { TERM.mode = 'dock'; LS.set('tmMode2', 'dock'); termLayout(); }
   }
   bg.hidden = false;
-  areaMount(bg);      // nach oben legen
+  if (area) areaMount(bg); else areaFront(bg);      // nach vorn holen
   miniRender();
   if (m.onRestore) setTimeout(m.onRestore, 0);
 }
 function miniDrop(bg) { const n = MINI.list.length; MINI.list = MINI.list.filter((x) => x.bg !== bg); if (n !== MINI.list.length) miniRender(); }
 // Alt+M: oberstes Fenster minimieren – ist keins offen, das zuletzt minimierte zurückholen.
 function miniHotkey() {
-  const w = document.activeElement?.closest('.aw') || (!areaTop() && !MINI.list.length && document.querySelector('.aw:not([hidden])'));
+  const w = document.activeElement?.closest('.aw, .fw') || (!areaTop() && !MINI.list.length && document.querySelector('.aw:not([hidden])'));
   if (w) { $('[data-a=min]', w).click(); return; }
   const top = areaTop();
   if (top && $('#areaRoot').getClientRects().length) { const b = $('[data-a=min]', top); if (b) b.click(); }
@@ -2382,7 +2421,7 @@ const NOTE_DEF = { fg: '#000000', bg: '#ffeb3b', size: 18 };
 const NOTE_PRESETS = [['#000000', '#ffeb3b'], ['#ffeb3b', '#000000'], ['#000000', '#ffffff'], ['#ffffff', '#1e1e1e'], ['#000000', '#a5d6a7'], ['#000000', '#90caf9'], ['#000000', '#f48fb1']];
 
 async function notesDialog(opts = {}) {
-  if ($('.nt-bg')) { if ($('.nt-bg').hidden) miniRestore($('.nt-bg')); else areaFront($('.nt-bg')); return; }
+  if ($('.nt-bg')) { winRaise($('.nt-bg')); return; }
   let notes = [];
   let cur = null;          // aktuell bearbeitete Notiz (Kopie mit text/pw)
   let dirty = false;
@@ -2390,9 +2429,7 @@ async function notesDialog(opts = {}) {
   bg.className = 'nt-bg';
   bg.innerHTML = `<div class="nt">
     <div class="nt-head">${svg('note').replace('<svg', '<svg style="width:22px;height:22px;fill:#ffeb3b"')}<h2>${t('Notizen')}</h2><span class="sp"></span>
-      <button class="btn nt-fs" data-a="min" title="${t('Minimieren (Alt+M)')}">${svg('minimize')}</button>
-      <button class="btn nt-fs" data-a="fs" data-fs>${svg('fullscreen')}</button>
-      <button class="btn" data-a="close" title="${t('Schließen (Esc)')}">✕</button></div>
+      ${winBtns()}</div>
     <div class="nt-wrap">
       <div class="nt-list"><button class="btn primary add" data-a="new">+ ${t('Neue Notiz')}</button><div class="items"></div></div>
       <div class="nt-edit">
@@ -2521,6 +2558,7 @@ async function notesDialog(opts = {}) {
     clearTimeout(SP.timer);
     miniDrop(bg);
     bg.remove();
+    areaSync();
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('sfc-zoom', applyLook);
   };
@@ -2594,43 +2632,33 @@ document.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyM') { miniHotkey(); return; }
   const eds = [...document.querySelectorAll('.ed-bg')];
-  const notes = $('.nt-bg'), ed = eds.find((x) => isWin(x) && x.contains(document.activeElement)) || eds.pop();
+  const notes = $('.nt-bg'), ed = eds.find((x) => isWin(x) && x.contains(document.activeElement)) || eds.sort((a, b) => a.style.zIndex - b.style.zIndex).pop();
   // Als Fenster: öffnen, nach vorn holen oder – wenn es den Fokus hat – schließen
   const own = e.code === 'KeyN' ? notes : ed;
-  if (own ? isWin(own) : LS.get('areaWin', false)) {
+  if (own ? isWin(own) : areaAsWin()) {
     if (!own) { if (e.code === 'KeyN') notesDialog(); else editorNew(); }
     else if (own.hidden) miniRestore(own);
     else if (own.contains(document.activeElement)) $('[data-a=close]', own).click();
-    else { areaFront(own); const ta = $('textarea', own); if (ta.disabled) own.focus(); else ta.focus(); }
+    else winRaise(own);
     return;
   }
-  if (e.code === 'KeyN' && notes && notes.hidden) { miniRestore(notes); return; }
-  if (e.code === 'KeyE' && ed && ed.hidden && !(notes && !notes.hidden)) { miniRestore(ed); return; }
+  // Angedockt: öffnen, nach vorn holen oder – wenn es schon vorn liegt – schließen
+  const hiddenArea = !$('#areaRoot').getClientRects().length;
   // Terminal über die ganze Breite/Vollbild verdeckt den Bereich → Explorer-Seite wieder zeigen
-  const showArea = () => {
-    if (!TERM.el || TERM.el.hidden) return;
+  if (TERM.el && !TERM.el.hidden) {
     if (TERM.el.classList.contains('fs-on')) fsToggle(TERM.el, null, false);
     if (TERM.mode === 'max') { TERM.mode = 'dock'; LS.set('tmMode2', 'dock'); termLayout(); }
-  };
-  const hiddenArea = !$('#areaRoot').getClientRects().length && !!areaTop();
-  showArea();
-  if (e.code === 'KeyN') {
-    if (!notes) notesDialog();
-    else if (!hiddenArea) $('[data-a=close]', notes).click();
-  } else {
-    const ntOpen = notes && !notes.hidden;
-    if (ntOpen) { $('[data-a=close]', notes).click(); if ($('.nt-bg') && !$('.nt-bg').hidden) return; }   // Nutzer wollte nicht verwerfen
-    if (!ed) editorNew();
-    else if (ed.hidden) miniRestore(ed);
-    else if (!ntOpen && !hiddenArea) $('[data-a=close]', ed).click();
-    else $('textarea', ed).focus();
   }
+  if (!own) { if (e.code === 'KeyN') notesDialog(); else editorNew(); return; }
+  if (own === areaTop() && !hiddenArea) { $('[data-a=close]', own).click(); return; }
+  winRaise(own);
 }, true);
 document.addEventListener('keydown', (e) => {
   if ($('#modalRoot').children.length || areaTop() || $('.login')) return;
   if (TERM.el && !TERM.el.hidden && (TERM.mode === 'max' || e.target.closest('.tm-bg'))) return;
   const t = e.target;
-  if (t.closest && t.closest('.fw, .aw')) return;
+  const inFiles = t.closest && t.closest('.fw-files');    // Dateifenster auf dem virtuellen Desktop
+  if (S.desk ? !inFiles || (t.tagName === 'BUTTON' && e.key === 'Enter') : t.closest && t.closest('.fw, .aw')) return;
   if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
   const p = AP();
   if (!p) return;
@@ -3197,6 +3225,11 @@ async function configDialog(selectId, startTab) {
             <div class="field" style="flex:1"><label>${t('Sprache / Wörterbuch')}</label><select name="spell"><option value="">${t('lade …')}</option></select></div>
           </div>
           <p class="hint sp-hint">${t('Ein- und ausschalten mit dem ABC-Knopf in der Leiste von Editor bzw. Notizen. Geprüft wird auf dem Server mit hunspell oder aspell; „Browser“ nutzt die Prüfung des Browsers.')}</p>
+          <h3 style="margin-top:26px">${t('Beim Start öffnen')}</h3>
+          <div class="radio-row" style="margin-top:8px">
+            ${[['desk', t('Virtueller Desktop')], ['classic', t('Klassische Ansicht')], ['last', t('Wie zuletzt benutzt')]].map(([v, l]) => `<label><input type="radio" name="startview" value="${v}" ${LS.get('startView', 'last') === v ? 'checked' : ''}> ${l}</label>`).join('\n            ')}
+          </div>
+          <p class="hint">${t('Gilt für diesen Browser.')} ${t('So kann der PC mit dem Desktop starten und das Handy mit der klassischen Ansicht.')}</p>
           <h3 style="margin-top:26px">${t('Design')}</h3>
           <div class="radio-row" style="margin-top:8px">
             <label><input type="radio" name="theme" value="dark" ${THEME.pref === 'dark' ? 'checked' : ''}> ${t('Dunkel')}</label>
@@ -3240,6 +3273,7 @@ async function configDialog(selectId, startTab) {
         }).catch(() => {});
         root.querySelectorAll('input[name=tbtext]').forEach((r) => (r.onchange = () => { LS.set('tbText', r.value === '1'); applyTbLayout(); }));
         root.querySelectorAll('input[name=tbcols]').forEach((r) => (r.onchange = () => { LS.set('tbCols', +r.value); applyTbLayout(); }));
+        root.querySelectorAll('input[name=startview]').forEach((r) => (r.onchange = () => { LS.set('startView', r.value); toast(t('Gespeichert'), 'ok'); }));
         root.querySelectorAll('input[name=areawin]').forEach((r) => (r.onchange = () => { LS.set('areaWin', r.value === '1'); areaRemount(); }));
         root.querySelectorAll('input[name=lang]').forEach((r) => (r.onchange = async () => {
           try { await api('settings', { json: { lang: r.value } }); LS.set('lang', r.value); location.reload(); }
@@ -3639,7 +3673,7 @@ function renderFav() {
     b.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
       const items = [['open', t('Öffnen'), () => favOpen(f)]];
-      if (otherPane()) items.push(['dual', t('Im anderen Fenster öffnen'), () => { setActive(1 - S.active); favOpen(f); }]);
+      if (otherPane()) items.push(['dual', t('Im anderen Fenster öffnen'), () => { setActive(otherPane().idx); favOpen(f); }]);
       if (hostById(f.host) && !isRc(f.host)) items.push(['term', t('Terminal in diesem Ordner'), () => termNew(f.host, f.path)]);
       items.push('-');
       items.push(['rename', t('Umbenennen …'), async () => {
@@ -3988,6 +4022,7 @@ const HELP_TOOLS = {
   info: ['Systeminfo eines Rechners in einem eigenen Fenster: Linux-Version, Kernel, Laufzeit, CPU und Auslastung, Temperaturen, RAM, Festplatten und Belegung, Netzwerk, Benutzer, laufende und fehlgeschlagene Dienste, Docker-Container, offene Ports. Programmnamen fremder Dienste bei den Ports sieht nur root.', 'System information of a host in its own window: Linux version, kernel, uptime, CPU and load, temperatures, RAM, disks and usage, network, users, running and failed services, Docker containers, open ports. Program names of other users’ services are only visible to root.'],
   net: ['Netzwerk aus Sicht des gewählten Rechners: alle Geräte in seinem privaten Netz mit IP, Namen (DNS/mDNS), MAC-Adresse, Hersteller, Antwortzeit und offenen Ports (die üblichen TCP-Ports; Web-Ports sind anklickbar), dazu Netzwerkkarten, Gateway, DNS-Server und die offenen Ports des Rechners selbst. Große Netze werden auf den /24-Bereich um den Rechner begrenzt.', 'The network as seen from the chosen host: all devices in its private network with IP, names (DNS/mDNS), MAC address, vendor, response time and open ports (the usual TCP ports; web ports are clickable), plus network cards, gateway, DNS servers and the host’s own open ports. Large networks are limited to the /24 range around the host.'],
   install: ['Fünf Textfelder für eigene Bash-Skripte, je mit RUN-Knopf. Der Inhalt wird beim Tippen und beim Schließen automatisch (verschlüsselt) auf dem Server gespeichert. RUN führt das Skript nach einer Rückfrage in dem Terminal aus, das gerade den Fokus hat – dort erscheinen Ausgabe und Rückfragen (z. B. sudo-Passwort). Ist kein Terminal offen, läuft es nach Rückfrage im Hintergrund über die SSH-Verbindung des aktiven Datei-Fensters; die Ausgabe zeigt der Knopf „Ausgabe“ in der Auftragsliste. Rückfragen des Skripts sind im Hintergrund nicht möglich.', 'Five text fields for your own bash scripts, each with a RUN button. The contents are saved automatically (encrypted) on the server while typing and on closing. RUN asks first and then executes the script in the terminal that currently has the focus – output and prompts (e.g. sudo password) appear there. If no terminal is open, it runs (after asking) in the background over the SSH connection of the active file pane; the “Output” button in the job list shows its output. Scripts cannot ask questions in the background.'],
+  desk: ['Virtueller Desktop: Arbeitsfläche über die ganze Seite, wie an einem Linux-PC – auf den Rechnern wird dafür nichts installiert. Doppelklick auf ein Symbol öffnet den Rechner, Favoriten oder Link; das Startmenü links unten enthält alle Programme und eine Suche. Dateifenster und Terminals lassen sich beliebig oft öffnen, Dateien von Fenster zu Fenster oder auf ein Rechner-Symbol ziehen (Umschalt = verschieben). Fenster: Kopfleiste ziehen, an allen Kanten in der Größe ändern, Doppelklick = maximieren, an den linken/rechten/oberen Rand ziehen = halbe Seite bzw. maximiert. Unten rechts: vier Arbeitsflächen, Zoom für den ganzen Desktop, Vollbild, Uhr, alle Fenster minimieren. Rechtsklick auf die Fläche: Hintergrund (auch eigenes Bild hochladen) und mehr. Doppelklick auf Bilder, PDFs, Videos und Musik öffnet sie in einem eigenen Fenster; Formate, die der Browser nicht kennt (MKV, AVI …), rechnet ffmpeg auf dem Server um, Untertitel (.srt/.vtt mit gleichem Namen) werden angezeigt. Der Browser läuft als Chromium auf dem Server und zeigt sein Bild im Fenster, ohne Ton; Seiten mit Ton über das Pfeil-Symbol im eigenen Browser öffnen. Womit die Oberfläche startet: Config → Allgemein. Zurück über Startmenü → „Klassische Ansicht“.', 'Virtual desktop: a full-page workspace like on a Linux PC – nothing is installed on the hosts. Double-click an icon to open the host, favourite or link; the start menu at the bottom left holds all programs and a search. Open as many file windows and terminals as you like, drag files from window to window or onto a host icon (Shift = move). Windows: drag the title bar, resize at every edge, double-click = maximise, drag to the left/right/top edge = half page or maximised. Bottom right: four workspaces, zoom for the whole desktop, full screen, clock, minimise all windows. Right-click the background for wallpaper (upload your own picture too) and more. Double-clicking pictures, PDFs, videos and music opens them in their own window; formats the browser does not know (MKV, AVI …) are converted by ffmpeg on the server, subtitles (.srt/.vtt with the same name) are shown. The browser is a Chromium on the server showing its picture in the window, without sound; use the arrow icon to open pages with sound in your own browser. What to start with: Config → General. Go back with start menu → “Classic view”.'],
   help: ['Diese Übersicht (F1).', 'This overview (F1).'],
   clip: ['TextClipboard: öffnet ein kleines Fenster mit Textfeld zum Tippen oder Einfügen. Beim Schließen (×, Esc, „Übernehmen“ oder Strg+Enter) wird der Text zur Zwischenablage des gewählten Rechners – vorbelegt ist die aktuelle SSH-Verbindung (sichtbares Terminal, sonst aktives Fenster). Läuft dort ein Linux-Desktop (X11 oder Wayland), lässt er sich dort mit Strg+V einfügen; nötig ist xclip oder xsel (X11) bzw. wl-clipboard (Wayland) und derselbe Benutzer wie am Desktop (oder root). „Ins Terminal“ (oder Strg+Umschalt+Enter) fügt den Text direkt in die SSH-Sitzung dieses Rechners ein, wie getippt und ohne Enter – dafür braucht es keinen Desktop; ist kein Terminal offen, wird eins geöffnet. In jedem Fall liegt der Text danach in der Zwischenablage des Browsers und des Terminals (Strg+V, Einfügen-Knopf, Rechtsklick). „Verwerfen“ schließt ohne Übernahme.', 'TextClipboard: opens a small window with a text field for typing or pasting. When it is closed (×, Esc, “Apply” or Ctrl+Enter) the text becomes the clipboard of the selected host – preset is the current SSH connection (visible terminal, otherwise active pane). If a Linux desktop (X11 or Wayland) is running there, paste it with Ctrl+V; this needs xclip or xsel (X11) or wl-clipboard (Wayland) and the same user as on the desktop (or root). “Into terminal” (or Ctrl+Shift+Enter) pastes the text straight into the SSH session of that host, as if typed and without Enter – no desktop needed; if no terminal is open, one is opened. In any case the text is afterwards in the clipboard of the browser and the terminal (Ctrl+V, paste button, right click). “Discard” closes without applying.'],
   calc: ['Taschenrechner: Basis DEC/HEX/BIN/OCT umschalten, das Ergebnis erscheint gleichzeitig in allen Basen, als Zeichen (CHR) und in DEC als Grad° Minuten′ Sekunden″; Klick auf eine Zeile kopiert sie. Ganzzahlen rechnen exakt (beliebig groß), Kommazahlen mit Punkt (nur DEC). Funktionen sin, cos, tan (auch asin/acos/atan getippt), log (Basis 10), ln, √, x², xʸ, π; DEG/RAD schaltet Grad/Bogenmaß um. % rechnet wie ein Tischrechner (200 + 10% = 220, 200 * 10% = 20), MOD ist der Rest der Division. Grad-Eingabe 12°30\'15" ergibt Dezimalgrad. Dazu AND/OR/XOR/NOT und Schieben; 0x…, 0b…, 0o…, 0d… und \'A\' gehen in jeder Basis. ASC wandelt die Zeichen im Feld „Text“ in Zahlencodes, CHR die Zahlen (mit Komma getrennt) in Zeichen.', 'Calculator: switch base DEC/HEX/BIN/OCT, the result is shown in all bases at once, as a character (CHR) and in DEC as degrees° minutes′ seconds″; click a line to copy it. Integers are exact (any size), decimals with a point (DEC only). Functions sin, cos, tan (asin/acos/atan typed), log (base 10), ln, √, x², xʸ, π; DEG/RAD switches degrees/radians. % works like a desk calculator (200 + 10% = 220, 200 * 10% = 20), MOD is the remainder. Degree input 12°30\'15" gives decimal degrees. Also AND/OR/XOR/NOT and shifts; 0x…, 0b…, 0o…, 0d… and \'A\' work in every base. ASC turns the characters in the “Text” field into codes, CHR turns numbers (comma separated) into characters.'],
@@ -4095,6 +4130,8 @@ const HELP_FILES = [
   ['server/sshfilecopy.py', 'Das ganze Backend in einer Datei (Python, Flask + Paramiko): Web-API unter /api/, SSH/SFTP-Verbindungen, Kopier-/Lösch-/Pack-Aufträge im Hintergrund, Terminal per WebSocket, Proxmox-API, Archive, Anmeldung, verschlüsselte Ablage der Zugangsdaten.', 'The whole backend in one file (Python, Flask + Paramiko): web API under /api/, SSH/SFTP connections, background copy/delete/pack jobs, terminal via WebSocket, Proxmox API, archives, login, encrypted credential storage.'],
   ['web/index.html', 'Grundgerüst der Seite: Seitenleiste, Proxmox-Leiste, Werkzeugleiste, Fenster-Bereich; lädt CSS und Skripte und setzt das Design vor dem ersten Zeichnen.', 'Page skeleton: sidebar, Proxmox bar, toolbar, pane area; loads CSS and scripts and sets the design before the first paint.'],
   ['web/app.js', 'Die gesamte Oberfläche (reines JavaScript, kein Build-Schritt): Datei-Fenster, Werkzeugleiste, Dialoge, Editor, Archiv-Ansicht, Diaschau, Hilfe, Terminal, Proxmox-Leiste, Config.', 'The entire user interface (plain JavaScript, no build step): file panes, toolbar, dialogs, editor, archive view, slideshow, help, terminal, Proxmox bar, config.'],
+  ['web/deskapps.js', 'Programme des virtuellen Desktops: Browser, Bildbetrachter, PDF-Anzeige, Mediaplayer.', 'Programs of the virtual desktop: browser, image viewer, PDF viewer, media player.'],
+  ['web/desktop.js, web/desktop.css', 'Virtueller Desktop: Arbeitsfläche, Symbole, Startmenü, Taskleiste, Fensterverwaltung; benutzt Datei-Fenster, Terminal und Programme aus app.js.', 'Virtual desktop: workspace, icons, start menu, taskbar, window management; uses the file panes, terminal and tools from app.js.'],
   ['web/i18n.js', 'Sprachen: t("deutscher Text") liefert bei Englisch die Übersetzung aus I18N_EN. Neue Texte hier ergänzen.', 'Languages: t("German text") returns the translation from I18N_EN when English is selected. Add new texts here.'],
   ['web/style.css', 'Aussehen im dunklen Design (Original-Farben).', 'Appearance in the dark design (original colours).'],
   ['web/theme-light.css', 'Helles Design – automatisch erzeugt aus style.css, nicht von Hand ändern.', 'Light design – generated automatically from style.css, do not edit by hand.'],
@@ -4112,7 +4149,7 @@ const HELP_KEYS = [
   ['Tab', 'Tab', 'Fenster wechseln', 'Switch pane'],
   ['F1', 'F1', 'Hilfe', 'Help'],
   ['Alt+E · Alt+N', 'Alt+E · Alt+N', 'Text-Editor · Notizen öffnen/schließen (auch im Terminal)', 'Open/close text editor · notes (also in the terminal)'],
-  ['Alt+M', 'Alt+M', 'Editor/Notizen minimieren bzw. wiederherstellen', 'Minimise/restore editor or notes'],
+  ['Alt+M', 'Alt+M', 'Fenster minimieren bzw. wiederherstellen', 'Minimise/restore window'],
   ['F2 · F5 · F6 · F7 · Entf', 'F2 · F5 · F6 · F7 · Del', 'Umbenennen · Kopieren · Verschieben · Neuer Ordner · Löschen', 'Rename · Copy · Move · New folder · Delete'],
   ['Strg+A / C / X / V', 'Ctrl+A / C / X / V', 'Alles markieren / Kopieren / Ausschneiden / Einfügen', 'Select all / Copy / Cut / Paste'],
   ['Strg+F · Strg+H · Strg+R', 'Ctrl+F · Ctrl+H · Ctrl+R', 'Suchen · Versteckte · Aktualisieren', 'Search · Hidden · Refresh'],
@@ -4629,7 +4666,7 @@ termApplyColors();
 // Fenster „Terminal-Farben“: Schema wählen oder jede Farbe einzeln ändern, wirkt sofort.
 function termColorsWin() {
   const open = $('.fw-tmc');
-  if (open) { open.style.zIndex = ++FW.z; return; }
+  if (open) { winRaise(open); return; }
   const MAIN = [['background', t('Hintergrund')], ['foreground', t('Text')], ['cursor', 'Cursor'], ['cursorAccent', t('Text unter Cursor')], ['selectionBackground', t('Markierung')]];
   const NAMES = ['Schwarz', 'Rot', 'Grün', 'Gelb', 'Blau', 'Magenta', 'Cyan', 'Weiß'].map((x) => t(x));
   const inp = (k, title) => `<input type="color" data-k="${k}" title="${title}">`;
@@ -4686,8 +4723,7 @@ function termBuild() {
       <button class="tm-btn" data-a="paste" title="${t('Einfügen (Strg+Umschalt+V)')}">${svg('paste')}</button>
       <span class="tm-hsep"></span>
       <button class="tm-btn" data-a="mode" title="${t('Datei-Explorer aus-/einblenden (Terminal über die ganze Breite)')}">${svg('dual')}</button>
-      <button class="tm-btn" data-a="fs" data-fs>${svg('fullscreen')}</button>
-      <button class="tm-btn" data-a="hide" title="${t('Minimieren – Sitzungen laufen weiter (blauer Punkt beim Rechner holt sie zurück)')}">${svg('minus')}</button>
+      <span class="wbs"><button class="wb" data-a="hide" title="${t('Minimieren – Sitzungen laufen weiter (blauer Punkt beim Rechner holt sie zurück)')}">${svg('minimize')}</button><button class="wb" data-a="fs" data-fs>${svg('winmax')}</button></span>
     </div>
     <div class="tm-body" title=""></div>
   </div>`;
@@ -4766,6 +4802,7 @@ function termLayout() {
 // Terminal-Fenster ein-/ausblenden (Sitzungen laufen weiter).
 function termShow(on) {
   const bg = termBuild();
+  if (S.desk) return;                     // Desktop: jedes Terminal hat sein eigenes Fenster
   if (!on && bg.classList.contains('fs-on')) fsToggle(bg, null, false);
   bg.hidden = !on;
   termLayout();
@@ -4783,6 +4820,7 @@ function termHiddenFor(hostId) {
 // Terminalgröße an das Fenster anpassen.
 function termFit() {
   const s = TERM.active;
+  if (S.desk) { DT.fitTerms(); return; }
   if (!s || TERM.el.hidden) return;
   try { s.fit.fit(); } catch { /* */ }
 }
@@ -4795,6 +4833,7 @@ function ipOctet(h) {
 
 // Reiter der Terminal-Sitzungen zeichnen.
 function termRenderTabs() {
+  if (S.desk) DT.termTitles();
   const box = $('.tm-tabs', TERM.el);
   box.innerHTML = '';
   for (const s of TERM.sessions) {
@@ -4813,6 +4852,7 @@ function termRenderTabs() {
 function termActivate(s) {
   TERM.active = s;
   s.lastUse = Date.now();
+  if (S.desk) { termRenderTabs(); winRaise(s.win); return; }
   TERM.sessions.forEach((x) => (x.el.hidden = x !== s));
   termRenderTabs();
   setTimeout(() => { termFit(); s.term.focus(); }, 20);
@@ -4825,6 +4865,11 @@ function termClose(s) {
   s.term.dispose();
   s.el.remove();
   TERM.sessions = TERM.sessions.filter((x) => x !== s);
+  if (S.desk) {
+    if (TERM.active === s) TERM.active = TERM.sessions[TERM.sessions.length - 1] || null;
+    s.win._close();
+    return;
+  }
   if (TERM.active === s) TERM.active = TERM.sessions[TERM.sessions.length - 1] || null;
   if (TERM.active) termActivate(TERM.active);
   else { termRenderTabs(); termShow(false); }
@@ -4861,7 +4906,8 @@ function termNew(hostId, path) {
   termBuild();
   const el = document.createElement('div');
   el.className = 'tm-term';
-  $('.tm-body', TERM.el).appendChild(el);
+  const win = S.desk ? DT.termWin() : null;
+  (win ? $('.dt-tbody', win) : $('.tm-body', TERM.el)).appendChild(el);
   const term = new Terminal({
     fontSize: termFont(),
     fontFamily: '"DejaVu Sans Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace',
@@ -4880,6 +4926,7 @@ function termNew(hostId, path) {
   const n = TERM.sessions.filter((x) => x.host === hostId).length;
   const s = { host: hostId, path, term, fit, el, alive: false, title: h.name + (n ? ` (${n + 1})` : '') };
   TERM.sessions.push(s);
+  if (win) DT.termLink(s, win);
 
   term.attachCustomKeyEventHandler((ev) => {
     if (ev.type !== 'keydown') return true;
@@ -4908,6 +4955,7 @@ function termNew(hostId, path) {
 // Knopf „Terminal“: ein-/ausblenden oder erste Sitzung öffnen.
 function termOpen() {
   const p = AP();
+  if (S.desk) { DT.newTerm(); return; }
   if (TERM.el && !TERM.el.hidden && TERM.sessions.length) { termShow(false); return; }
   if (TERM.sessions.length) { termShow(true); return; }
   if (p && p.host && !isRc(p.host)) termNew(p.host, p.path);
@@ -4923,7 +4971,7 @@ function termOpen() {
 function exMax(on = !document.body.classList.contains('ex-max')) {
   document.body.classList.toggle('ex-max', on);
   document.querySelectorAll('.pane .b-max').forEach((b) => {
-    b.innerHTML = svg(on ? 'fsexit' : 'fullscreen');
+    b.innerHTML = svg(on ? 'winrest' : 'winmax');
     b.title = on ? t('Normale Ansicht') : t('Nur den Datei-Explorer zeigen (maximieren)');
   });
   termFit();
@@ -5098,11 +5146,13 @@ function dragWin(el, head, skip, ok, done) {
     const sx = e.clientX - el.offsetLeft, sy = e.clientY - el.offsetTop;
     document.body.classList.add('win-drag');     // Vorschau-Rahmen (iframe) soll die Maus nicht schlucken
     const mv = (ev) => {
+      if (S.desk) DT.dragMove(el, ev);
       el.style.left = Math.max(-el.offsetWidth + 60, Math.min(innerWidth - 60, ev.clientX - sx)) + 'px';
-      el.style.top = Math.max(0, Math.min(innerHeight - 30, ev.clientY - sy)) + 'px';
+      el.style.top = Math.max(0, Math.min(innerHeight - (S.desk ? DT.panelH() : 0) - 30, ev.clientY - sy)) + 'px';
     };
-    const up = () => {
+    const up = (ev) => {
       document.body.classList.remove('win-drag');
+      if (S.desk) DT.dragEnd(el, ev);
       ['pointerup', 'pointercancel'].forEach((n) => removeEventListener(n, up));
       removeEventListener('pointermove', mv);
       if (done) done();
@@ -5111,35 +5161,42 @@ function dragWin(el, head, skip, ok, done) {
     ['pointerup', 'pointercancel'].forEach((n) => addEventListener(n, up));
   });
 }
-function floatWin({ title, icon, body, cls = '', w = 420, onClose }) {
+// head = zusätzliche Bedienelemente in der Kopfleiste; esc: false = Esc schließt nicht.
+function floatWin({ title, icon, body, cls = '', w = 420, onClose, head = '', esc: escClose = true }) {
   const root = floatRoot();
   const el = document.createElement('div');
   el.className = 'fw ' + cls;
   el.style.width = `calc(${w} * var(--u))`;
-  el.innerHTML = `<div class="fw-head">${icon ? svg(icon) : ''}<span class="fw-title">${esc(title)}</span><button class="fw-x" title="${t('Schließen')}">${svg('close')}</button></div><div class="fw-body">${body}</div>`;
+  el.innerHTML = `<div class="fw-head">${icon ? svg(icon) : ''}<span class="fw-title">${esc(title)}</span>${head}${winBtns()}</div><div class="fw-body">${body}</div>`;
   root.appendChild(el);
   const off = (FW.n++ % 8) * 28;
   const r0 = el.getBoundingClientRect();
   el.style.left = Math.max(4, Math.min(innerWidth - r0.width - 8, innerWidth / 2 - r0.width / 2 + off)) + 'px';
   el.style.top = Math.max(4, Math.min(innerHeight - r0.height - 8, innerHeight / 2 - r0.height / 2 - 60 + off)) + 'px';
-  const front = () => { el.style.zIndex = ++FW.z; };
-  front();
-  el.addEventListener('pointerdown', front, true);
-  dragWin(el, $('.fw-head', el), '.fw-x');
+  areaFront(el);
+  el.tabIndex = -1;         // Klick ins Fenster gibt ihm den Tastaturfokus (Esc, Alt+M)
+  el.addEventListener('pointerdown', () => areaFront(el), true);
+  dragWin(el, $('.fw-head', el), 'button, select, input', () => !el.classList.contains('fs-on'));
   let closing = false;
   const close = async (how = 'x') => {
     if (closing) return;
     closing = true;
     try { if (onClose && (await onClose(el, how)) === false) { closing = false; return; } } catch (e) { closing = false; toast(e.message, 'err'); return; }
+    if (el.classList.contains('fs-on')) fsToggle(el, null, false);
+    miniDrop(el);
     el.remove();
   };
-  $('.fw-x', el).onclick = () => close('x');
-  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close('x'); } });
+  $('.wb[data-a=close]', el).onclick = () => close('x');
+  $('.wb[data-a=fs]', el).onclick = () => fsToggle(el, null);
+  $('.wb[data-a=min]', el).onclick = () => miniAdd(el, $('.fw-title', el).textContent, icon || 'winmax', '', () => el.focus());
+  if (escClose) el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close('x'); } });
+  el._close = close;
   return { el, close };
 }
 
 // Rechner der „aktuellen SSH-Verbindung“: sichtbares Terminal, sonst das aktive Datei-Fenster.
 function currentSshHost() {
+  if (S.desk) return DT.host();
   if (TERM.active && TERM.el && !TERM.el.hidden && hostById(TERM.active.host)) return TERM.active.host;
   const p = AP();
   return p && p.host && !isRc(p.host) ? p.host : (S.hosts[0] && S.hosts[0].id) || '';
@@ -5665,7 +5722,7 @@ function netWin() {
 // Hintergrund-Auftrag über die SSH-Verbindung des aktiven Datei-Fensters (/api/scripts/run).
 function installTarget() {
   const s = TERM.active;
-  if (s && s.alive && TERM.el && !TERM.el.hidden && hostById(s.host)) return { term: s, host: hostById(s.host) };
+  if (s && s.alive && (S.desk ? !s.win.hidden : TERM.el && !TERM.el.hidden) && hostById(s.host)) return { term: s, host: hostById(s.host) };
   const p = AP(), h = p && p.host && !isRc(p.host) ? hostById(p.host) : null;
   return h ? { host: h } : null;
 }
@@ -5705,7 +5762,7 @@ function scriptOutWin(jid, label) {
 }
 async function installWin() {
   const open = $('.fw-inst');
-  if (open) { open.style.zIndex = ++FW.z; return; }
+  if (open) { winRaise(open); return; }
   let saved;
   try { saved = (await api('scripts')).scripts; } catch (e) { toast(e.message, 'err'); return; }
   if ($('.fw-inst')) return;   // Doppelklick: inzwischen schon offen
@@ -5812,6 +5869,10 @@ async function init() {
   }
   if (!S.hosts.length) configDialog('new');
   else if (!S.panes[0].host) S.panes[0].setHost(S.hosts[0].id);
+  if (startDesk()) {                          // Config → Allgemein, sonst wie zuletzt im virtuellen Desktop gearbeitet
+    if ((LS.get('dtWins', null) || []).some((g) => isRc(g.host))) await rcReady;
+    DT.enter();
+  }
   pollJobs();
   pvePoll();
   dsLoad();

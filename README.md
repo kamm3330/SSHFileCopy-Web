@@ -41,6 +41,9 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **Kopieren im Hintergrund**, **Proxmox-Backup** ausgeschalteter VMs, **Systeminfo** je Rechner und
   **NET**: Geräte im Netzwerk mit DNS-Namen, MAC-Adresse, Hersteller und offenen Ports;
   **Install**: fünf gespeicherte Bash-Skripte mit RUN-Knopf (im offenen Terminal oder im Hintergrund); Alt+E = Editor, Alt+N = Notizen
+- **Virtueller Desktop**: Arbeitsfläche im Browser mit Symbolen, Startmenü, Taskleiste, vier Arbeitsflächen und
+  frei verschiebbaren Fenstern für Dateien, Terminals, Editor usw. – ohne Installation auf den Rechnern; mit Browser, Bildbetrachter, PDF-Anzeige und
+  Mediaplayer (auf dem Server optional `chromium` und `ffmpeg`)
 - **Alias**: in der Config festgelegte Alias gelten in jedem SSH-Terminal (nur für die Sitzung)
 - **Rechtschreibprüfung** in Editor und Notizen (hunspell/aspell, Sprache in der Config), **HTML-Vorschau**
   im Editor, Editor/Notizen **minimieren** (Alt+M), **Belegung** der Ordner als Ringdiagramm (wie Baobab),
@@ -148,6 +151,8 @@ Daten liegen in `~/.local/share/sshfilecopy`, **QUIT** beendet das Programm. Ohn
 | `web/i18n.js` | englische Übersetzungen – Texte im Code stehen auf Deutsch in `t('…')` |
 | `web/style.css` | Aussehen (dunkles Design) |
 | `web/theme-light.css` | helles Design – **erzeugt** von `tools/make_light_theme.py` |
+| `web/deskapps.js` | Browser, Bildbetrachter, PDF, Mediaplayer |
+| `web/desktop.js`, `web/desktop.css` | Virtueller Desktop |
 | `web/vendor/` | xterm.js (MIT-Lizenz) |
 | `tools/` | Generator für das helle Design + Handkorrekturen (`light-extra.css`) |
 | `deploy/` | Installationsskript, systemd-Dienst, nginx-Konfiguration, Docker-Export |
@@ -196,6 +201,9 @@ shut down VMs.
   opens it (also on another host); rename, copy, delete in the config
 - **Editor**: run Python/shell scripts with **F5** (Shift+F5 stops), Ctrl+O open, recent files,
   save as, print, full screen
+- **Virtual desktop**: workspace in the browser with icons, start menu, taskbar, four workspaces and movable windows
+  for files, terminals, editor etc. – nothing to install on the hosts; with browser, image viewer, PDF viewer and
+  media player (optional on the server: `chromium` and `ffmpeg`)
 - **Aliases**: aliases defined in the config apply in every SSH terminal (session only)
 - **Spell check** in editor and notes (hunspell/aspell, language in the config), **HTML preview** in the
   editor, **minimise** editor/notes (Alt+M), folder **disk usage** as a ring chart (like Baobab),

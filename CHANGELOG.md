@@ -1,5 +1,13 @@
 # Änderungen / Changelog
 
+## 1.12 – 2026-12-27
+- Virtueller Desktop (Knopf „Desktop“): die ganze Oberfläche als Arbeitsfläche im Browser, ohne Installation auf den Rechnern. Symbole für Rechner, Favoriten und Links, Startmenü mit Suche, Taskleiste, vier Arbeitsflächen, Hintergrundbilder; beliebig viele Dateifenster (mit eigener Werkzeugleiste und Seitenleiste) und Terminals, dazu Editor, Notizen und alle anderen Werkzeuge als Fenster. Fenster an allen Kanten ziehbar, Andocken am Bildschirmrand, Zoom skaliert den ganzen Desktop. Offene Dateifenster sind nach dem Neuladen wieder da
+- Desktop: Browser-Fenster mit Tabs (Chromium läuft auf dem Server, zeigt jede Seite); Bilder, PDFs, Videos und Musik öffnen per Doppelklick in eigenen Fenstern – Bildbetrachter mit Zoom und Blättern, PDF-Anzeige, Mediaplayer mit Tonspuren und Untertiteln (MKV, AVI, TS … über ffmpeg auf dem Server); eigenes Hintergrundbild hochladen
+- Config → Allgemein → „Beim Start öffnen“: Virtueller Desktop, klassische Ansicht oder wie zuletzt
+- Dateien lassen sich in Teilen abrufen (Range): Spulen in Videos, schnellere PDF-Anzeige
+- Einheitliche Fensterknöpfe Minimieren, Maximieren, Schließen, immer rechts oben – in Editor, Notizen, Terminal und allen kleinen Fenstern (diese lassen sich jetzt auch minimieren und maximieren)
+- Neue Fenster öffnen sich immer im Vordergrund; bisher lag der Editor hinter offenen Notizen. Alt+E/Alt+N holen ein verdecktes Fenster nach vorn, statt das andere zu schließen
+
 ## 1.11 – 2026-12-26
 - Linke Spalte (Rechner, Links) und Werkzeugleiste lassen sich einzeln nach links ein- und ausklappen, alles andere rückt nach; der Zustand wird je Browser gemerkt
 - Werkzeugleiste reicht bis ganz nach oben; Drop Save/Proxmox, rclone und Favoriten beginnen rechts daneben. Editor und Notizen enden links an der Werkzeugleiste

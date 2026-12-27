@@ -700,8 +700,6 @@ body.tb-notext #toolbar .fsz span { display: none; }
 .ed-bg.fs-on, .nt-bg.fs-on, .tm-bg.fs-on { padding: 0; }
 .nt-bg.fs-on .nt { border-radius: 0; border: 0; }
 .ed-bg.fs-on .ed, .tm-bg.fs-on .tm { border-top: 0; }
-.nt-head .nt-fs { padding: calc(4 * var(--u)) calc(8 * var(--u)); display: grid; place-items: center; }
-.nt-head .nt-fs svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); fill: currentColor; }
 
 /* Editor: Skript-Ausgabe unten */
 .ed-runbox { display: flex; }
@@ -830,9 +828,6 @@ body.tb-2col:not(.tb-notext) #toolbar .ibtn span { font-size: calc(9.5 * var(--u
 .fw-head { display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(5 * var(--u)) calc(6 * var(--u)) calc(5 * var(--u)) calc(12 * var(--u)); background: #272b33; border-bottom: 1px solid #343944; cursor: move; user-select: none; touch-action: none; }
 .fw-head > svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); fill: #79a7ff; flex: none; }
 .fw-title { flex: 1; font-size: calc(13.5 * var(--u)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fw-x { background: none; border: 0; color: #8b929c; cursor: pointer; width: calc(28 * var(--u)); height: calc(28 * var(--u)); border-radius: calc(6 * var(--u)); display: grid; place-items: center; padding: 0; }
-.fw-x svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); fill: currentColor; }
-.fw-x:hover { background: #4a2228; color: #ffb3bb; }
 .fw-body { flex: 1; display: flex; flex-direction: column; gap: calc(8 * var(--u)); padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(12 * var(--u)); overflow: auto; min-height: 0; font-size: calc(13 * var(--u)); }
 .fw-row { display: flex; align-items: center; gap: calc(8 * var(--u)); }
 .fw-row label, .fw-lab span { color: #8b929c; font-size: calc(12.5 * var(--u)); white-space: nowrap; }
@@ -1049,3 +1044,52 @@ body.sb-off #sbGrip, body.tb-off #tbGrip { width: calc(18 * var(--u)); }
 body.sb-off #sbGrip span, body.tb-off #tbGrip span { display: block; }
 #pvebar #minibar:not([hidden]) { flex-direction: row; margin: 0; padding: 0; border: 0; }
 #pvebar #minibar .mini-item { width: auto; max-width: calc(200 * var(--u)); padding: calc(4 * var(--u)) calc(10 * var(--u)); border-left: 0; border-radius: calc(6 * var(--u)); }
+
+/* ---------- Fensterknöpfe (Minimieren, Maximieren, Schließen): überall gleich, immer ganz rechts ---------- */
+.wbs { display: flex; flex: none; align-items: center; gap: calc(2 * var(--u)); margin-left: calc(6 * var(--u)); }
+.wb { width: calc(30 * var(--u)); height: calc(26 * var(--u)); padding: 0; border: 0; border-radius: calc(5 * var(--u)); background: none; color: #aeb6c0; cursor: pointer; display: grid; place-items: center; flex: none; }
+.wb svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); fill: currentColor; }
+.wb:hover { background: #3a414b; color: #ffffff; }
+.wb-x:hover { background: #c42b3a; color: #ffffff; }
+.pane-head .b-max svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
+
+/* ---- Stapelung: angedockter Editor/Notizen über schwebenden Fenstern, solange sie zuletzt geöffnet wurden */
+#areaRoot { isolation: isolate; }
+body.area-front #areaRoot { z-index: 63; }
+.fw[hidden] { display: none; }
+.fw:focus { outline: none; }
+.fw.fs-on { position: fixed; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; max-width: none; max-height: none; border: 0; border-radius: 0; resize: none; }
+.fw.fs-on .fw-head { cursor: default; }
+
+/* ---- Dateifenster und Terminals des virtuellen Desktops (Arbeitsfläche, Taskleiste und Menü: desktop.css) */
+.fw-files { min-width: calc(420 * var(--u)); min-height: calc(260 * var(--u)); }
+.fw-files .fw-body, .fw-term .fw-body { padding: 0; gap: 0; overflow: hidden; }
+.df-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(1 * var(--u)); padding: calc(3 * var(--u)) calc(8 * var(--u)); background: #1d2025; border-bottom: 1px solid #2b2f36; flex: none; }
+.df-tools button { width: calc(30 * var(--u)); height: calc(28 * var(--u)); padding: 0; border: 0; background: none; border-radius: calc(5 * var(--u)); color: #dfe3e8; cursor: pointer; display: grid; place-items: center; }
+.df-tools button svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); fill: currentColor; }
+.df-tools button:hover:not(:disabled) { background: #2f353e; }
+.df-tools button:disabled { color: #545b65; cursor: default; }
+.df-tools button.on { color: #79a7ff; }
+.df-tools i { width: 1px; height: calc(18 * var(--u)); background: #3a404b; margin: 0 calc(5 * var(--u)); }
+.df-main { flex: 1; display: flex; min-height: 0; }
+.df-side { flex: none; width: calc(158 * var(--u)); overflow-y: auto; background: #15171b; border-right: 1px solid #2b2f36; padding: calc(4 * var(--u)) 0; }
+.df-side h5 { margin: calc(8 * var(--u)) calc(12 * var(--u)) calc(3 * var(--u)); font-size: calc(10.5 * var(--u)); letter-spacing: .1em; text-transform: uppercase; color: #7d8692; font-weight: 600; }
+.df-side button { display: flex; align-items: center; gap: calc(8 * var(--u)); width: 100%; padding: calc(5 * var(--u)) calc(12 * var(--u)); border: 0; background: none; text-align: left; font-size: calc(13 * var(--u)); color: #dfe3e8; cursor: pointer; }
+.df-side button svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: #79a7ff; flex: none; }
+.df-side button.fav svg { fill: #ffd60a; }
+.df-side button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.df-side button:hover, .df-side button.over { background: #262a31; }
+.df-side button.on { background: #1f3350; }
+.df-side button.off { opacity: .5; }
+.df-pane { flex: 1; min-width: 0; display: flex; }
+.df-pane > .pane { flex: 1; min-width: 0; border: 0; border-radius: 0; margin: 0; }
+.fw-files .b-max { display: none; }
+.df-foot { flex: none; display: flex; justify-content: space-between; gap: calc(12 * var(--u)); padding: calc(3 * var(--u)) calc(12 * var(--u)); background: #1d2025; border-top: 1px solid #2b2f36; font-size: calc(12 * var(--u)); color: #aeb6c0; white-space: nowrap; overflow: hidden; }
+.df-foot span { overflow: hidden; text-overflow: ellipsis; }
+.fw-term { min-height: calc(180 * var(--u)); }
+.dt-tbody { flex: 1; position: relative; min-height: 0; padding: calc(4 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u)) calc(8 * var(--u)); background: var(--tm-bgc, #000000); }
+.fw-pve .fw-body #pveInner { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--u)); }
+/* Dateifenster: kompaktere Zeilen als in der klassischen Ansicht */
+.fw-files .pane-head { padding-top: calc(6 * var(--u)); padding-bottom: calc(4 * var(--u)); }
+.fw-files .pathbox, .fw-files .filterbox { height: calc(32 * var(--u)); padding-top: 0; padding-bottom: 0; font-size: calc(13.5 * var(--u)); }
+.fw-files .pane:not(.grid) .row { min-height: 0; height: auto; padding-top: calc(4 * var(--u)); padding-bottom: calc(4 * var(--u)); margin-top: 0; margin-bottom: 1px; border-radius: calc(4 * var(--u)); }

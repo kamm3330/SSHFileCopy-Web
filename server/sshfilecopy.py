@@ -39,6 +39,7 @@ Sicherheit: Jede ändernde Anfrage muss die Kopfzeile "X-SFC: 1" tragen (Schutz 
 fremde Webseiten können sie nicht setzen). Ist ein Zugangspasswort gesetzt, braucht jede
 /api/-Anfrage außer /api/auth/* eine angemeldete Sitzung.
 """
+import base64
 import hashlib
 import hmac
 import html
@@ -268,6 +269,14 @@ EN = {
     "Host nicht gefunden": "Host not found",
     "Anmeldung erforderlich": "Login required",
     "Ungültige Anfrage": "Invalid request",
+    "ffmpeg fehlt auf dem Server": "ffmpeg is missing on the server",
+    "Datei lässt sich nicht abspielen": "The file cannot be played",
+    "Bild ist zu groß (höchstens 30 MB)": "Picture is too large (30 MB at most)",
+    "Bitte ein Bild wählen (png, jpg, webp …)": "Please choose a picture (png, jpg, webp …)",
+    "Zu viele offene Tabs": "Too many open tabs",
+    "Tab gibt es nicht mehr": "The tab no longer exists",
+    "Nur http- und https-Adressen": "Only http and https addresses",
+    "Chromium fehlt auf dem Server": "Chromium is missing on the server",
     "Falsches Passwort": "Wrong password",
     "Anmeldung fehlgeschlagen": "Authentication failed",
     "Keine Berechtigung": "Permission denied",
@@ -900,11 +909,11 @@ def _drain_stderr(ch):
 
 
 class RcReader:
-    """Datei lesen über "rclone cat" (Datenstrom aus einem SSH-Kanal)."""
-    def __init__(self, fs, path):
+    """Datei lesen über "rclone cat" (Datenstrom aus einem SSH-Kanal); opts z. B. "--offset 100 --count 50"."""
+    def __init__(self, fs, path, opts=""):
         self.path = path
         self.ch = fs.rc.base.open_channel()
-        self.ch.exec_command(wrap(fs.rc.cmd("cat " + fs.rc.spec(path))))
+        self.ch.exec_command(wrap(fs.rc.cmd(f"cat {opts} " + fs.rc.spec(path))))
         self.buf = b""
         self.started = False
         self.eof = False
@@ -1837,6 +1846,43 @@ def find():
     return jsonify(results=res)
 
 
+def range_response(sftp, hid, path, size):
+    """Teil einer Datei ausliefern (Kopfzeile Range) – zum Spulen in Videos und für PDF-Anzeigen."""
+    import mimetypes
+    mt = mimetypes.guess_type(path)[0] or "application/octet-stream"
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("Range", "").strip())
+    start, end = 0, size - 1
+    if m and m[1]:
+        start, end = int(m[1]), min(int(m[2] or size - 1), size - 1)
+    elif m and m[2]:
+        start = max(0, size - int(m[2]))
+    if start > end:
+        sftp.close()
+        return Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+
+    def gen():
+        """Fensterweise lesen: springt der Browser weiter, wird nichts unnötig übertragen."""
+        f = RcReader(sftp, path, f"--offset {start} --count {end - start + 1}") if is_rc(hid) else sftp.open(path, "rb")
+        try:
+            pos, win = start, 256 * 1024
+            while pos <= end:
+                n = min(win, end - pos + 1)
+                if is_rc(hid):
+                    data = f.read(n)
+                else:
+                    data = b"".join(f.readv([(pos + i, min(32768, n - i)) for i in range(0, n, 32768)]))
+                if not data:
+                    break
+                yield data
+                pos += len(data)
+                win = min(win * 2, 4 * 1024 * 1024)
+        finally:
+            f.close()
+            sftp.close()
+    return Response(stream_with_context(gen()), status=206, mimetype=mt, headers={
+        "Content-Length": str(end - start + 1), "Content-Range": f"bytes {start}-{end}/{size}", "Accept-Ranges": "bytes"})
+
+
 @app.get("/api/download")
 def download():
     """Datei herunterladen (gestreamt); Ordner werden als .tar.gz gepackt."""
@@ -1879,6 +1925,8 @@ def download():
         return Response(stream_with_context(gen_tar()), mimetype="application/gzip", headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}"})
 
+    if request.headers.get("Range"):
+        return range_response(sftp, hid, path, a.st_size)
     f = sftp.open(path, "rb")
     f.prefetch(a.st_size)
 
@@ -1897,7 +1945,7 @@ def download():
     import mimetypes
     mt = mimetypes.guess_type(name)[0] or "application/octet-stream"
     return Response(stream_with_context(gen()), mimetype=mt, headers={
-        "Content-Length": str(a.st_size),
+        "Content-Length": str(a.st_size), "Accept-Ranges": "bytes",
         "Content-Disposition": f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name)}"})
 
 
@@ -4113,14 +4161,19 @@ def app_exit_when_idle():
 # --- Terminal (WebSocket <-> SSH-Shell mit PTY)
 RUNNERS = {"py": "python3 -u", "sh": "bash"}   # Editor: Skript starten (F5)
 
-@app.route("/api/term", websocket=True)
-def term():
-    """Terminal: WebSocket ↔ SSH-Shell mit PTY. Nachrichten vom Browser: {"t":"i","d":…} = Eingabe, {"t":"r","c":…,"r":…} = Größe."""
-    import simple_websocket
+def ws_origin():
+    """WebSockets nur von der eigenen Seite annehmen."""
     origin = request.headers.get("Origin", "")
     host_hdr = request.headers.get("X-Forwarded-Host") or request.headers.get("Host", "")
     if origin and origin.split("://", 1)[-1] != host_hdr:
         abort(403, "Fremder Ursprung")
+
+
+@app.route("/api/term", websocket=True)
+def term():
+    """Terminal: WebSocket ↔ SSH-Shell mit PTY. Nachrichten vom Browser: {"t":"i","d":…} = Eingabe, {"t":"r","c":…,"r":…} = Größe."""
+    import simple_websocket
+    ws_origin()
     hid = request.args["host"]
     cols = int(request.args.get("cols", 100))
     rows = int(request.args.get("rows", 30))
@@ -4640,6 +4693,590 @@ def config_import():
         _rc_cache.update(key=None, t=0, remotes=None)
         _rc_about.clear()
     return jsonify(ok=True, backup=name, browser=data.get("browser") if d.get("browser") else None)
+
+
+# --- Videos und Musik: ffprobe/ffmpeg auf dem Server, der die Oberfläche ausliefert.
+# ffmpeg liest die Datei über eine interne Adresse mit kurzlebigem Kennwort (mit Range, also spulbar).
+_raw_tokens = {}
+
+
+@app.get("/api/pv/raw/<tok>")
+def media_raw(tok):
+    """Datei für ffmpeg (nur mit gültigem Kennwort)."""
+    t = _raw_tokens.get(tok)
+    if not t or t["exp"] < time.time():
+        abort(404)
+    sftp = conn(t["host"]).sftp()
+    return range_response(sftp, t["host"], t["path"], sftp.stat(t["path"]).st_size)
+
+
+def media_url(hid, path):
+    """Interne Adresse einer Datei für ffmpeg."""
+    now = time.time()
+    for k in [k for k, v in list(_raw_tokens.items()) if v["exp"] < now]:
+        _raw_tokens.pop(k, None)
+    tok = secrets.token_urlsafe(24)
+    _raw_tokens[tok] = {"host": hid, "path": path, "exp": now + 12 * 3600}
+    ip = "127.0.0.1" if LISTEN in ("", "0.0.0.0", "::", "localhost") else LISTEN
+    return f"http://{'[' + ip + ']' if ':' in ip else ip}:{PORT}/api/pv/raw/{tok}"
+
+
+# Nur http: eine präparierte Datei (z. B. eine Abspielliste) darf ffmpeg keine Dateien des Servers öffnen lassen
+FF_IN = ["-protocol_whitelist", "http,tcp"]
+
+
+@app.get("/api/media/info")
+def media_info():
+    """Dauer, Bild- und Tonspuren einer Datei."""
+    if not (shutil.which("ffprobe") and shutil.which("ffmpeg")):
+        return jsonify(ok=False)
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", *FF_IN, "-show_format", "-show_streams", "-of", "json",
+                            media_url(request.args["host"], request.args["path"])], capture_output=True, timeout=40)
+        d = json.loads(r.stdout or b"{}")
+    except (subprocess.TimeoutExpired, ValueError):
+        d = {}
+    v = a = None
+    au = []
+    for x in d.get("streams", []):
+        if x.get("codec_type") == "video" and not v and not (x.get("disposition") or {}).get("attached_pic"):
+            v = {"codec": x.get("codec_name"), "w": x.get("width"), "h": x.get("height"), "pix": x.get("pix_fmt"), "field": x.get("field_order")}
+        elif x.get("codec_type") == "audio":
+            g = x.get("tags") or {}
+            au.append({"codec": x.get("codec_name"), "ch": x.get("channels"), "lang": g.get("language", ""), "title": g.get("title", "")})
+    f = d.get("format") or {}
+    return jsonify(ok=bool(v or au), dur=float(f.get("duration") or 0), start=float(f.get("start_time") or 0), fmt=f.get("format_name", ""), v=v, a=au)
+
+
+@app.get("/api/media/key")
+def media_key():
+    """Schlüsselbild an oder vor Sekunde t: nur dort kann das Bild unverändert beginnen."""
+    q = request.args
+    t, start = max(0.0, float(q.get("t", 0))), float(q.get("start", 0))
+    key = None
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", *FF_IN, "-select_streams", "V:0", "-read_intervals", f"{t + start:.3f}%+#1",
+                            "-show_entries", "packet=pts_time", "-of", "csv=p=0", media_url(q["host"], q["path"])], capture_output=True, timeout=20)
+        key = max(0.0, float(r.stdout.decode().split(",")[0].split()[0]) - start)
+    except (subprocess.TimeoutExpired, ValueError, IndexError):
+        pass
+    return jsonify(t=key)
+
+
+@app.get("/api/media/stream")
+def media_stream():
+    """Datei ab Sekunde t als MP4 streamen; Bild unverändert (v=copy) oder als H.264 umgerechnet."""
+    if not shutil.which("ffmpeg"):
+        abort(400, "ffmpeg fehlt auf dem Server")
+    q = request.args
+    t = max(0.0, float(q.get("t", 0)))
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", *FF_IN, "-ss", f"{t:.3f}", "-i", media_url(q["host"], q["path"]),
+           "-map", "0:V:0?", "-map", f"0:a:{int(q.get('a', 0))}?", "-sn", "-dn"]
+    if q.get("v") == "copy":
+        cmd += ["-c:v", "copy"]
+    else:
+        cmd += ["-c:v", "libx264", "-preset", "superfast", "-crf", "22", "-pix_fmt", "yuv420p", "-g", "100",
+                "-vf", "yadif=deint=interlaced,scale='trunc(min(1920,iw)/2)*2':-2"]
+    cmd += ["-c:a", "aac", "-ac", "2", "-b:a", "160k", "-avoid_negative_ts", "make_zero", "-max_muxing_queue_size", "4096",
+            "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "1000000", "-f", "mp4", "pipe:1"]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    first = p.stdout.read1(65536)
+    if not first:
+        p.kill()
+        p.wait()
+        abort(415, "Datei lässt sich nicht abspielen")
+
+    def gen():
+        """Ausgabe weiterreichen; beim Schließen oder Spulen endet ffmpeg."""
+        try:
+            b = first
+            while b:
+                yield b
+                b = p.stdout.read1(65536)
+        finally:
+            p.kill()
+            p.stdout.close()
+            p.wait()
+    return Response(gen(), mimetype="video/mp4", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+# --- Hintergrundbilder des virtuellen Desktops (vom eigenen PC hochgeladen)
+WALL_DIR = os.path.join(DATA_DIR, "wallpapers")
+WALL_MAX = 30 * 1024 * 1024
+
+
+def wall_type(b):
+    """Bildformat am Dateianfang erkennen (None = kein erlaubtes Bild)."""
+    if b[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+@app.get("/api/wallpapers")
+def walls_list():
+    """Hochgeladene Hintergrundbilder, neueste zuerst."""
+    try:
+        fs = [f for f in os.listdir(WALL_DIR) if re.fullmatch(r"[0-9a-f]{12}\.(jpg|png|webp)", f)]
+    except FileNotFoundError:
+        fs = []
+    fs.sort(key=lambda f: os.path.getmtime(os.path.join(WALL_DIR, f)), reverse=True)
+    return jsonify(files=fs)
+
+
+@app.put("/api/wallpapers")
+def walls_add():
+    """Bild hochladen (Rumpf = Bilddatei)."""
+    if (request.content_length or 0) > WALL_MAX:
+        abort(413, "Bild ist zu groß (höchstens 30 MB)")
+    data = request.stream.read(WALL_MAX + 1)
+    ext = wall_type(data)
+    if len(data) > WALL_MAX:
+        abort(413, "Bild ist zu groß (höchstens 30 MB)")
+    if not ext:
+        abort(400, "Bitte ein Bild wählen (png, jpg, webp …)")
+    os.makedirs(WALL_DIR, mode=0o700, exist_ok=True)
+    name = f"{secrets.token_hex(6)}.{ext}"
+    with open(os.path.join(WALL_DIR, name), "wb") as f:
+        f.write(data)
+    return jsonify(ok=True, file=name)
+
+
+@app.route("/api/wallpapers/<name>", methods=["GET", "DELETE"])
+def walls_file(name):
+    """Bild ausliefern bzw. löschen."""
+    p = os.path.join(WALL_DIR, name)
+    if not re.fullmatch(r"[0-9a-f]{12}\.(jpg|png|webp)", name) or not os.path.isfile(p):
+        abort(404)
+    if request.method == "DELETE":
+        os.remove(p)
+        return jsonify(ok=True)
+    from flask import send_file
+    return send_file(p, max_age=31536000)
+
+
+# --- Browser des virtuellen Desktops: Chromium läuft ohne Bildschirm auf diesem Server, die Oberfläche
+# bekommt das Bild und schickt Maus und Tastatur. Gesteuert wird über eine Pipe (DevTools-Protokoll),
+# es gibt also keinen offenen Port. Aufgerufen werden nur http- und https-Adressen (kein file://).
+CHROME_DIR = os.path.join(DATA_DIR, "browser")
+CHROME_IDLE = 180           # Sekunden ohne Tab, dann wird Chromium beendet
+CHROME_TABS = 16
+CHROME_JS = r"""(() => {
+  // Auswahllisten zeichnet Chromium ohne Bildschirm nicht: Einträge an die Oberfläche melden
+  addEventListener('mousedown', (e) => {
+    const s = e.target.closest && e.target.closest('select');
+    if (!s || s.multiple || s.size > 1 || s.disabled || e.button) return;
+    e.preventDefault(); s.focus(); globalThis.sfcSel = s;
+    sfcSelect(JSON.stringify({ i: s.selectedIndex, o: [...s.options].slice(0, 400).map((o) => [o.text.slice(0, 200), o.disabled]) }));
+  }, true);
+  // Seitentitel melden (die Ereignisse des DevTools-Protokolls lassen spätere Änderungen aus)
+  let last = null;
+  if (top === self) setInterval(() => { if (document.title !== last) sfcSelect(JSON.stringify({ t: last = document.title })); }, 400);
+})()"""
+
+
+def chrome_bin():
+    """Pfad von Chromium/Chrome auf dem Server oder None."""
+    return next((b for b in map(shutil.which, filter(None, [
+        os.environ.get("SFC_CHROMIUM"), "chromium", "chromium-browser", "google-chrome-stable", "google-chrome"])) if b), None)
+
+
+class Chrome:
+    """Der eine Chromium-Prozess; Befehle und Ereignisse laufen als JSON (mit Nullbyte getrennt) über zwei Pipes."""
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.wlock = threading.Lock()
+        self.proc = None
+        self.n = 0
+        self.wait = {}
+        self.tabs = {}          # targetId → ChromeTab
+        self.popups = set()     # von Seiten geöffnete Tabs, die noch kein Fenster haben
+        self.downloads = {}
+        self.idle = None
+
+    def ensure(self):
+        """Chromium starten, falls er nicht läuft."""
+        with self.lock:
+            if self.idle:
+                self.idle.cancel()
+                self.idle = None
+            if self.proc and self.proc.poll() is None:
+                return
+            os.makedirs(os.path.join(CHROME_DIR, "dl"), mode=0o700, exist_ok=True)
+            for f in os.listdir(CHROME_DIR):
+                if f.startswith("Singleton"):       # Sperre eines früheren Laufs
+                    os.remove(os.path.join(CHROME_DIR, f))
+            r1, w1 = os.pipe()
+            r2, w2 = os.pipe()
+            # Chromium erwartet die Pipes als Deskriptor 3 und 4; ein kleiner Zwischenschritt legt sie dorthin
+            fds = ("import fcntl,os,sys;a,b=(fcntl.fcntl(int(x),fcntl.F_DUPFD,20) for x in sys.argv[1:3]);"
+                   "os.dup2(a,3);os.dup2(b,4);os.closerange(5,64);os.execv(sys.argv[3],sys.argv[3:])")
+            self.proc = subprocess.Popen(
+                [sys.executable, "-I", "-c", fds, str(r1), str(w2), chrome_bin(), "--headless=new", "--remote-debugging-pipe",
+                 "--user-data-dir=" + CHROME_DIR, "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+                 "--disable-sync", "--password-store=basic", "--mute-audio", "about:blank"],
+                pass_fds=(r1, w2), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            os.close(r1)
+            os.close(w2)
+            self.w = w1
+            self.wait, self.tabs, self.popups = {}, {}, set()
+            threading.Thread(target=self.reader, args=(r2, w1), daemon=True).start()
+            v = self.call("Browser.getVersion", timeout=25)
+            self.ua = v["userAgent"].replace("Headless", "")
+            self.call("Target.setDiscoverTargets", {"discover": True})
+            self.call("Browser.setDownloadBehavior", {"behavior": "allowAndName", "downloadPath": os.path.join(CHROME_DIR, "dl"), "eventsEnabled": True})
+
+    def reader(self, fd, w):
+        """Antworten und Ereignisse von Chromium verteilen."""
+        buf = b""
+        while True:
+            try:
+                b = os.read(fd, 1 << 20)
+            except OSError:
+                b = b""
+            if not b:
+                break
+            buf += b
+            if b"\0" not in b:
+                continue
+            *msgs, buf = buf.split(b"\0")
+            for m in msgs:
+                try:
+                    self.dispatch(json.loads(m))
+                except Exception as ex:
+                    print("Browser:", repr(ex), file=sys.stderr)
+        os.close(fd)
+        os.close(w)
+        for cb in list(self.wait.values()):
+            cb({"error": {"message": "Browser beendet"}})
+        for t in list(self.tabs.values()):
+            t.send({"end": 1})
+
+    def dispatch(self, d):
+        if "id" in d:
+            cb = self.wait.pop(d["id"], None)
+            if cb:
+                cb(d)
+            return
+        m, p = d.get("method"), d.get("params", {})
+        if d.get("sessionId"):
+            t = next((x for x in list(self.tabs.values()) if x.sid == d["sessionId"]), None)
+            if t:
+                t.event(m, p)
+        elif m == "Target.targetCreated":
+            i = p["targetInfo"]
+            o = self.tabs.get(i.get("openerId"))
+            if i["type"] == "page" and o:
+                self.popups.add(i["targetId"])
+                o.send({"popup": i["targetId"]})
+        elif m == "Target.targetDestroyed":
+            self.popups.discard(p["targetId"])
+            t = self.tabs.pop(p["targetId"], None)
+            if t:
+                t.send({"end": 1})
+        elif m == "Browser.downloadWillBegin":
+            t = self.tabs.get(p.get("frameId")) or max(self.tabs.values(), key=lambda x: x.used, default=None)
+            self.downloads[p["guid"]] = {"name": p.get("suggestedFilename") or "download", "tab": t}
+        elif m == "Browser.downloadProgress" and p["state"] != "inProgress":
+            x = self.downloads.get(p["guid"])
+            if x and x["tab"]:
+                x["tab"].send({"dl": p["guid"] if p["state"] == "completed" else "", "name": x["name"]})
+
+    def post(self, method, params=None, sid=None, cb=None):
+        """Befehl schicken, ohne auf die Antwort zu warten."""
+        with self.wlock:
+            self.n += 1
+            n = self.n
+            if cb:
+                self.wait[n] = cb
+            d = {"id": n, "method": method, "params": params or {}}
+            if sid:
+                d["sessionId"] = sid
+            data = memoryview(json.dumps(d).encode() + b"\0")
+            while data:
+                data = data[os.write(self.w, data):]
+
+    def call(self, method, params=None, sid=None, timeout=15):
+        """Befehl schicken und auf die Antwort warten."""
+        ev, out = threading.Event(), {}
+        self.post(method, params, sid, lambda d: (out.update(d), ev.set()))
+        if not ev.wait(timeout):
+            raise RuntimeError("Browser antwortet nicht")
+        if "error" in out:
+            raise RuntimeError(out["error"].get("message", "?"))
+        return out.get("result", {})
+
+    def release(self):
+        """Nach dem letzten Tab: Chromium nach einer Weile beenden."""
+        with self.lock:
+            if not self.tabs and not self.idle:
+                self.idle = threading.Timer(CHROME_IDLE, self.stop, (True,))
+                self.idle.daemon = True
+                self.idle.start()
+
+    def stop(self, idle=False):
+        with self.lock:
+            self.idle = None
+            if (idle and self.tabs) or not self.proc or self.proc.poll() is not None:
+                return
+            try:
+                self.post("Browser.close")
+                self.proc.wait(10)
+            except (OSError, subprocess.TimeoutExpired):
+                self.proc.kill()
+                self.proc.wait()
+            shutil.rmtree(os.path.join(CHROME_DIR, "dl"), ignore_errors=True)
+            self.downloads.clear()
+
+
+CHROME = Chrome()
+
+
+class ChromeTab:
+    """Ein Tab: verbindet einen WebSocket der Oberfläche mit einer Seite in Chromium."""
+    def __init__(self, ws):
+        import queue
+        self.ws, self.q = ws, queue.Queue()
+        self.sid = self.tid = None
+        self.used = time.time()
+        self.loading = self.cur_t = 0
+        self.dsf, self.last, self.still_t = 1, None, None
+        self.lang = "de-DE,de,en" if (load_cfg().get("lang") or "de") == "de" else "en"
+
+    def send(self, d):
+        self.q.put(d)
+
+    def sender(self):
+        """Nachrichten an die Oberfläche (eigener Faden, damit ein langsamer Empfänger nichts blockiert)."""
+        try:
+            while True:
+                d = self.q.get()
+                if d is None:
+                    return
+                self.ws.send(d if isinstance(d, bytes) else json.dumps(d))
+                if isinstance(d, dict) and d.get("end"):
+                    self.ws.close()
+        except Exception:
+            pass
+
+    def post(self, m, p=None, cb=None):
+        try:
+            CHROME.post(m, p, self.sid, cb)
+        except OSError:
+            self.send({"end": 1})
+
+    def open(self, tid=None):
+        """Neue Seite anlegen oder einen von einer Seite geöffneten Tab übernehmen."""
+        CHROME.ensure()
+        if len(CHROME.tabs) >= CHROME_TABS:
+            raise RuntimeError(tr("Zu viele offene Tabs"))
+        if tid:
+            if tid not in CHROME.popups:
+                raise RuntimeError(tr("Tab gibt es nicht mehr"))
+            CHROME.popups.discard(tid)
+        else:
+            tid = CHROME.call("Target.createTarget", {"url": "about:blank"})["targetId"]
+        self.tid = tid
+        self.sid = CHROME.call("Target.attachToTarget", {"targetId": tid, "flatten": True})["sessionId"]
+        CHROME.tabs[tid] = self
+        for m, p in (("Page.enable", {}), ("Runtime.enable", {}),
+                     ("Emulation.setUserAgentOverride", {"userAgent": CHROME.ua, "acceptLanguage": self.lang}),
+                     ("Runtime.addBinding", {"name": "sfcSelect", "executionContextName": "sfc"}),
+                     ("Page.addScriptToEvaluateOnNewDocument", {"source": CHROME_JS, "worldName": "sfc", "runImmediately": True}),
+                     ("Page.setInterceptFileChooserDialog", {"enabled": True})):
+            self.post(m, p)
+
+    def shut(self):
+        if self.still_t:
+            self.still_t.cancel()
+        self.q.put(None)
+        if self.tid and CHROME.tabs.pop(self.tid, None):
+            try:
+                CHROME.post("Target.closeTarget", {"targetId": self.tid})
+            except OSError:
+                pass
+        CHROME.release()
+
+    def history(self):
+        """Adresse sowie Zurück/Vor an die Oberfläche melden."""
+        def cb(d):
+            r = d.get("result")
+            if r:
+                i, e = r["currentIndex"], r["entries"]
+                self.hist = r
+                self.send({"url": e[i]["url"], "title": e[i]["title"], "back": i > 0 and (i > 1 or e[0]["url"] != "about:blank"), "fwd": i < len(e) - 1})
+        self.post("Page.getNavigationHistory", {}, cb)
+
+    def still(self):
+        """Nach der letzten Änderung ein scharfes Standbild in voller Auflösung nachreichen."""
+        def cb(d):
+            r = d.get("result")
+            if r:
+                self.send(b"\0\0\0\0" + base64.b64decode(r["data"]))
+        self.post("Page.captureScreenshot", {"format": "jpeg", "quality": 92}, cb)
+
+    def event(self, m, p):
+        """Ereignis der Seite (läuft im Lesefaden: hier nie auf Antworten warten)."""
+        if m == "Page.screencastFrame":
+            data = base64.b64decode(p["data"])
+            self.send(int(p["sessionId"]).to_bytes(4, "big") + data)
+            h = hash(data)
+            if h != self.last:          # gleiches Bild (z. B. nach dem Standbild): kein neues Standbild
+                self.last = h
+                if self.still_t:
+                    self.still_t.cancel()
+                self.still_t = threading.Timer(0.25, self.still)
+                self.still_t.daemon = True
+                self.still_t.start()
+        elif m == "Page.frameNavigated" and not p["frame"].get("parentId"):
+            self.history()
+        elif m == "Page.navigatedWithinDocument" and p["frameId"] == self.tid:
+            self.history()
+        elif m in ("Page.frameStartedLoading", "Page.frameStoppedLoading") and p["frameId"] == self.tid:
+            self.send({"load": m == "Page.frameStartedLoading"})
+        elif m == "Page.javascriptDialogOpening":
+            self.send({"dlg": p["type"], "msg": p.get("message", ""), "def": p.get("defaultPrompt", "")})
+        elif m == "Runtime.bindingCalled" and p["name"] == "sfcSelect":
+            x = json.loads(p["payload"])
+            if "t" in x:
+                self.send({"title": str(x["t"])[:300]})
+            else:
+                self.sel_ctx = p["executionContextId"]
+                self.send({"select": x})
+        elif m == "Page.fileChooserOpened":
+            self.send({"chooser": 1})
+        elif m == "Inspector.targetCrashed":
+            self.send({"crash": 1})
+
+    def go(self, url):
+        """Adresse aufrufen (nur http/https)."""
+        if not re.match(r"https?://[^/\s]", url, re.I):
+            self.send({"err": tr("Nur http- und https-Adressen"), "url": url})
+            return
+
+        def cb(d):
+            e = (d.get("error") or {}).get("message") or (d.get("result") or {}).get("errorText")
+            if e and e != "net::ERR_ABORTED":
+                self.send({"err": e, "url": url, "cert": e.startswith("net::ERR_CERT")})
+        self.post("Page.navigate", {"url": url}, cb)
+
+    def evaluate(self, js, cb=None, ctx=None):
+        self.post("Runtime.evaluate", {"expression": js, "returnByValue": True, **({"contextId": ctx} if ctx else {})},
+                  cb and (lambda d: cb(((d.get("result") or {}).get("result") or {}).get("value"))))
+
+    def message(self, d):
+        """Eingabe aus der Oberfläche."""
+        self.used = time.time()
+        if "a" in d:
+            self.post("Page.screencastFrameAck", {"sessionId": int(d["a"])})
+        elif "m" in d:
+            typ, x, y, btn, btns, clicks, mods = d["m"]
+            self.post("Input.dispatchMouseEvent", {"type": typ, "x": x, "y": y, "button": btn, "buttons": btns, "clickCount": clicks, "modifiers": mods})
+            if typ == "mouseMoved" and not btns and time.time() - self.cur_t > 0.12:
+                self.cur_t = time.time()
+                self.evaluate(f"(() => {{ const e = document.elementFromPoint({float(x)}, {float(y)}); if (!e) return ''; const c = getComputedStyle(e).cursor; "
+                              "return c !== 'auto' ? c : e.closest('a[href]') ? 'pointer' : e.matches('input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]), textarea, p, span, h1, h2, h3, li, td') ? 'text' : 'default'; })()",
+                              lambda v: self.send({"cur": v or "default"}))
+        elif "w" in d:
+            x, y, dx, dy, mods = d["w"]
+            self.post("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy, "modifiers": mods})
+        elif "k" in d:
+            typ, key, code, vk, mods, text, rep = d["k"]
+            self.post("Input.dispatchKeyEvent", {"type": typ, "key": key, "code": code, "windowsVirtualKeyCode": vk, "modifiers": mods,
+                                                 "autoRepeat": bool(rep), **({"text": text, "unmodifiedText": text} if text else {})})
+        elif "t" in d:
+            self.post("Input.insertText", {"text": str(d["t"])})
+        elif "size" in d:
+            w, h, z = d["size"]
+            self.dsf = max(0.5, min(4, float(z)))
+            self.last = None
+            self.post("Emulation.setDeviceMetricsOverride", {"width": max(200, min(4000, int(w))), "height": max(120, min(3000, int(h))), "deviceScaleFactor": self.dsf, "mobile": False})
+        elif "vis" in d:
+            if d["vis"]:
+                self.last = None
+                self.post("Page.startScreencast", {"format": "jpeg", "quality": 70, "maxWidth": 4000, "maxHeight": 3000})
+            else:
+                self.post("Page.stopScreencast")
+        elif "go" in d:
+            self.go(str(d["go"]))
+        elif "nav" in d:
+            n = d["nav"]
+            if n == "reload":
+                self.post("Page.reload")
+            elif n == "stop":
+                self.post("Page.stopLoading")
+            elif getattr(self, "hist", None):
+                i = self.hist["currentIndex"] + (1 if n == "fwd" else -1)
+                if 0 <= i < len(self.hist["entries"]):
+                    self.post("Page.navigateToHistoryEntry", {"entryId": self.hist["entries"][i]["id"]})
+        elif "copy" in d:
+            self.evaluate("(() => { const a = document.activeElement; return a && a.value !== undefined && a.selectionStart != null ? a.value.slice(a.selectionStart, a.selectionEnd) : String(getSelection()); })()",
+                          lambda v: self.send({"clip": v or ""}))
+        elif "sel" in d:
+            self.evaluate(f"(() => {{ const s = globalThis.sfcSel; if (!s) return; s.selectedIndex = {int(d['sel'])}; for (const n of ['input', 'change']) s.dispatchEvent(new Event(n, {{ bubbles: true }})); }})()",
+                          ctx=getattr(self, "sel_ctx", None))
+        elif "dlg" in d:
+            self.post("Page.handleJavaScriptDialog", {"accept": bool(d["dlg"]), "promptText": str(d.get("text") or "")})
+        elif "cert" in d:
+            # Nutzer will die Seite trotz ungültigem Zertifikat (z. B. Proxmox im Heimnetz); gilt nur für diesen Tab
+            self.post("Security.setIgnoreCertificateErrors", {"ignore": True})
+            self.go(str(d["cert"]))
+
+
+@app.route("/api/term/browser", websocket=True)
+def browser_ws():
+    """Ein Tab des Desktop-Browsers (unter /api/term/, weil nginx dort WebSockets durchreicht)."""
+    import simple_websocket
+    ws_origin()
+    ws = simple_websocket.Server(request.environ, ping_interval=25, max_message_size=4 * 1024 * 1024)
+    tab = ChromeTab(ws)
+    threading.Thread(target=tab.sender, daemon=True).start()
+    try:
+        if not chrome_bin():
+            raise RuntimeError(tr("Chromium fehlt auf dem Server"))
+        tab.open(request.args.get("target"))
+        tab.send({"ready": 1})
+        if request.args.get("target"):
+            tab.history()
+        while True:
+            tab.message(json.loads(ws.receive()))
+    except simple_websocket.ConnectionClosed:
+        pass
+    except Exception as ex:
+        tab.send({"fatal": str(ex)})
+        tab.send({"end": 1})
+        time.sleep(0.5)
+    finally:
+        tab.shut()
+    return Response()
+
+
+@app.get("/api/browser")
+def browser_state():
+    """Ist auf dem Server ein Chromium für den Desktop-Browser vorhanden?"""
+    return jsonify(ok=bool(chrome_bin()))
+
+
+@app.delete("/api/browser")
+def browser_clear():
+    """Browser beenden und Cookies, Verlauf und Anmeldungen löschen."""
+    CHROME.stop()
+    shutil.rmtree(CHROME_DIR, ignore_errors=True)
+    return jsonify(ok=True)
+
+
+@app.get("/api/browser/dl/<guid>")
+def browser_download(guid):
+    """Im Desktop-Browser heruntergeladene Datei an den eigenen PC geben."""
+    x = CHROME.downloads.get(guid)
+    p = os.path.join(CHROME_DIR, "dl", guid)
+    if not x or not os.path.isfile(p):
+        abort(404)
+    from flask import send_file
+    return send_file(p, mimetype="application/octet-stream", as_attachment=True, download_name=x["name"])
 
 
 # --- Statische Dateien (nur für Betrieb ohne nginx)
