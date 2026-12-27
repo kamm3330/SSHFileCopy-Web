@@ -328,7 +328,17 @@ const DA = (() => {
       fr.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-same-origin');
       fr.referrerPolicy = 'no-referrer';
       x.box.prepend(fr);
-      x.go = (u) => { if (new URL(u).origin === location.origin) fr.setAttribute('sandbox', 'allow-forms'); x.over(''); x.url = x.title = u; fr.src = u; bar(); };
+      x.go = async (u) => {
+        if (new URL(u).origin === location.origin) fr.setAttribute('sandbox', 'allow-forms');
+        x.over(''); x.url = x.title = u; x.load = true; fr.src = 'about:blank'; bar();
+        // Viele Seiten verbieten das Einbetten; der Browser zeigte dann nur seine eigene Fehlerseite
+        const ok = await api('browser/embed?' + qs({ url: u })).then((d) => d.ok, () => true);
+        if (x.url !== u) return;
+        x.load = false; bar();
+        if (ok) { fr.src = u; return; }
+        x.over(`<div class="br-err"><h3>${t('Diese Seite erlaubt die Anzeige in einem Fenster nicht')}</h3><p>${esc(u)}</p><p>${t('Das legt die Webseite selbst fest. Mit Chromium auf dem Server („apt install chromium“) zeigt dieses Fenster auch solche Seiten.')}</p><button class="btn primary">${t('Im eigenen Browser öffnen (neuer Tab)')}</button></div>`);
+        $('.br-ov button', x.box).onclick = () => window.open(u, '_blank', 'noopener');
+      };
       x.nav = (a) => { if (a === 'reload' && x.url) fr.src = x.url; };
       x.focus = () => fr.focus(); x.sync = () => {}; x.kill = () => { fr.src = 'about:blank'; }; x.copy = x.paste = () => {};
     }

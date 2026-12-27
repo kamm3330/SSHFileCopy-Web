@@ -41,7 +41,7 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **Kopieren im Hintergrund**, **Proxmox-Backup** ausgeschalteter VMs, **Systeminfo** je Rechner und
   **NET**: Geräte im Netzwerk mit DNS-Namen, MAC-Adresse, Hersteller und offenen Ports;
   **Install**: fünf gespeicherte Bash-Skripte mit RUN-Knopf (im offenen Terminal oder im Hintergrund); Alt+E = Editor, Alt+N = Notizen
-- **Virtueller Desktop**: Arbeitsfläche im Browser mit Symbolen, Startmenü, Taskleiste, vier Arbeitsflächen und
+- **Virtueller Desktop**: Arbeitsfläche im Browser mit Symbolen, Startmenü, Taskleiste, Symbolthemen und Farbstilen, Kalender, Zwischenablage-Verlauf, Bildschirmfoto, bis zu zwölf Arbeitsflächen und
   frei verschiebbaren Fenstern für Dateien, Terminals, Editor usw. – ohne Installation auf den Rechnern; mit Browser, Bildbetrachter, PDF-Anzeige und
   Mediaplayer (auf dem Server optional `chromium` und `ffmpeg`)
 - **Alias**: in der Config festgelegte Alias gelten in jedem SSH-Terminal (nur für die Sitzung)
@@ -152,7 +152,8 @@ Daten liegen in `~/.local/share/sshfilecopy`, **QUIT** beendet das Programm. Ohn
 | `web/style.css` | Aussehen (dunkles Design) |
 | `web/theme-light.css` | helles Design – **erzeugt** von `tools/make_light_theme.py` |
 | `web/deskapps.js` | Browser, Bildbetrachter, PDF, Mediaplayer |
-| `web/desktop.js`, `web/desktop.css` | Virtueller Desktop |
+| `web/desktop.js`, `web/desktop.css`, `web/desktools.js` | Virtueller Desktop |
+| `web/icons/` | Symbolthemen, gebaut mit `tools/make_icons.py` ([Lizenzen](web/icons/README.md)) |
 | `web/vendor/` | xterm.js (MIT-Lizenz) |
 | `tools/` | Generator für das helle Design + Handkorrekturen (`light-extra.css`) |
 | `deploy/` | Installationsskript, systemd-Dienst, nginx-Konfiguration, Docker-Export |
@@ -168,6 +169,7 @@ SSH File Copy ist freie Software unter der **GNU General Public License v3.0 ode
 (siehe [LICENSE](LICENSE)). Du darfst es nutzen, weitergeben und verändern; veränderte
 Versionen müssen wieder unter der GPL veröffentlicht werden. Ohne jede Gewährleistung.
 xterm.js in `web/vendor/` steht unter der MIT-Lizenz ([LICENSE-xterm.txt](web/vendor/LICENSE-xterm.txt)).
+Die Symbolthemen in `web/icons/` haben eigene freie Lizenzen ([Übersicht](web/icons/README.md)).
 
 ---
 
@@ -276,3 +278,4 @@ Run the backend without nginx: `SFC_DATA=/tmp/sfc SFC_PORT=8096 python3 server/s
 
 SSH File Copy is free software licensed under the **GNU General Public License v3.0 or later**
 (see [LICENSE](LICENSE)). xterm.js in `web/vendor/` is MIT licensed.
+The icon themes in `web/icons/` have their own free licenses ([overview](web/icons/README.md)).

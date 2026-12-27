@@ -40,6 +40,7 @@ fremde Webseiten können sie nicht setzen). Ist ein Zugangspasswort gesetzt, bra
 /api/-Anfrage außer /api/auth/* eine angemeldete Sitzung.
 """
 import base64
+import glob
 import hashlib
 import hmac
 import html
@@ -245,6 +246,17 @@ def migrate_secrets():
 
 # ---------------------------------------------------------------- Sprache (Meldungen des Servers)
 EN = {
+    "Keine Antwort seit {n} Sekunden – Auftrag beendet": "No response for {n} seconds – job ended",
+    "Symlink lässt sich am Ziel nicht anlegen – das Dateisystem dort kennt vermutlich keine Links (FAT, exFAT, SMB). Bitte „Inhalt statt Link“ wählen": "The symlink cannot be created at the destination – the file system there probably has no links (FAT, exFAT, SMB). Please choose “content instead of link”",
+    "Link führt im Kreis – übersprungen": "Link leads in a circle – skipped",
+    "Link ist angelegt, zeigt am neuen Ort aber ins Leere. Für die Datei selbst bitte „Inhalt statt Link“ wählen": "The link was created but points nowhere at its new place. For the file itself please choose “content instead of link”",
+    "Symlink übersprungen – rclone-Speicher kennen keine Links. Bitte „Inhalt statt Link“ wählen": "Symlink skipped – rclone storages have no links. Please choose “content instead of link”",
+    "Der Rechner meldet einen Fehler (Datenträger voll oder schreibgeschützt?)": "The host reports an error (disk full or read-only?)",
+    "Nicht gefunden": "Not found",
+    "Bild zu groß": "Image too large",
+    "Kein PNG-Bild": "Not a PNG image",
+    "Der eigene PC ist nicht als Rechner eingerichtet": "Your own PC is not set up as a host",
+    "Ungültige Adresse": "Invalid address",
     "Das Passwort muss mindestens 8 Zeichen haben": "The password must have at least 8 characters",
     "Das Zugangspasswort dieser Oberfläche ist falsch": "The access password of this interface is wrong",
     "Datei zu groß": "File too large",
@@ -485,8 +497,8 @@ class Conn:
             app.logger.warning("%s: SFTP-Standardweg gestört (%s) – nutze Ausweichweg", self.h["name"], ex)
             return c
 
-    def run(self, cmd, timeout=None, chan_cb=None):
-        """Befehl ausführen -> (exitcode, stdout, stderr)."""
+    def run(self, cmd, timeout=None, chan_cb=None, line_cb=None):
+        """Befehl ausführen -> (exitcode, stdout, stderr). line_cb bekommt jede fertige Ausgabezeile sofort."""
         ch = self.open_channel()
         if timeout:
             ch.settimeout(timeout)
@@ -494,9 +506,13 @@ class Conn:
             chan_cb(ch)
         ch.exec_command(wrap(cmd))
         out, err = bytearray(), bytearray()
+        seen = 0
         while True:
             if ch.recv_ready():
                 out += ch.recv(65536)
+                while line_cb and (n := out.find(b"\n", seen)) >= 0:
+                    line_cb(out[seen:n].decode("utf-8", "replace"))
+                    seen = n + 1
             if ch.recv_stderr_ready():
                 err += ch.recv_stderr(65536)
             if ch.exit_status_ready() and not ch.recv_ready() and not ch.recv_stderr_ready():
@@ -1017,6 +1033,9 @@ _RC_STATS = re.compile(r"([\d.]+)\s*([KMGTPE]?)i?B\s*/\s*([\d.]+)\s*([KMGTPE]?)i
 _RC_COPIED = re.compile(r"INFO\s*:\s*(.+?):\s*(Copied|Moved)")
 
 
+_RC_LINK = re.compile(r"NOTICE\s*:\s*(.+?): Can't follow symlink")
+
+
 def rc_progress_run(j, s, args):
     """rclone-Befehl auf dem rclone-Rechner mit Fortschrittsanzeige (--stats) und Abbruch ausführen."""
     c = conn(s["host"])
@@ -1044,6 +1063,10 @@ def rc_progress_run(j, s, args):
                         j["indeterminate"] = False
                         j["done"] = base_done + int(done)
                         j["total"] = max(j["total"], base_total + int(tot))
+                        continue
+                    m = _RC_LINK.search(ln)
+                    if m:       # rclone lässt Links sonst stillschweigend aus
+                        j["errors"].append(f"{m.group(1)}: {tr('Symlink übersprungen – rclone-Speicher kennen keine Links. Bitte „Inhalt statt Link“ wählen')}")
                         continue
                     m = _RC_COPIED.search(ln)
                     if m:
@@ -1078,7 +1101,7 @@ def rc_delete(j, hid, fs, path):
         run_cmd_checked(j, conn(hid), f"command rm -rf -- {shlex.quote(path)}")
 
 
-def job_transfer_rc(j, op, src_hid, items, dst_hid, dst_dir, conflict, s):
+def job_transfer_rc(j, op, src_hid, items, dst_hid, dst_dir, conflict, s, follow=False):
     """Kopieren/Verschieben, bei dem rclone selbst arbeitet: zwischen rclone-Speichern oder
     zwischen einem rclone-Speicher und dem rclone-Rechner (kein Umweg über diesen Server)."""
     sfs = conn(src_hid).sftp()
@@ -1106,7 +1129,11 @@ def job_transfer_rc(j, op, src_hid, items, dst_hid, dst_dir, conflict, s):
                 dst = posixpath.join(dst_dir, unique_name(dfs, dst_dir, name))
                 ex = False
             try:
-                isdir = stat.S_ISDIR(sfs.lstat(p).st_mode)
+                a = sfs.lstat(p)
+                if stat.S_ISLNK(a.st_mode) and not follow:
+                    raise RuntimeError(tr("Symlink übersprungen – rclone-Speicher kennen keine Links. Bitte „Inhalt statt Link“ wählen"))
+                isdir = stat.S_ISDIR((sfs.stat(p) if follow else a).st_mode)
+                opt, before = "--copy-links " if follow else "", len(j["errors"])
                 sp, dp = rc_spec_for(s, src_hid, p), rc_spec_for(s, dst_hid, dst)
                 # Ordner: copy/move (Inhalt von Quelle → Zielordner, leere Ordner mit); Dateien: copyto/moveto
                 if op == "move" and src_hid == dst_hid:
@@ -1120,8 +1147,10 @@ def job_transfer_rc(j, op, src_hid, items, dst_hid, dst_dir, conflict, s):
                     else:
                         rc_progress_run(j, s, f"moveto {sp} {dp}")
                 else:
-                    rc_progress_run(j, s, f"copy --create-empty-src-dirs {sp} {dp}" if isdir else f"copyto {sp} {dp}")
-                    if op == "move":
+                    rc_progress_run(j, s, f"copy {opt}--create-empty-src-dirs {sp} {dp}" if isdir else f"copyto {opt}{sp} {dp}")
+                    if op == "move" and len(j["errors"]) > before:
+                        j["errors"].append(f"{p}: {tr('wegen Fehlern nicht gelöscht')}")
+                    elif op == "move":
                         rc_delete(j, src_hid, sfs, p)
                 j["files"] += 1
             except Cancelled:
@@ -1138,6 +1167,15 @@ def job_transfer_rc(j, op, src_hid, items, dst_hid, dst_dir, conflict, s):
 class Cancelled(Exception):
     """Wird ausgelöst, wenn der Benutzer einen Auftrag abbricht."""
     pass
+
+
+class Stalled(Cancelled):
+    """Der Wächter hat den Auftrag beendet, weil sich zu lange nichts bewegt hat."""
+    pass
+
+
+STALL_SFTP = int(os.environ.get("SFC_STALL", "90"))     # Sekunden ohne Fortschritt: Übertragung zwischen Rechnern
+STALL_CP = STALL_SFTP * 4                               # Kopierbefehl auf demselben Rechner (große Blöcke, Netzlaufwerke)
 
 
 _jobs = {}
@@ -1161,9 +1199,64 @@ def job_public(j):
 
 
 def check_cancel(j):
-    """Abbruch prüfen – in Schleifen regelmäßig aufrufen."""
+    """Abbruch prüfen – in Schleifen regelmäßig aufrufen (zählt zugleich als Lebenszeichen für watch_job)."""
+    if j.get("_stalled"):
+        raise Stalled()
     if j["cancel"]:
         raise Cancelled()
+    j["_beat"] = time.time()
+
+
+def watch_job(j):
+    """Wächter für Kopieraufträge: Meldet sich nichts mehr (Verbindung weg, Netzlaufwerk hängt), wird der Auftrag mit
+    einer Fehlermeldung beendet, statt endlos zu „laufen“. j["_stall"] = erlaubte Sekunden ohne Lebenszeichen."""
+    while j["state"] == "running":
+        time.sleep(1)
+        if time.time() - j["_beat"] < j["_stall"] or j["state"] != "running":
+            continue
+        j["_stalled"] = True
+        msg = tr("Keine Antwort seit {n} Sekunden – Auftrag beendet").replace("{n}", str(j["_stall"]))
+        j["errors"].append((j["current"] + ": " if j["current"] else "") + msg)
+        j.update(state="error", error=msg, finished=time.time(), current="")
+        for c in j.get("_close", []):       # weckt den wartenden Thread
+            threading.Thread(target=_close_quiet, args=(c,), daemon=True).start()
+        return
+
+
+def _close_quiet(c):
+    try:
+        c.close()
+    except Exception:
+        pass
+
+
+def link_error(ex):
+    """Fehler beim Anlegen eines Symlinks verständlich machen."""
+    if isinstance(ex, PermissionError) or "rclone" in str(ex):
+        return str(ex)
+    return f"{tr('Symlink lässt sich am Ziel nicht anlegen – das Dateisystem dort kennt vermutlich keine Links (FAT, exFAT, SMB). Bitte „Inhalt statt Link“ wählen')} ({ex})"
+
+
+def err_text(ex):
+    """Fehlertext für die Auftragsliste (SFTP meldet oft nur „Failure“)."""
+    if isinstance(ex, FileNotFoundError):
+        return tr("Nicht gefunden")
+    if isinstance(ex, PermissionError):
+        return tr("Keine Berechtigung")
+    if str(ex) in ("Failure", ""):
+        return tr("Der Rechner meldet einen Fehler (Datenträger voll oder schreibgeschützt?)")
+    return str(ex)
+
+
+def dangling(sftp, path):
+    """Zeigt der Symlink ins Leere?"""
+    try:
+        sftp.stat(path)
+        return False
+    except FileNotFoundError:
+        return True
+    except Exception:
+        return False
 
 
 def unique_name(sftp, ddir, name):
@@ -1191,24 +1284,44 @@ def exists(sftp, path):
         return False
 
 
-def tree_size(sftp, path, j):
+def link_stat(sftp, path, follow):
+    """lstat; mit follow die Angaben des Linkziels (zeigt der Link ins Leere: die des Links)."""
+    a = sftp.lstat(path)
+    if follow and stat.S_ISLNK(a.st_mode):
+        try:
+            return sftp.stat(path)
+        except FileNotFoundError:
+            pass
+    return a
+
+
+def enter_dir(sftp, path, follow, seen):
+    """Echte Pfade der Ordner, in denen wir stecken – None, wenn ein Link im Kreis führt (nur mit follow nötig)."""
+    if not follow:
+        return seen
+    real = sftp.normalize(path)
+    return None if real in seen else seen + (real,)
+
+
+def tree_size(sftp, path, j, follow=False, seen=()):
     """Gesamtgröße eines Ordners rekursiv (für die Fortschrittsanzeige)."""
+    check_cancel(j)
     if isinstance(sftp, RcFS):
         return sftp.tree_size(path, j)
-    a = sftp.lstat(path)
+    a = link_stat(sftp, path, follow)
     if stat.S_ISDIR(a.st_mode):
-        total = 0
-        for e in sftp.listdir_attr(path):
-            check_cancel(j)
-            total += tree_size(sftp, posixpath.join(path, e.filename), j)
-        return total
+        seen = enter_dir(sftp, path, follow, seen)
+        if seen is None:
+            return 0
+        return sum(tree_size(sftp, posixpath.join(path, e.filename), j, follow, seen) for e in sftp.listdir_attr(path))
     return a.st_size if stat.S_ISREG(a.st_mode) else 0
 
 
-def stream_copy(j, s_sftp, d_sftp, src, dst, overwrite):
-    """Rekursiv von einem SFTP auf ein anderes kopieren."""
+def stream_copy(j, s_sftp, d_sftp, src, dst, overwrite, follow=False, seen=()):
+    """Rekursiv von einem SFTP auf ein anderes kopieren; follow: statt eines Symlinks den Inhalt seines Ziels."""
     check_cancel(j)
-    a = s_sftp.lstat(src)
+    j["current"] = src
+    a = link_stat(s_sftp, src, follow)
     m = a.st_mode
     if stat.S_ISLNK(m):
         target = s_sftp.readlink(src)
@@ -1216,9 +1329,15 @@ def stream_copy(j, s_sftp, d_sftp, src, dst, overwrite):
             if not overwrite:
                 return
             d_sftp.remove(dst)
-        d_sftp.symlink(target, dst)
+        try:
+            d_sftp.symlink(target, dst)
+        except OSError as ex:
+            raise RuntimeError(link_error(ex)) from ex
         return
     if stat.S_ISDIR(m):
+        seen = enter_dir(s_sftp, src, follow, seen)
+        if seen is None:
+            raise RuntimeError(tr("Link führt im Kreis – übersprungen"))
         try:
             d_sftp.mkdir(dst)
         except OSError:
@@ -1227,11 +1346,11 @@ def stream_copy(j, s_sftp, d_sftp, src, dst, overwrite):
         for e in s_sftp.listdir_attr(src):
             try:
                 stream_copy(j, s_sftp, d_sftp, posixpath.join(src, e.filename),
-                            posixpath.join(dst, e.filename), overwrite)
+                            posixpath.join(dst, e.filename), overwrite, follow, seen)
             except Cancelled:
                 raise
             except Exception as ex:
-                j["errors"].append(f"{posixpath.join(src, e.filename)}: {ex}")
+                j["errors"].append(f"{posixpath.join(src, e.filename)}: {err_text(ex)}")
         try:
             d_sftp.chmod(dst, stat.S_IMODE(m))
             d_sftp.utime(dst, (a.st_atime, a.st_mtime))
@@ -1241,10 +1360,12 @@ def stream_copy(j, s_sftp, d_sftp, src, dst, overwrite):
     if not stat.S_ISREG(m):
         j["errors"].append(f"{src}: {tr('Sonderdatei übersprungen')}")
         return
-    if exists(d_sftp, dst) and not overwrite:
-        j["done"] += a.st_size
-        return
-    j["current"] = src
+    if exists(d_sftp, dst):
+        if not overwrite:
+            j["done"] += a.st_size
+            return
+        if stat.S_ISLNK(d_sftp.lstat(dst).st_mode):
+            d_sftp.remove(dst)              # vorhandenen Link ersetzen, nicht sein Ziel überschreiben
     with s_sftp.open(src, "rb") as fin:
         fin.prefetch(a.st_size)
         with d_sftp.open(dst, "wb") as fout:
@@ -1264,8 +1385,37 @@ def stream_copy(j, s_sftp, d_sftp, src, dst, overwrite):
     j["files"] += 1
 
 
-def run_cmd_checked(j, c, cmd):
-    """Befehl in einem Thread ausführen, dabei auf Abbruch achten; Fehler → Exception."""
+CP_WATCH = r"""%s &
+p=$!
+trap 'kill $p 2>/dev/null' HUP PIPE TERM
+while kill -0 $p 2>/dev/null; do
+  n=; [ -r /proc/$p/io ] && n=$(awk '/^(rchar|wchar|write_bytes):/ {s+=$2} END {if (NR) printf "%%.0f", s}' /proc/$p/io 2>/dev/null)
+  echo "io ${n:-$(date +%%s)}" || { kill $p; exit 1; }
+  i=0; while [ $i -lt 10 ] && kill -0 $p 2>/dev/null; do sleep 0.2 2>/dev/null || sleep 1; i=$((i+1)); done
+done
+wait $p"""
+
+
+def run_copy(j, c, cmd):
+    """Kopierbefehl auf dem Rechner ausführen. Er meldet alle 2 s seinen Fortschritt (/proc/<pid>/io), damit watch_job
+    ein Hängen erkennt; beim Abbruch wird er dort wirklich beendet."""
+    last = [None]
+
+    def progress(line):
+        """Lebenszeichen nur, wenn wirklich Daten geflossen sind."""
+        if line.startswith("io ") and line != last[0]:
+            last[0] = line
+            j["_beat"] = time.time()
+
+    j["_beat"], j["_stall"] = time.time(), STALL_CP
+    try:
+        run_cmd_checked(j, c, "exec sh -c " + shlex.quote(CP_WATCH % cmd), progress)
+    finally:
+        j["_beat"], j["_stall"] = time.time(), STALL_SFTP
+
+
+def run_cmd_checked(j, c, cmd, line_cb=None):
+    """Befehl in einem Thread ausführen, dabei auf Abbruch achten; Fehler → Exception. line_cb: jede Ausgabezeile sofort."""
     holder = {}
 
     def keep(ch):
@@ -1277,17 +1427,19 @@ def run_cmd_checked(j, c, cmd):
     def worker():
         """Führt den Befehl aus und merkt sich Ergebnis oder Fehler."""
         try:
-            result["r"] = c.run(cmd, chan_cb=keep)
+            result["r"] = c.run(cmd, chan_cb=keep, line_cb=line_cb)
         except Exception as ex:
             result["e"] = ex
 
     th = threading.Thread(target=worker, daemon=True)
     th.start()
     while th.is_alive():
-        if j["cancel"] and "ch" in holder:
+        if (j["cancel"] or j.get("_stalled")) and "ch" in holder:
             holder["ch"].close()
             th.join(2)
-            raise Cancelled()
+            check_cancel(j)
+        if not line_cb:
+            j["_beat"] = time.time()       # Befehl ohne eigene Fortschrittsmeldung (Packen, Löschen …): nicht überwachen
         th.join(0.2)
     if "e" in result:
         raise result["e"]
@@ -1297,24 +1449,33 @@ def run_cmd_checked(j, c, cmd):
     return out
 
 
-def job_transfer(j, op, src_hid, items, dst_hid, dst_dir, conflict):
+def job_transfer(j, op, src_hid, items, dst_hid, dst_dir, conflict, follow=False):
     """Kopieren/Verschieben: gleicher Rechner → cp/rename dort, verschiedene Rechner → SFTP-Strom.
     Mit rclone-Speichern: rclone selbst kopiert, wenn beide Seiten rclone bzw. der rclone-Rechner sind."""
     if is_rc(src_hid) or is_rc(dst_hid):
         s = rc_ready()
         if all(is_rc(h) or h == s["host"] for h in (src_hid, dst_hid)):
-            return job_transfer_rc(j, op, src_hid, items, dst_hid, dst_dir, conflict, s)
+            return job_transfer_rc(j, op, src_hid, items, dst_hid, dst_dir, conflict, s, follow)
     sc = conn(src_hid)
     dc = conn(dst_hid)
     s_sftp = sc.sftp()
     d_sftp = s_sftp if src_hid == dst_hid else dc.sftp()
     same = src_hid == dst_hid
+    j["_close"] = [s_sftp, d_sftp]
+    j["_beat"], j["_stall"] = time.time(), STALL_SFTP
+    if is_rc(src_hid) or is_rc(dst_hid):
+        j["_stall"] = 1800                  # Cloud-Speicher: lange Listen und das Ende eines Uploads melden nichts zwischendurch
+    threading.Thread(target=watch_job, args=(j,), daemon=True).start()
     try:
         dst_dir = resolve(d_sftp, dst_dir)
         j["dst_dir"] = dst_dir
         if not same:
             for p in items:
-                j["total"] += tree_size(s_sftp, p, j)
+                j["current"] = p
+                try:
+                    j["total"] += tree_size(s_sftp, p, j, follow)
+                except (FileNotFoundError, PermissionError):
+                    pass                    # wird unten beim Kopieren gemeldet
         else:
             j["indeterminate"] = True
         for p in items:
@@ -1336,27 +1497,41 @@ def job_transfer(j, op, src_hid, items, dst_hid, dst_dir, conflict):
                 dst = posixpath.join(dst_dir, unique_name(d_sftp, dst_dir, name))
                 ex = False
             try:
+                # Einzeln gewählter Link: hinterher prüfen, ob er am neuen Ort noch irgendwohin zeigt
+                link = not follow and not is_rc(src_hid) and stat.S_ISLNK(s_sftp.lstat(p).st_mode) and not dangling(s_sftp, p) and s_sftp.readlink(p)
                 if same:
                     q = shlex.quote
-                    if op == "copy":
-                        run_cmd_checked(j, sc, f"command cp -aT -- {q(p)} {q(dst)}")
-                    elif not ex:
-                        s_sftp.posix_rename(p, dst)
-                    else:
-                        run_cmd_checked(j, sc, f"command cp -aT -- {q(p)} {q(dst)} && command rm -rf -- {q(p)}")
+                    cp = f"cp -aT{'L' if follow else ''} -- {q(p)} {q(dst)}"
+                    if ex and stat.S_ISLNK(d_sftp.lstat(dst).st_mode):
+                        d_sftp.remove(dst)      # vorhandenen Link ersetzen, nicht sein Ziel überschreiben
+                    done = False
+                    if op == "move" and not ex and not follow:
+                        try:
+                            s_sftp.posix_rename(p, dst)
+                            done = True
+                        except (FileNotFoundError, PermissionError):
+                            raise
+                        except OSError:
+                            pass                # anderes Dateisystem: kopieren und löschen
+                    if not done:
+                        run_copy(j, sc, cp)
+                        if op == "move":
+                            run_cmd_checked(j, sc, f"command rm -rf -- {q(p)}")
                     j["files"] += 1
                 else:
                     before = len(j["errors"])
-                    stream_copy(j, s_sftp, d_sftp, p, dst, overwrite=True)
+                    stream_copy(j, s_sftp, d_sftp, p, dst, True, follow)
                     if op == "move":
                         if len(j["errors"]) == before:
                             rc_delete(j, src_hid, s_sftp, p)
                         else:
                             j["errors"].append(f"{p}: {tr('wegen Fehlern nicht gelöscht')}")
+                if link and exists(d_sftp, dst) and dangling(d_sftp, dst):
+                    j["errors"].append(f"{name} → {link}: {tr('Link ist angelegt, zeigt am neuen Ort aber ins Leere. Für die Datei selbst bitte „Inhalt statt Link“ wählen')}")
             except Cancelled:
                 raise
             except Exception as ex2:
-                j["errors"].append(f"{p}: {ex2}")
+                j["errors"].append(f"{p}: {err_text(ex2)}")
     finally:
         s_sftp.close()
         if d_sftp is not s_sftp:
@@ -1389,14 +1564,19 @@ def start_job(j, fn, *args):
         """Thread-Hauptfunktion des Auftrags."""
         try:
             fn(j, *args)
+            if j.get("_stalled"):
+                return                      # Meldung und Zustand hat watch_job schon gesetzt
             j["state"] = "error" if j["errors"] else "done"
             if j["errors"]:
-                j["error"] = f"{len(j['errors'])} {tr('Fehler')}"
-        except Cancelled:
-            j["state"] = "cancelled"
+                j["error"] = j["errors"][0] if len(j["errors"]) == 1 else f"{len(j['errors'])} {tr('Fehler')}"
         except Exception as ex:
-            j["state"] = "error"
-            j["error"] = str(ex)
+            if j.get("_stalled"):
+                return
+            if isinstance(ex, Cancelled):
+                j["state"] = "cancelled"
+            else:
+                j["state"] = "error"
+                j["error"] = err_text(ex)
         j["finished"] = time.time()
         j["current"] = ""
 
@@ -2325,7 +2505,7 @@ def jobs_create():
         j.update(src_host=d["src_host"], dst_host=d["dst_host"], dst_dir=d["dst_dir"],
                  src_dir=posixpath.dirname(items[0]))
         start_job(j, job_transfer, op, d["src_host"], items, d["dst_host"], d["dst_dir"],
-                  d.get("conflict", "rename"))
+                  d.get("conflict", "rename"), d.get("links") == "follow")
     else:
         abort(400, "Unbekannte Aktion")
     j["bg"] = bool(d.get("bg"))   # im Hintergrund: Auftragsfenster klappt nicht auf
@@ -2334,10 +2514,10 @@ def jobs_create():
 
 @app.get("/api/jobs")
 def jobs_list():
-    """Alle Aufträge (fertige werden nach 1 h vergessen)."""
+    """Alle Aufträge (fertige werden nach 1 h vergessen, fehlgeschlagene nach einem Tag)."""
     with _jobs_lock:
         now = time.time()
-        for k in [k for k, j in _jobs.items() if j["finished"] and now - j["finished"] > 3600]:
+        for k in [k for k, j in _jobs.items() if j["finished"] and now - j["finished"] > (86400 if j["state"] == "error" else 3600)]:
             del _jobs[k]
         return jsonify(jobs=[job_public(j) for j in sorted(_jobs.values(), key=lambda x: x["started"])])
 
@@ -4262,8 +4442,8 @@ def term():
 # im Hintergrund, bis ein anderes Programm die Zwischenablage übernimmt – so funktioniert Strg+V.
 CLIP_MAX = 64 * 1024
 CLIP_SCRIPT = r'''
-B=%s
-put() { printf %%s "$B" | base64 -d; }
+B=%s; F=%s; M=%s
+put() { if [ -n "$F" ]; then cat "$F"; else printf %%s "$B" | base64 -d; fi; }
 have() { command -v "$1" >/dev/null 2>&1; }
 list=$(grep -saz -H -E '^(DISPLAY|XAUTHORITY|WAYLAND_DISPLAY|XDG_RUNTIME_DIR)=' /proc/[0-9]*/environ 2>/dev/null | tr '\0' '\n' |
   awk -F: '{f=$1; sub(/^[^:]*:/,""); i=index($0,"="); k=substr($0,1,i-1); v=substr($0,i+1); e[f,k]=v; fs[f]=1}
@@ -4281,7 +4461,7 @@ printf '%%s\n' "$list" | while IFS='|' read -r d w r a; do
     case "$done_w" in *" $r/$w "*) ;; *)
       done_w="$done_w$r/$w "
       if have wl-copy; then
-        if put | XDG_RUNTIME_DIR="$r" WAYLAND_DISPLAY="$w" setsid wl-copy >/dev/null 2>&1; then echo "OK wayland $w"; else echo "FAIL wayland $w"; fi
+        if put | XDG_RUNTIME_DIR="$r" WAYLAND_DISPLAY="$w" setsid wl-copy ${M:+--type $M} >/dev/null 2>&1; then echo "OK wayland $w"; else echo "FAIL wayland $w"; fi
       else echo "NOTOOL wayland $w"; fi ;;
     esac
   fi
@@ -4290,8 +4470,8 @@ printf '%%s\n' "$list" | while IFS='|' read -r d w r a; do
     done_x="$done_x$d "
     [ -n "$a" ] || a="$HOME/.Xauthority"
     if have xclip; then
-      if put | DISPLAY="$d" XAUTHORITY="$a" setsid xclip -selection clipboard >/dev/null 2>&1; then echo "OK x11 $d"; else echo "FAIL x11 $d"; fi
-    elif have xsel; then
+      if put | DISPLAY="$d" XAUTHORITY="$a" setsid xclip -selection clipboard ${M:+-t $M} >/dev/null 2>&1; then echo "OK x11 $d"; else echo "FAIL x11 $d"; fi
+    elif have xsel && [ -z "$M" ]; then
       if put | DISPLAY="$d" XAUTHORITY="$a" setsid xsel -b -i >/dev/null 2>&1; then echo "OK x11 $d"; else echo "FAIL x11 $d"; fi
     else echo "NOTOOL x11 $d"; fi
   fi
@@ -4312,8 +4492,12 @@ def clipboard_set():
     data = text.encode("utf-8")
     if len(data) > CLIP_MAX:
         abort(413, "Text zu lang (höchstens 64 KB)")
-    c = conn(hid)
-    code, out, err = c.run(CLIP_SCRIPT % shlex.quote(base64.b64encode(data).decode()), timeout=30)
+    return clip_result(conn(hid), base64.b64encode(data).decode(), "", "")
+
+
+def clip_result(c, b64, path, mime):
+    """CLIP_SCRIPT ausführen (Text als Base64 oder Datei auf dem Rechner) und das Ergebnis melden."""
+    code, out, err = c.run(CLIP_SCRIPT % (shlex.quote(b64), shlex.quote(path), shlex.quote(mime)), timeout=30)
     ok, notool, fail = [], [], []
     for line in out.splitlines():
         p = line.split(" ", 2)
@@ -4326,6 +4510,114 @@ def clipboard_set():
     if fail:
         abort(502, "Zwischenablage konnte nicht gesetzt werden: " + ", ".join(fail))
     abort(404, "Kein laufender Linux-Desktop für diesen Benutzer gefunden")
+
+
+def client_host():
+    """Der eingerichtete Rechner, auf dem der Browser gerade läuft (gleiche IP-Adresse), oder None."""
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[-1].strip()
+    for h in load_cfg()["hosts"]:
+        try:
+            if ip in {x[4][0] for x in socket.getaddrinfo(h["host"], None)}:
+                return h
+        except OSError:
+            continue
+    return None
+
+
+@app.post("/api/clipboard/image")
+def clipboard_image():
+    """PNG-Bild in die Zwischenablage des Rechners legen, vor dem der Benutzer sitzt. Über http darf der Browser selbst
+    keine Bilder in die Zwischenablage schreiben; ist der eigene PC als Rechner eingerichtet, geht es über SSH."""
+    data = request.get_data(cache=False) if (request.content_length or 0) <= 40 << 20 else abort(413, "Bild zu groß")
+    if not data.startswith(b"\x89PNG\r\n"):
+        abort(400, "Kein PNG-Bild")
+    h = client_host()
+    if not h:
+        abort(404, "Der eigene PC ist nicht als Rechner eingerichtet")
+    c = conn(h["id"])
+    sftp = c.sftp()
+    path = f"/tmp/.sfc-clip-{uuid.uuid4().hex}.png"
+    try:
+        with sftp.open(path, "wx") as f:
+            f.chmod(0o600)
+            f.set_pipelined(True)
+            f.write(data)
+        clip_result(c, "", path, "image/png")
+        return jsonify(ok=True, host=h["name"])
+    finally:
+        try:
+            sftp.remove(path)
+        except OSError:
+            pass
+        sftp.close()
+
+
+# --- Symbolthemen des Desktops: web/icons/*.zip (gebaut mit tools/make_icons.py) und hicolor des Servers
+ICON_DIR = os.path.join(WEB_DIR, "icons")
+HICOLOR = "/usr/share/icons/hicolor"
+HICOLOR_SIZES = ("96x96", "128x128", "64x64", "48x48", "256x256", "scalable", "512x512", "32x32", "24x24", "16x16")
+_icon_cache = {}
+
+
+def icon_theme(name):
+    """Verzeichnis eines Themas: {title, parent, icons: {Gruppe: {Name: Datei}}} – oder None."""
+    if name == "hicolor":
+        key = os.path.getmtime(HICOLOR) if os.path.isdir(HICOLOR) else 0
+    else:
+        p = os.path.join(ICON_DIR, name + ".zip")
+        if not re.fullmatch(r"[\w-]{1,60}", name) or not os.path.isfile(p):
+            return None
+        key = os.path.getmtime(p)
+    c = _icon_cache.get(name)
+    if c and c[0] == key and (name != "hicolor" or time.time() - c[2] < 300):
+        return c[1]
+    if name != "hicolor":
+        import zipfile
+        with zipfile.ZipFile(p) as z:
+            d = json.loads(z.read("index.json"))
+    else:
+        d = {"title": "hicolor", "parent": None, "icons": {}}
+        for size in HICOLOR_SIZES:
+            for f in glob.glob(os.path.join(glob.escape(HICOLOR), size, "*", "*")):
+                n, ext = os.path.splitext(os.path.basename(f))
+                if ext in (".png", ".svg"):
+                    d["icons"].setdefault(os.path.basename(os.path.dirname(f)), {}).setdefault(n, f)
+    _icon_cache[name] = (key, d, time.time())
+    return d
+
+
+@app.get("/api/icons")
+def icons_list():
+    """Vorhandene Symbolthemen."""
+    names = sorted((os.path.basename(f)[:-4] for f in glob.glob(os.path.join(glob.escape(ICON_DIR), "*.zip"))), key=str.lower) + ["hicolor"]
+    return jsonify(themes=[{"id": n, "title": d["title"], "parent": d["parent"], "count": sum(map(len, d["icons"].values()))}
+                           for n in names if (d := icon_theme(n))])
+
+
+@app.get("/api/icons/<theme>")
+def icons_index(theme):
+    """Alle Symbolnamen eines Themas nach Gruppen."""
+    d = icon_theme(theme) or abort(404)
+    r = jsonify(parent=d["parent"], icons={c: sorted(v) for c, v in d["icons"].items()})
+    r.headers["Cache-Control"] = "private, max-age=300"
+    return r
+
+
+@app.get("/api/icons/<theme>/<ctx>/<name>")
+def icons_file(theme, ctx, name):
+    """Ein Symbol als Bild (nur Namen, die im Verzeichnis des Themas stehen)."""
+    d = icon_theme(theme) or abort(404)
+    f = d["icons"].get(ctx, {}).get(name) or abort(404)
+    if theme == "hicolor":
+        with open(f, "rb") as fh:
+            data = fh.read()
+    else:
+        import zipfile
+        with zipfile.ZipFile(os.path.join(ICON_DIR, theme + ".zip")) as z:
+            data = z.read(f)
+    # SVG nur als Bild: ohne Skripte, falls jemand die Adresse direkt öffnet
+    return Response(data, mimetype="image/svg+xml" if f.endswith(".svg") else "image/png",
+                    headers={"Cache-Control": "private, max-age=604800", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
 
 
 # --- TransCode: Text mit Passwort ver-/entschlüsseln oder kodieren (läuft hier auf dem Server,
@@ -5258,6 +5550,30 @@ def browser_ws():
 def browser_state():
     """Ist auf dem Server ein Chromium für den Desktop-Browser vorhanden?"""
     return jsonify(ok=bool(chrome_bin()))
+
+
+@app.get("/api/browser/embed")
+def browser_embed():
+    """Ohne Chromium: Darf die Seite in einem Rahmen gezeigt werden? (X-Frame-Options / CSP frame-ancestors)
+    Meldet nur ja/nein, damit die Oberfläche statt der Fehlerseite des Browsers einen eigenen Hinweis zeigen kann."""
+    url = request.args.get("url", "")
+    if not re.match(r"https?://", url, re.I):
+        abort(400, "Ungültige Adresse")
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        try:
+            resp = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=8, context=ctx)
+        except urllib.error.HTTPError as ex:
+            resp = ex
+        with resp:
+            xfo = (resp.headers.get("X-Frame-Options") or "").strip()
+            csp = " ".join(resp.headers.get_all("Content-Security-Policy") or [])
+    except Exception:
+        return jsonify(ok=True)         # nicht prüfbar: der Rahmen zeigt dann selbst, was los ist
+    m = re.search(r"frame-ancestors([^;]*)", csp, re.I)
+    return jsonify(ok=(m.group(1).split() == ["*"]) if m else not xfo)
 
 
 @app.delete("/api/browser")

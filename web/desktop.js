@@ -15,20 +15,22 @@ const DT = (() => {
     blau: wave('#0d2b4e', '#1d6f9c', '#0f4f7d', '#0a2743'), abend: wave('#3b1d4f', '#d8674a', '#7a2f58', '#2a1338'), wald: wave('#0f3a33', '#4f9a6b', '#1c5b48', '#0a2a24'),
     nacht: wave('#0b0e1a', '#28324f', '#1a2140', '#070913'), sand: wave('#7a6248', '#d9b98a', '#9b7a55', '#5a4632'), grau: wave('#2a2e35', '#59616d', '#3a404a', '#1d2025'),
   };
-  const WS_N = 4;
+  const WS_MAX = 12;
+  const wsN = () => Math.max(1, Math.min(WS_MAX, LS.get('dtWsN', 4)));      // Anzahl der Arbeitsflächen
   const D = { ws: 1, blur: false, iconSig: '', taskSig: '', leaving: false, shown: null, menu: null };
   const el = (html) => { const x = document.createElement('div'); x.innerHTML = html.trim(); return x.firstElementChild; };
   const panelH = () => $('#dtPanel')?.offsetHeight || 0;
-  const wins = () => [...floatRoot().children].filter((w) => w.matches('.fw, .aw'));
+  const allWins = () => [...floatRoot().children].filter((w) => w.matches('.fw, .aw'));
+  const wins = () => allWins().filter((w) => !w.classList.contains('ed-off'));      // ohne die verdeckten Editor-Tabs
   const byZ = () => wins().sort((a, b) => b.style.zIndex - a.style.zIndex);
   const here = (w) => +(w.dataset.ws || D.ws) === D.ws;
   const activeWin = () => (D.blur ? null : byZ().find((w) => !w.hidden && here(w)) || null);
   const title = (w) => (w.classList.contains('ed-bg') ? $('.ed-title .nm', w).textContent : w.classList.contains('nt-bg') ? t('Notizen') : $('.fw-title', w).textContent);
-  const icon = (w) => (w.classList.contains('ed-bg') ? svg('edit') : w.classList.contains('nt-bg') ? svg('note') : $('.fw-head > svg', w)?.outerHTML || svg('winmax'));
+  const icon = (w) => DX.ico(w.classList.contains('ed-bg') ? 'edit' : w.classList.contains('nt-bg') ? 'note' : w._icon || 'winmax');
 
   // ---------------------------------------------------------------- Programme
   const APPS = () => [
-    ['folder', t('Dateien'), () => filesWin()],
+    ['files', t('Dateien'), () => filesWin()],
     ['globe', 'Browser', () => DA.browser()],
     ['term', t('Terminal'), () => newTerm()],
     ['edit', t('Texteditor'), () => editorNew()],
@@ -41,7 +43,9 @@ const DT = (() => {
     ['pie', t('Belegung'), () => duWin()],
     ['install', t('Install-Skripte'), () => installWin()],
     ['lock', 'Drop Save', () => $('#dropSave').click()],
-    ...(PVE.enabled ? [['desktop', 'Proxmox', () => pveWin()]] : []),
+    ['camera', t('Bildschirmfoto'), () => DX.shot()],
+    ['palette', t('Erscheinungsbild'), () => DX.look()],
+    ...(PVE.enabled ? [['server', 'Proxmox', () => pveWin()]] : []),
   ];
   // Links öffnet der Desktop-Browser; andere Adressen (ftp: …) und „neuer Tab“ gehen an den eigenen Browser
   const linkTab = (l) => window.open(l.url, '_blank', 'noopener');
@@ -119,17 +123,17 @@ const DT = (() => {
   }
   // Rechner- und Favoritenliste links im Dateifenster
   function side(w) {
-    const p = w._pane, nav = $('.df-side', w);
+    const p = w._pane, nav = $('.df-side', w), look = LS.get('dtIconTheme', '');
     const rows = [['desktop', t('Rechner')], ...S.hosts.map((h) => ({ h })), ...(RC.remotes || []).map((r) => ({ h: hostById('rc:' + (r.name || r)) })).filter((x) => x.h),
       ...(FAV.list.length ? [['star', t('Favoriten')], ...FAV.list.map((f) => ({ f }))] : [])];
-    const sig = JSON.stringify([p.host, p.path, S.reach, rows.map((r) => (r.h ? [r.h.id, r.h.name] : r.f ? r.f : r))]);
+    const sig = JSON.stringify([look, D.icons, p.host, p.path, S.reach, rows.map((r) => (r.h ? [r.h.id, r.h.name] : r.f ? r.f : r))]);
     if (nav._sig === sig) return;
     nav._sig = sig;
     nav.innerHTML = '';
     for (const r of rows) {
       if (Array.isArray(r)) { nav.appendChild(el(`<h5>${r[1]}</h5>`)); continue; }
       const on = r.h ? p.host === r.h.id : p.host === r.f.host && p.path === r.f.path;
-      const b = el(`<button class="${r.f ? 'fav' : ''}${on ? ' on' : ''}${r.h && S.reach[r.h.id] === false ? ' off' : ''}">${svg(r.f ? 'star' : r.h.rc ? 'ext' : 'desktop')}<span></span></button>`);
+      const b = el(`<button class="${r.f ? 'fav' : ''}${on ? ' on' : ''}${r.h && S.reach[r.h.id] === false ? ' off' : ''}">${r.f ? DX.ico('star') : r.h.rc ? DX.ico('remote') : DX.ico('desktop')}<span></span></button>`);
       $('span', b).textContent = r.h ? r.h.name : r.f.name;
       b.title = r.h ? r.h.name : `${hostById(r.f.host)?.name || r.f.host}: ${r.f.path}`;
       b.onclick = () => { setActive(p.idx); if (r.h) p.setHost(r.h.id); else favOpen(r.f, p); w._focus(); };
@@ -238,14 +242,14 @@ const DT = (() => {
     return [
       ...S.hosts.map((h) => ({ key: 'h' + h.id, icon: 'desktop', name: h.name, dot: S.reach[h.id] === false ? 'off' : S.reach[h.id] || S.hostState[h.id] === 'on' ? 'on' : '-', host: h.id, dir: '', tip: `${h.user}@${h.host}`, open: () => filesWin(h.id, null),
         menu: [['open', t('Öffnen'), () => filesWin(h.id, null)], ['term', t('Terminal'), () => newTerm(h.id)]] })),
-      ...(RC.remotes || []).map((r) => hostById('rc:' + (r.name || r))).filter(Boolean).map((h) => ({ key: h.id, icon: 'folder', cls: 'rc', name: h.name, host: h.id, dir: '', open: () => filesWin(h.id, null), menu: [['open', t('Öffnen'), () => filesWin(h.id, null)]] })),
+      ...(RC.remotes || []).map((r) => hostById('rc:' + (r.name || r))).filter(Boolean).map((h) => ({ key: h.id, icon: 'folder', sym: 'remote', cls: 'rc', name: h.name, host: h.id, dir: '', open: () => filesWin(h.id, null), menu: [['open', t('Öffnen'), () => filesWin(h.id, null)]] })),
       ...FAV.list.map((f) => ({ key: 'f' + f.host + f.path, icon: 'folder', cls: 'fav', name: f.name, host: f.host, dir: f.path, tip: `${hostById(f.host)?.name || f.host}: ${f.path}`, open: () => (hostById(f.host) ? filesWin(f.host, f.path) : favOpen(f)),
         menu: [['open', t('Öffnen'), () => filesWin(f.host, f.path)], ...(isRc(f.host) || !hostById(f.host) ? [] : [['term', t('Terminal in diesem Ordner'), () => termNew(f.host, f.path)]]), '-', ['more', t('Favoriten bearbeiten …'), () => configDialog(null, 'fav')]] })),
       ...(DS.cfg?.enabled ? [{ key: 'ds', icon: 'lock', cls: 'drop', name: 'Drop Save', tip: $('#dropSave').title, open: () => $('#dropSave').click(), drop: true, menu: [['open', t('Öffnen'), () => $('#dropSave').click()]] }] : []),
       ...S.links.map((l) => ({ key: 'l' + l.url, icon: 'ext', cls: 'link', name: l.name, tip: l.url, open: () => openLink(l), menu: [['globe', t('Öffnen'), () => openLink(l)], ['ext', t('Im eigenen Browser öffnen (neuer Tab)'), () => linkTab(l)], ['more', t('Einstellungen'), () => configDialog(null, 'links')]] })),
     ];
   }
-  const cell = () => ({ w: 104 * ZF(), h: 94 * ZF(), m: 10 * ZF() });
+  const cell = () => { const k = LS.get('dtIcoSize', 44); return { w: (Math.max(96, k + 36) + 8) * ZF(), h: (k + 50) * ZF(), m: 10 * ZF() }; };
   function icons(force) {
     const list = iconList(), box = $('.dt-icons');
     const sig = JSON.stringify([list.map((i) => [i.key, i.name, i.dot]), innerWidth, innerHeight, ZF()]);
@@ -259,7 +263,7 @@ const DT = (() => {
     box.innerHTML = '';
     for (const i of list) {
       const [x, y] = pos.get(i.key);
-      const b = el(`<button class="dt-icon ${i.cls || ''}"><div class="ic">${svg(i.icon)}${i.dot ? `<i class="${i.dot}"></i>` : ''}</div><span></span></button>`);
+      const b = el(`<button class="dt-icon ${i.cls || ''}"><div class="ic">${DX.deskIcon(i)}${i.dot ? `<i class="${i.dot}"></i>` : ''}</div><span></span></button>`);
       $('span', b).textContent = i.name;
       b.title = i.tip || i.name;
       b.style.left = c.m + x * c.w + 'px'; b.style.top = c.m + y * c.h + 'px';
@@ -289,7 +293,7 @@ const DT = (() => {
       b.addEventListener('dblclick', () => i.open());
       b.addEventListener('click', () => { if (touch && !moved) i.open(); });
       b.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); i.open(); } });
-      b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); popMenu(e, i.menu); });
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); popMenu(e, [...i.menu, '-', ['palette', t('Symbol ändern …'), () => DX.iconPick(i)]]); });
       if (i.host) dropTarget(b, i.host, i.dir);
       if (i.drop) {
         b.addEventListener('dragover', (e) => { if (dsAccepts(e)) { e.preventDefault(); b.classList.add('over'); } });
@@ -386,7 +390,7 @@ const DT = (() => {
     const [left, right] = m.querySelectorAll('.dm-cols > div'), inp = $('input', m), foot = $('.dm-foot', m);
     const row = (ic, label, fn, extra) => {
       const r = el('<div class="dm-row"></div>');
-      const b = el(`<button>${svg(ic)}<span></span></button>`);
+      const b = el(`<button>${DX.ico(ic)}<span></span></button>`);
       $('span', b).textContent = label;
       b.onclick = () => { menuClose(); fn(); };
       r.appendChild(b);
@@ -405,7 +409,7 @@ const DT = (() => {
       if (q) m.querySelector('.dm-row button')?.classList.add('on');
     };
     for (const [ic, label, fn, cls] of [['more', t('Einstellungen'), () => configDialog()], ['help', t('Hilfe'), () => helpDialog()], ['dual', t('Klassische Ansicht'), () => leave()], ['power', 'QUIT', () => quitApp(), 'quit']]) {
-      const b = el(`<button class="${cls || ''}">${svg(ic)}<span>${label}</span></button>`);
+      const b = el(`<button class="${cls || ''}">${DX.ico(ic)}<span>${label}</span></button>`);
       b.onclick = () => { menuClose(); fn(); };
       foot.appendChild(b);
     }
@@ -433,7 +437,7 @@ const DT = (() => {
     const act = activeWin(), all = wins();
     all.forEach((w) => { w.classList.toggle('dt-act', w === act); w.classList.toggle('ws-off', !here(w)); });
     const list = all.filter(here).sort((a, b) => a._no - b._no);
-    const sig = JSON.stringify([D.ws, all.map((w) => [w._no, w.dataset.ws]), list.map((w) => [w._no, title(w), w.hidden, w === act])]);
+    const sig = JSON.stringify([D.icons, D.ws, all.map((w) => [w._no, w.dataset.ws]), list.map((w) => [w._no, title(w), w.hidden, w === act])]);
     if (sig === D.taskSig) return;
     D.taskSig = sig;
     const box = $('.dt-tasks');
@@ -447,7 +451,7 @@ const DT = (() => {
         popMenu(e, [
           w.hidden ? ['winrest', t('Wiederherstellen'), () => winRaise(w)] : ['minimize', t('Minimieren'), () => $('.wb[data-a=min]', w).click()],
           ['winmax', w.classList.contains('fs-on') ? t('Wiederherstellen') : t('Maximieren (Vollbild)'), () => { winRaise(w); $('.wb[data-a=fs]', w).click(); }],
-          '-', ...[1, 2, 3, 4].filter((n) => n !== D.ws).map((n) => ['desktop', t('Auf Arbeitsfläche {n} verschieben', { n }), () => { w.dataset.ws = n; save(); tasks(); }]),
+          ...(wsN() > 1 ? ['-'] : []), ...Array.from({ length: wsN() }, (_, n) => n + 1).filter((n) => n !== D.ws).map((n) => ['desktop', t('Auf Arbeitsfläche {n} verschieben', { n }), () => { w.dataset.ws = n; save(); tasks(); }]),
           '-', ['close', t('Schließen'), () => { winRaise(w); $('.wb[data-a=close]', w).click(); }],
         ]);
       };
@@ -456,8 +460,25 @@ const DT = (() => {
     }
     document.querySelectorAll('.dt-ws button').forEach((b, i) => { b.classList.toggle('on', i + 1 === D.ws); b.classList.toggle('used', all.some((w) => +w.dataset.ws === i + 1)); });
   }
+  // Umschalter in der Taskleiste zeichnen; Rechtsklick ändert die Anzahl, Mausrad wechselt
+  function wsBuild() {
+    const box = $('.dt-ws');
+    box.innerHTML = Array.from({ length: wsN() }, (_, i) => `<button title="${t('Arbeitsfläche {n}', { n: i + 1 })} · ${t('Rechtsklick: Anzahl ändern')}">${i + 1}</button>`).join('');
+    box.hidden = wsN() < 2;
+    box.querySelectorAll('button').forEach((b, i) => (b.onclick = () => goWs(i + 1)));
+    D.taskSig = '';
+  }
+  // Anzahl lesen oder setzen; Fenster von wegfallenden Flächen kommen auf die letzte verbleibende
+  function wsCount(n) {
+    if (n === undefined) return wsN();
+    LS.set('dtWsN', Math.max(1, Math.min(WS_MAX, Math.round(n))));
+    allWins().forEach((w) => { if (+w.dataset.ws > wsN()) w.dataset.ws = wsN(); });
+    if (D.ws > wsN()) { D.ws = wsN(); LS.set('dtWs', D.ws); }
+    wsBuild(); tasks(); save();
+    return wsN();
+  }
   function goWs(n) {
-    if (n === D.ws) return;
+    if (n === D.ws || n < 1 || n > wsN()) return;
     D.ws = n; D.shown = null; LS.set('dtWs', n);
     D.blur = false;
     tasks();
@@ -474,7 +495,7 @@ const DT = (() => {
     const c = $('.dt-clock');
     if (!S.desk || !c) return;
     const d = new Date(), h = `${d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}<small>${d.toLocaleDateString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}</small>`;
-    if (c._h !== h) { c._h = h; c.innerHTML = h; c.title = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
+    if (c._h !== h) { c._h = h; c.innerHTML = h; c.title = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + t('Klick: Kalender'); }
   }
 
   // ---------------------------------------------------------------- Fenster: Vordergrund, Größe, Andocken, Zoom
@@ -490,8 +511,9 @@ const DT = (() => {
   let noCnt = 0, raf = 0;
   const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; tasks(); }); };
   function decorate(w) {
-    if (w._no) return;
-    w._no = ++noCnt;
+    if (w._deco) return;
+    w._deco = true;
+    w._no = w._no || ++noCnt;
     if (!w.dataset.ws) w.dataset.ws = D.ws;
     for (const d of ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se']) {
       const h = el(`<div class="rz rz-${d}"></div>`);
@@ -581,16 +603,17 @@ const DT = (() => {
       e.preventDefault();
       popMenu(e, [
         ['folder', t('Neues Dateifenster'), () => filesWin()], ['globe', 'Browser', () => DA.browser()], ['term', t('Terminal auf …'), () => termMenu(e)], ['edit', t('Texteditor'), () => editorNew()], ['note', t('Notizen'), () => notesDialog()], '-',
-        ['slides', t('Hintergrund ändern …'), wallWin], ['grid', t('Symbole neu anordnen'), () => { LS.set('dtIcons', {}); icons(true); }], ['more', t('Einstellungen'), () => configDialog()], '-',
+        ['slides', t('Hintergrund ändern …'), wallWin], ['palette', t('Erscheinungsbild (Stil, Symbole, Größe) …'), () => DX.look()], ['camera', t('Bildschirmfoto'), () => DX.shot()], ['grid', t('Symbole neu anordnen'), () => { LS.set('dtIcons', {}); icons(true); }], ['more', t('Einstellungen'), () => configDialog()], '-',
         ['dual', t('Klassische Ansicht'), leave],
       ]);
     });
-    const p = el(`<div id="dtPanel"><button class="dt-start" title="${t('Startmenü')}">${svg('grid')}<span></span></button><div class="sep"></div>
-      <button data-q="files" title="${t('Neues Dateifenster')}">${svg('folder')}</button><button data-q="web" title="Browser">${svg('globe')}</button><button data-q="term" title="${t('Terminal')}">${svg('term')}</button><button data-q="edit" title="${t('Texteditor')}">${svg('edit')}</button><div class="sep"></div>
+    const p = el(`<div id="dtPanel"><button class="dt-start" title="${t('Startmenü')}"><b class="ti">${svg('grid')}</b><span></span></button><div class="sep"></div>
+      <button data-q="files" title="${t('Neues Dateifenster')}"></button><button data-q="web" title="Browser"></button><button data-q="term" title="${t('Terminal')}"></button><button data-q="edit" title="${t('Texteditor')} (Alt+E)"></button><button data-q="note" title="${t('Notizen')} (Alt+N)"></button><div class="sep"></div>
       <div class="dt-tasks"></div><div class="dt-tray" style="display:contents"></div>
-      <div class="dt-ws">${Array.from({ length: WS_N }, (_, i) => `<button title="${t('Arbeitsfläche {n}', { n: i + 1 })}">${i + 1}</button>`).join('')}</div>
+      <button data-q="clip" title="${t('Zwischenablage: Verlauf')}"></button><button data-q="shot" title="${t('Bildschirmfoto in die Zwischenablage (Rechtsklick: mehr)')}"></button>
+      <div class="dt-ws"></div>
       <div class="dt-zoom"><button title="${t('Desktop kleiner')}">−</button><button class="v" title="${t('Klick = 100 %')}"></button><button title="${t('Desktop größer')}">+</button></div>
-      <button class="dt-fs" title="${t('Vollbild')}">${svg('fullscreen')}</button><button class="dt-clock"></button><button class="dt-show" title="${t('Alle Fenster minimieren / wieder zeigen')}"></button></div>`);
+      <button class="dt-fs" title="${t('Vollbild')}">${svg('fullscreen')}</button><button class="dt-clock" aria-label="${t('Kalender')}"></button><button class="dt-show" title="${t('Alle Fenster minimieren / wieder zeigen')}"></button></div>`);
     document.body.append(p, el('<div id="dtMenu" hidden></div>'));
     $('.dt-start', p).onclick = menuOpen;
     $('[data-q=files]', p).onclick = () => filesWin();
@@ -598,7 +621,15 @@ const DT = (() => {
     $('[data-q=term]', p).onclick = () => newTerm();
     $('[data-q=term]', p).oncontextmenu = (e) => { e.preventDefault(); termMenu(e); };
     $('[data-q=edit]', p).onclick = () => editorNew();
-    p.querySelectorAll('.dt-ws button').forEach((b, i) => (b.onclick = () => goWs(i + 1)));
+    $('[data-q=note]', p).onclick = () => notesDialog();
+    $('[data-q=clip]', p).onclick = (e) => DX.clipMenu(e.currentTarget);
+    $('[data-q=shot]', p).onclick = () => DX.shot();
+    $('[data-q=shot]', p).oncontextmenu = (e) => { e.preventDefault(); DX.shotMenu(e); };
+    $('.dt-clock', p).onclick = (e) => DX.calendar(e.currentTarget);
+    const wsBox = $('.dt-ws', p);
+    wsBox.addEventListener('wheel', (e) => { e.preventDefault(); goWs(D.ws + (e.deltaY > 0 ? 1 : -1)); }, { passive: false });
+    wsBox.oncontextmenu = (e) => { e.preventDefault(); popMenu(e, [['plus', t('Arbeitsfläche hinzufügen'), () => wsCount(wsN() + 1)], ['minus', t('Letzte Arbeitsfläche entfernen'), () => wsCount(wsN() - 1)], '-', ['more', t('Einstellungen'), () => DX.look('desk')]]); };
+    wsBuild(); panelIcons();
     const [zm, zv, zp] = p.querySelectorAll('.dt-zoom button');
     zm.onclick = () => { S.fontSize--; applyFont(); };
     zp.onclick = () => { S.fontSize++; applyFont(); };
@@ -611,7 +642,7 @@ const DT = (() => {
     document.addEventListener('keydown', (e) => { if (S.desk && e.key === 'F1' && !e.target.closest('.fw-files, .fw-term') && !$('#modalRoot').children.length) { e.preventDefault(); helpDialog(); } });
     new MutationObserver((ms) => {
       if (!S.desk) return;
-      if (ms.some((m) => m.type === 'childList')) wins().forEach(decorate);
+      if (ms.some((m) => m.type === 'childList')) allWins().forEach(decorate);
       soon();
     }).observe(floatRoot(), { childList: true, subtree: false, attributes: false });
     new MutationObserver(() => { if (S.desk) soon(); }).observe(floatRoot(), { subtree: true, attributes: true, attributeFilter: ['hidden'] });
@@ -628,11 +659,12 @@ const DT = (() => {
     S.desk = true;
     LS.set('desk', true);
     document.body.classList.add('desk-on');
-    D.ws = Math.max(1, Math.min(WS_N, LS.get('dtWs', 1))); D.taskSig = D.iconSig = ''; D.blur = false;
+    D.ws = Math.max(1, Math.min(wsN(), LS.get('dtWs', 1))); D.taskSig = D.iconSig = ''; D.blur = false;
     $('.dt-start span').textContent = $('#brandName').textContent;
     $('.dt-tray').appendChild($('#jobinfo'));
+    DX.enter();
     wall(); clock(); zoomLabel(); icons();
-    wins().forEach(decorate);
+    allWins().forEach(decorate);
     areaRemount();
     TERM.sessions.forEach((s) => { const w = termWin(); $('.dt-tbody', w).appendChild(s.el); termLink(s, w); });
     const saved = LS.get('dtWins', null);
@@ -641,17 +673,18 @@ const DT = (() => {
   }
   function leave() {
     if (!S.desk) return;
-    menuClose();
+    menuClose(); DX.popClose();
     clearTimeout(saveT);
     D.leaving = true;
     document.querySelectorAll('#floatRoot .fs-on').forEach((w) => fsToggle(w, null, false));
-    fileWins().concat([...document.querySelectorAll('.fw-pve, .fw-wall')]).forEach((w) => w._close());
+    fileWins().concat([...document.querySelectorAll('.fw-pve, .fw-wall, .fw-look, .fw-icons')]).forEach((w) => w._close());
     TERM.sessions.forEach((s) => { const w = s.win; $('.tm-body', TERM.el).appendChild(s.el); s.win = null; w._term = null; w._close(); });
     S.desk = false;
     D.leaving = false;
     LS.set('desk', false);
     document.body.classList.remove('desk-on');
-    wins().forEach((w) => w.classList.remove('ws-off', 'dt-act'));
+    DX.applyStyle();
+    allWins().forEach((w) => w.classList.remove('ws-off', 'dt-act'));
     $('#status').after($('#jobinfo'));
     S.active = 0;
     areaRemount();
@@ -661,8 +694,18 @@ const DT = (() => {
   }
   const refresh = () => { icons(); paneSync(); const b = $('.dt-start span'); if (b.textContent !== $('#brandName').textContent) b.textContent = $('#brandName').textContent; };
 
-  // Beim Laden sofort den Hintergrund zeigen, damit die klassische Ansicht nicht kurz aufblitzt
-  if (startDesk()) { document.body.appendChild(el('<div id="desk"></div>')); document.body.classList.add('desk-on'); wall(); }
+  // Symbole der Taskleiste (Schnellstarter, Start, Zwischenablage, Bildschirmfoto)
+  function panelIcons() {
+    const p = $('#dtPanel');
+    if (!p) return;
+    $('.dt-start .ti', p).innerHTML = DX.ico('grid');
+    for (const [q, n] of [['files', 'files'], ['web', 'globe'], ['term', 'term'], ['edit', 'edit'], ['note', 'note'], ['clip', 'clipboard'], ['shot', 'camera']]) $(`[data-q=${q}]`, p).innerHTML = DX.ico(n);
+  }
+  // Nach Wechsel von Symbolthema, eigenem Symbol oder Symbolgröße
+  function redraw() { D.icons = (D.icons || 0) + 1; icons(true); panelIcons(); paneSync(); tasks(); }
 
-  return { enter, leave, refresh, paneSync, otherPane, host, front, scaled, panelH, dragMove, dragEnd, termWin, termLink, termTitles, fitTerms, newTerm, filesWin, place, setWall };
+  // Beim Laden sofort den Hintergrund zeigen, damit die klassische Ansicht nicht kurz aufblitzt
+  if (startDesk()) { document.body.appendChild(el('<div id="desk"></div>')); document.body.classList.add('desk-on'); DX.applyStyle(); wall(); }
+
+  return { enter, leave, refresh, paneSync, otherPane, host, front, scaled, panelH, dragMove, dragEnd, termWin, termLink, termTitles, fitTerms, newTerm, filesWin, place, setWall, wallWin, redraw, wsCount, activeWin };
 })();

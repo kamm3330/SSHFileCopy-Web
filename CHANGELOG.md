@@ -1,5 +1,15 @@
 # Änderungen / Changelog
 
+## 1.13 – 2026-12-27
+- Desktop: „Erscheinungsbild“ (Rechtsklick auf die Fläche oder Startmenü) mit 13 Farbstilen (Greybird, Adwaita, Arc, Yaru, Nord …) und den Symbolthemen elementary-xfce, elementary-xfce-dark, GNOME, Yaru (mit Farbvarianten) und hicolor; Symbolgröße und Anzahl der Arbeitsflächen (1–12) einstellbar
+- Desktop: Rechtsklick auf ein Symbol → „Symbol ändern“: Bild aus einem der Themen, eigenes Bild oder Bilddatei von einem Rechner
+- Desktop: Verlauf der Zwischenablage in der Taskleiste (ähnlich Clipman), Bildschirmfoto in die Zwischenablage, Kalender beim Klick auf die Uhr, Notizen neben dem Editor-Knopf
+- Editor: jede Datei bekommt einen Tab im selben Fenster (Alt+Bild auf/ab wechselt)
+- Kopieren: Symlinks wahlweise als Link oder „Inhalt statt Link“. Zeigt ein kopierter Link ins Leere, kennt das Ziel keine Links oder überspringt rclone sie, erscheint jetzt eine Meldung
+- Kopieren: Antwortet ein Rechner nicht mehr, endet der Auftrag nach 90 Sekunden (Kopieren auf demselben Rechner: 6 Minuten) mit einer Fehlermeldung, statt endlos zu laufen; Abbrechen beendet auch den Kopierbefehl auf dem Rechner. Verschieben klappt jetzt auch zwischen zwei Dateisystemen desselben Rechners
+- Aufträge: Erledigte verschwinden von selbst aus der Liste, fehlgeschlagene bleiben mit Fehlermeldung stehen
+- Desktop-Browser ohne Chromium auf dem Server: eigener Hinweis mit Knopf „Im eigenen Browser öffnen“ statt der Fehlerseite von Firefox bei Seiten, die das Einbetten verbieten
+
 ## 1.12 – 2026-12-27
 - Virtueller Desktop (Knopf „Desktop“): die ganze Oberfläche als Arbeitsfläche im Browser, ohne Installation auf den Rechnern. Symbole für Rechner, Favoriten und Links, Startmenü mit Suche, Taskleiste, vier Arbeitsflächen, Hintergrundbilder; beliebig viele Dateifenster (mit eigener Werkzeugleiste und Seitenleiste) und Terminals, dazu Editor, Notizen und alle anderen Werkzeuge als Fenster. Fenster an allen Kanten ziehbar, Andocken am Bildschirmrand, Zoom skaliert den ganzen Desktop. Offene Dateifenster sind nach dem Neuladen wieder da
 - Desktop: Browser-Fenster mit Tabs (Chromium läuft auf dem Server, zeigt jede Seite); Bilder, PDFs, Videos und Musik öffnen per Doppelklick in eigenen Fenstern – Bildbetrachter mit Zoom und Blättern, PDF-Anzeige, Mediaplayer mit Tonspuren und Untertiteln (MKV, AVI, TS … über ffmpeg auf dem Server); eigenes Hintergrundbild hochladen

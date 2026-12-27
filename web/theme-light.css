@@ -375,6 +375,13 @@ html[data-theme=light] .df-side button:hover, html[data-theme=light] .df-side bu
 html[data-theme=light] .df-side button.on { background: #bdd6fb; }
 html[data-theme=light] .df-foot { background: #e9eef5; border-top: 1px solid #d4d9e2; color: #444b53; }
 html[data-theme=light] .dt-tbody { background: var(--tm-bgc, #fdfdfd); }
+html[data-theme=light] .ed-tabs { background: #e7edf4; border-bottom: 1px solid #d8dce3; }
+html[data-theme=light] .ed-tab { color: #545c66; }
+html[data-theme=light] .ed-tab.dirty span::before { color: #553404; }
+html[data-theme=light] .ed-tab:hover { background: #d7dee7; }
+html[data-theme=light] .ed-tab.on { background: #fcfcfc; color: #111111; }
+html[data-theme=light] .ed-tabs .ed-add { color: #232629; }
+html[data-theme=light] .ed-tab button:hover, html[data-theme=light] .ed-tabs .ed-add:hover { background: #b9c3cf; }
 
 /* ---- aus tools/light-extra.css ---- */
 /* SPDX-License-Identifier: GPL-3.0-or-later

@@ -97,6 +97,7 @@ const P = {
   pie: 'M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z',
   net: 'M10 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-1v3h6v5h1a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h1v-3H7v3h1a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h1v-5h6V8h-1a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z',
   palette: 'M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z',
+  camera: 'M9 3 7.2 5H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.2L15 3H9zm3 14.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   power: 'M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7A6.995 6.995 0 0 1 7.58 6.58L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24"><path d="${P[name]}"/></svg>`;
@@ -125,6 +126,7 @@ function themeResolved() { return THEME.pref === 'auto' ? (mqLight.matches ? 'li
 function applyTheme(pref) {
   if (pref) { THEME.pref = pref; LS.set('theme', pref); }
   document.documentElement.dataset.theme = themeResolved();
+  if (document.body.classList.contains('desk-on')) DX.applyStyle();     // Stil des virtuellen Desktops hat Vorrang
   // Offene Terminals mitnehmen (TERM existiert erst nach dem Laden des Skripts)
   if (window.TERM_READY) termApplyColors();
 }
@@ -563,7 +565,7 @@ class Pane {
     const cut = S.clip && S.clip.op === 'move' && S.clip.host === this.host ? new Set(S.clip.paths) : null;
     if (!this.search && this.path && this.path !== '/') {
       parts.push(`<div class="row parent" data-key=".." title="${t('Übergeordneter Ordner')}: ${esc(dirname(this.path))}">
-        <div class="name"><div class="ficon dir">${svg('folder')}</div><span>..</span></div><div></div><div></div><div></div></div>`);
+        <div class="name"><div class="ficon dir">${DX.fileIcon({ dir: true, name: '..' }) || svg('folder')}</div><span>..</span></div><div></div><div></div><div></div></div>`);
     }
     for (const e of items) {
       const cls = ['row'];
@@ -573,7 +575,7 @@ class Pane {
       if (!e.dir && isArchive(e.name)) cls.push('is-arch');
       if (e.dir) cls.push('is-dir');
       parts.push(`<div class="${cls.join(' ')}" data-key="${esc(e.full)}">
-        <div class="name"><div class="ficon ${icCls}${e.type === 'link' ? ' link' : ''}">${svg(e.dir ? 'folder' : 'file')}</div>
+        <div class="name"><div class="ficon ${icCls}${e.type === 'link' ? ' link' : ''}">${DX.fileIcon(e) || svg(e.dir ? 'folder' : 'file')}</div>
           <span class="${e.name.startsWith('.') ? 'hidden-file ' : ''}${e.dir ? '' : icCls.slice(5)}" title="${esc(e.full)}${e.link ? ' → ' + esc(e.link) : ''}${e.perms ? '\n' + esc(e.perms) : ''}">${esc(e.name)}</span>
           ${e.sub ? `<span class="sub">${esc(e.sub)}</span>` : e.link ? `<span class="lt">→ ${esc(e.link)}</span>` : ''}</div>
         <div class="size r">${e.dir ? '' : fmtSize(e.size)}</div>
@@ -1044,10 +1046,15 @@ async function transferDialog(op, src, target) {
           <label><input type="radio" name="cf" value="overwrite"> ${t('Überschreiben')}</label>
           <label><input type="radio" name="cf" value="skip"> ${t('Überspringen')}</label>
         </div></div>
+      <div class="field"><label>${t('Symbolische Links')}</label>
+        <div class="radio-row">
+          <label title="${t('Der Link wird mit demselben Ziel neu angelegt; ein Link auf „../datei“ zeigt am neuen Ort oft ins Leere')}"><input type="radio" name="lk" value="keep" ${LS.get('copyLinks', 'keep') === 'follow' ? '' : 'checked'}> ${t('Als Link kopieren')}</label>
+          <label title="${t('Statt des Links wird die Datei bzw. der Ordner kopiert, auf den er zeigt')}"><input type="radio" name="lk" value="follow" ${LS.get('copyLinks', 'keep') === 'follow' ? 'checked' : ''}> ${t('Inhalt statt Link')}</label>
+        </div></div>
       <label class="chk" title="${t('Das Auftragsfenster bleibt zu; Fortschritt unten in der Statusleiste')}"><input type="checkbox" class="t-bg" ${LS.get('copyBg', false) ? 'checked' : ''}> ${t('Im Hintergrund ausführen (läuft auch weiter, wenn der Browser geschlossen wird)')}</label>`,
     buttons: [
       { label: t('Abbrechen'), value: null },
-      { label: verb, cls: 'primary', default: true, value: (m) => ({ host: $('.t-host', m).value, dir: $('.t-dir', m).value.trim() || '~', conflict: $('input[name=cf]:checked', m).value, bg: $('.t-bg', m).checked }) },
+      { label: verb, cls: 'primary', default: true, value: (m) => ({ host: $('.t-host', m).value, dir: $('.t-dir', m).value.trim() || '~', conflict: $('input[name=cf]:checked', m).value, links: $('input[name=lk]:checked', m).value, bg: $('.t-bg', m).checked }) },
     ],
     onOpen: (m) => {
       const hostSel = $('.t-host', m), dirIn = $('.t-dir', m), pk = $('.picker', m);
@@ -1074,8 +1081,8 @@ async function transferDialog(op, src, target) {
     },
   });
   if (!res) return;
-  LS.set('copyBg', res.bg);
-  await startJob({ op, src_host: src.host, items: src.paths, dst_host: res.host, dst_dir: res.dir, conflict: res.conflict, bg: res.bg });
+  LS.set('copyBg', res.bg); LS.set('copyLinks', res.links);
+  await startJob({ op, src_host: src.host, items: src.paths, dst_host: res.host, dst_dir: res.dir, conflict: res.conflict, links: res.links, bg: res.bg });
   if (op === 'move' && S.clip && S.clip.op === 'move') S.clip = null;
 }
 
@@ -1199,7 +1206,7 @@ async function pasteClip(dir) {
   const p = AP();
   if (!S.clip || !p.host) return;
   const c = S.clip;
-  await startJob({ op: c.op, src_host: c.host, items: c.paths, dst_host: p.host, dst_dir: dir || p.path, conflict: 'rename' });
+  await startJob({ op: c.op, src_host: c.host, items: c.paths, dst_host: p.host, dst_dir: dir || p.path, conflict: 'rename', links: LS.get('copyLinks', 'keep') });
   if (c.op === 'move') S.clip = null;
   S.panes.forEach((x) => x.render()); updateUI();
 }
@@ -1349,6 +1356,59 @@ async function filePick({ title, host, dir, name = '', mode = 'open' }) {
 }
 
 // Leeren Editor öffnen (Werkzeugleiste, Alt+E); beim ersten Speichern wird nach Ort und Name gefragt.
+// Alle offenen Dateien teilen sich ein Editorfenster mit Tabs. Jeder Tab ist ein vollständiger Editor (.ed-bg) mit
+// eigenem Rückgängig-Verlauf, Suche, Vorschau und Skriptausgabe; sichtbar ist nur ED.cur, die anderen tragen .ed-off
+// (unsichtbar statt entfernt, sonst verlieren Textfelder ihren Rückgängig-Verlauf). Lage und Zustand des Fensters
+// übernimmt jeweils der nächste sichtbare Tab.
+const ED = { list: [], cur: null };
+function edShow(bg) {
+  const cur = ED.cur;
+  if (cur && cur.hidden) miniRestore(cur);
+  if (cur !== bg) {
+    if (cur && cur.isConnected) {
+      const fs = cur.classList.contains('fs-on');
+      ['left', 'top', 'width', 'height'].forEach((k) => (bg.style[k] = cur.style[k]));
+      bg._no = cur._no || bg._no; bg._snap = cur._snap;
+      if (cur.dataset.ws) bg.dataset.ws = cur.dataset.ws;
+      cur.classList.add('ed-off');
+      cur.classList.remove('fs-on', 'dt-act', 'ws-off');
+      bg.classList.toggle('fs-on', fs);
+    }
+    ED.cur = bg;
+  }
+  bg.classList.remove('ed-off');
+  fsButtons();
+  areaFront(bg);
+  areaSync();
+  bg._shown();
+  edTabs();
+}
+function edTabs() {
+  const bg = ED.cur, box = bg && $('.ed-tabs', bg);
+  if (!box) return;
+  box.innerHTML = '';
+  ED.list.forEach((x) => {
+    const b = document.createElement('div'), f = x._file();
+    b.className = 'ed-tab' + (x === bg ? ' on' : '') + (f.dirty ? ' dirty' : '');
+    b.title = `${hostById(f.host)?.name || f.host}: ${f.path || f.name}`;
+    b.innerHTML = `<span></span><button title="${t('Tab schließen')}">${svg('close')}</button>`;
+    $('span', b).textContent = f.name;
+    b.onpointerdown = (e) => { if (e.button === 0 && !e.target.closest('button')) { e.preventDefault(); edShow(x); } };
+    b.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); x._close(); } };
+    $('button', b).onclick = () => x._close();
+    b.oncontextmenu = (e) => {
+      e.preventDefault();
+      popMenu(e, [['close', t('Tab schließen'), () => x._close()], ['close', t('Andere Tabs schließen'), async () => { for (const y of [...ED.list]) if (y !== x && !y._close()) break; edShow(x); }]]);
+    };
+    box.appendChild(b);
+  });
+  const add = document.createElement('button');
+  add.className = 'ed-add'; add.title = t('Neue Datei in neuem Tab'); add.innerHTML = svg('plus'); add.onclick = editorNew;
+  box.appendChild(add);
+  $('.ed-tab.on', box)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+function edStep(d) { const n = ED.list.length; if (n > 1) edShow(ED.list[(ED.list.indexOf(ED.cur) + d + n) % n]); }
+
 function editorNew() {
   const p = AP();
   const host = p && p.host && !isRc(p.host) ? p.host : currentSshHost();
@@ -1356,6 +1416,11 @@ function editorNew() {
   openEditor({ host }, { name: t('Unbenannt') + '.txt', full: '', dir: p && p.host === host ? p.path : '' }, '');
 }
 function openEditor(p, e, text) {
+  // Datei ist schon offen: ihren Tab zeigen
+  const same = e.full && ED.list.find((x) => x._file().host === p.host && x._file().path === e.full);
+  if (same) { edShow(same); return; }
+  // Ein leerer, unberührter „Unbenannt“-Tab wird durch die geöffnete Datei ersetzt
+  const blank = e.full && ED.cur && ED.cur._file().blank ? ED.cur : null;
   let hid = p.host;                              // Rechner der Datei
   let file = { name: e.name, full: e.full };     // wechselt bei „Öffnen“ / „Speichern unter“
   let lang = langOf(e.name);
@@ -1388,6 +1453,7 @@ function openEditor(p, e, text) {
       <button class="eb" data-a="menu" title="${t('Menü')}">${svg('vmore')}</button>
       ${winBtns()}
     </div>
+    <div class="ed-tabs"></div>
     <div class="ed-find" hidden>
       <input type="text" class="f-q" placeholder="${t('Suchen')}" spellcheck="false">
       <button class="btn" data-a="fprev" title="${t('Vorheriger (Umschalt+Enter)')}">▲</button><button class="btn" data-a="fnext" title="${t('Nächster (Enter)')}">▼</button>
@@ -1415,6 +1481,15 @@ function openEditor(p, e, text) {
     <div class="ed-foot"><span class="lines"></span><span class="mut pos"></span><span class="mut ed-lang"></span><span class="sp"></span>
       <span class="mut">${t('Größe')}</span><input type="range" min="10" max="32" value="${size}"><span class="szv">${size}px</span></div>
   </div>`;
+  bg._shown = () => {};
+  bg._file = () => ({ host: hid, path: file.full, name: file.name, dirty, blank: !file.full && !dirty && !ta.value });
+  const at = ED.list.indexOf(ED.cur);
+  ED.list.splice(at < 0 ? ED.list.length : at + 1, 0, bg);
+  if (ED.cur) {
+    if (ED.cur.hidden) miniRestore(ED.cur);
+    if (S.desk) ED.cur.dataset.ws = '';            // Fenster kommt auf die aktuelle Arbeitsfläche
+    bg.classList.add('ed-off');
+  }
   areaMount(bg);
   const ed = $('.ed', bg), ta = $('textarea', bg), hl = $('.ed-hl', bg), li = $('.li', bg), cur = $('.ed-curline', bg), spl = $('.ed-sp', bg);
   const gut = $('.ed-gutter', bg), gi = $('.gi', bg), findBar = $('.ed-find', bg), fq = $('.f-q', bg), fr = $('.f-r', bg);
@@ -1469,7 +1544,7 @@ function openEditor(p, e, text) {
     gi.style.transform = `translateY(${-ta.scrollTop}px)`;
   };
   const renderAll = () => { renderHL(); spRender(); updCursor(); sync(); };
-  const setDirty = (v) => { dirty = v; $('.nm', bg).innerHTML = esc(file.name) + (v ? ' <span class="dirty">●</span>' : ''); };
+  const setDirty = (v) => { dirty = v; $('.nm', bg).innerHTML = esc(file.name) + (v ? ' <span class="dirty">●</span>' : ''); edTabs(); };
   const canRun = () => !!RUN_LANGS[lang] && !isRc(hid);
   const isHtml = () => /\.x?html?$/i.test(file.name);
   // HTML-Vorschau rechts (abgeschotteter Rahmen; Bilder/CSS neben der Datei über /api/pv/<kennwort>/…)
@@ -1557,21 +1632,14 @@ function openEditor(p, e, text) {
       return true;
     } catch (err) { toast(err.message, 'err'); return false; }
   };
-  // Andere Datei in dieses Editorfenster laden (Strg+O, Verlauf).
+  // Andere Datei öffnen (Strg+O, Verlauf): bekommt einen eigenen Tab.
   const loadFile = async (h, path) => {
-    if (dirty && !window.confirm(t('Ungespeicherte Änderungen verwerfen?'))) return;
+    const open = ED.list.find((x) => x._file().host === h && x._file().path === path);
+    if (open) { edShow(open); return; }
     let d;
     try { d = await api('read?' + qs({ host: h, path })); }
     catch (err) { toast(err.message, 'err'); return; }
-    hid = h; file = { name: basename(path), full: path }; lang = langOf(file.name);
-    edRecentAdd(hid, file.full);
-    if (!findBar.hidden) closeFind();
-    ta.value = d.text;
-    big = d.text.length > 300000;
-    dirty = false; lastLines = -1;
-    SP.words = []; showFile(); renderAll(); spRun();
-    ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; ta.scrollLeft = 0;
-    updCursor(); sync();
+    openEditor({ host: h }, { name: basename(path), full: path }, d.text);
   };
   const openDlg = async () => {
     const r = await filePick({ title: t('Datei öffnen'), host: hid, dir: fileDir(), mode: 'open' });
@@ -1686,12 +1754,19 @@ function openEditor(p, e, text) {
   const onColors = () => { if (RUN.term) RUN.term.options.theme = termTheme(); };
   window.addEventListener('sfc-termcolors', onColors);
 
+  // Diesen Tab schließen; true = geschlossen
   const close = () => {
-    if (dirty && !window.confirm(t('Ungespeicherte Änderungen verwerfen?'))) return;
-    if (RUN.alive && !window.confirm(t('Das Skript läuft noch. Abbrechen und schließen?'))) return;
+    if (dirty || RUN.alive) edShow(bg);              // Rückfrage nur zu dem Tab, den man sieht
+    if (dirty && !window.confirm(`${file.name}: ${t('Ungespeicherte Änderungen verwerfen?')}`)) return false;
+    if (RUN.alive && !window.confirm(t('Das Skript läuft noch. Abbrechen und schließen?'))) return false;
     if (RUN.ws) { try { RUN.ws.close(); } catch { /* */ } }
     if (RUN.term) RUN.term.dispose();
-    if (bg.classList.contains('fs-on')) fsToggle(bg, null, false);
+    const i = ED.list.indexOf(bg);
+    ED.list.splice(i, 1);
+    if (ED.cur === bg) {
+      const next = ED.list[Math.min(i, ED.list.length - 1)];
+      if (next) edShow(next); else { ED.cur = null; if (bg.classList.contains('fs-on')) fsToggle(bg, null, false); }
+    } else edTabs();
     clearTimeout(SP.timer); clearTimeout(PV.timer);
     miniDrop(bg);
     bg.remove();
@@ -1699,7 +1774,11 @@ function openEditor(p, e, text) {
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('sfc-termcolors', onColors);
     window.removeEventListener('sfc-zoom', onZoom);
+    return true;
   };
+  bg._close = close;
+  // Fensterknopf „Schließen“: alle Tabs, bei ungespeicherten jeweils mit Rückfrage
+  bg._closeAll = () => { for (const x of [...ED.list]) if (!x._close()) return; };
   const onZoom = () => { lastLines = -1; applySize(); };
   window.addEventListener('sfc-zoom', onZoom);
   const paste = async () => {
@@ -1779,7 +1858,7 @@ function openEditor(p, e, text) {
 
   const menu = (ev, items) => popMenu(ev, items);
   const actions = {
-    close, save: () => save(), find: openFind, open: openDlg, recent: recentMenu, saveas: saveAs, print,
+    close: () => bg._closeAll(), save: () => save(), find: openFind, open: openDlg, recent: recentMenu, saveas: saveAs, print,
     run: runStart, stop: runStop, runclose: runClose, fs: () => fsToggle(bg, null),
     min: () => miniAdd(bg, file.name, 'edit', 't-green', () => ta.focus()), spell: spToggle, preview: () => pvToggle(), fclose: closeFind, fnext: () => step(1), fprev: () => step(-1), frep: replaceOne, frepall: replaceAll,
     undo: () => exec('undo'), redo: () => exec('redo'),
@@ -1809,7 +1888,8 @@ function openEditor(p, e, text) {
       ['fullscreen', t('Vollbild ein/aus'), () => fsToggle(bg, null)],
       ['minimize', t('Minimieren'), actions.min, 'Alt+M'],
       '-',
-      ['close', t('Schließen'), close, 'Esc'],
+      ['close', t('Tab schließen'), close, 'Esc'],
+      ...(ED.list.length > 1 ? [['close', t('Alle Tabs schließen'), bg._closeAll]] : []),
     ]),
   };
   bg.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', (ev) => actions[b.dataset.a](ev)));
@@ -1835,6 +1915,7 @@ function openEditor(p, e, text) {
     else if (c && k === 'h') { openFind(); fr.focus(); }
     else if (c && k === 'g') gotoLine();
     else if (c && k === 'y') exec('redo');
+    else if (ev.altKey && !c && (ev.key === 'PageDown' || ev.key === 'PageUp')) edStep(ev.key === 'PageDown' ? 1 : -1);
     else if (ev.key === 'Escape') { if (!findBar.hidden) closeFind(); else close(); }
     else if (ev.key === 'Enter' && ev.target === fq) step(ev.shiftKey ? -1 : 1);
     else if (ev.key === 'Enter' && ev.target === fr) replaceOne();
@@ -1875,6 +1956,9 @@ function openEditor(p, e, text) {
   fsButtons();
   $('[data-a=spell]', bg).classList.toggle('on', SP.on);
   if (SP.on) { spellPrep(ta, true); spRun(); }
+  bg._shown = () => { renderAll(); runFit(); ta.focus({ preventScroll: true }); };
+  edShow(bg);
+  if (blank) blank._close();
   ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
   updCursor();
 }
@@ -2015,6 +2099,7 @@ async function uploadFiles(host, dir, files, dirs = [], quiet = false) {
   job.error = job.errors.length ? t('{n} Fehler', { n: job.errors.length }) : null;
   job.current = '';
   job.finished = Date.now() / 1000;
+  if (job.state === 'error') { jobsFail(job); toast(job.label + ' – ' + job.errors[0], 'err'); }
   renderJobs();
   if (job.state === 'done' && !quiet) toast(t('Hochladen fertig'), 'ok');
   S.panes.forEach((p) => { if (p.host === host && (p.path === dir || dirname(p.path) === dir)) p.refresh(); });
@@ -2027,6 +2112,25 @@ $('#dirInput').onchange = (e) => { const p = AP(); uploadFiles(p.host, p.path, [
 let serverJobs = [];
 let pollTimer = null;
 const seenDone = new Set();
+// Erledigte Aufträge verschwinden nach kurzer Zeit von selbst aus der Liste, fehlgeschlagene bleiben stehen
+// (bis „Liste leeren“). Install-Skripte bleiben ebenfalls, weil ihre Ausgabe hier abrufbar ist.
+const JOB_KEEP = 5000;
+const goneAt = new Map();      // id → Zeitpunkt, ab dem der erledigte Auftrag nicht mehr gezeigt wird
+let goneTimer = 0;
+function jobList() {
+  const now = Date.now();
+  let next = Infinity;
+  const list = [...serverJobs, ...uploads].filter((j) => {
+    if (j.state === 'running' || j.state === 'error' || j.op === 'script') return true;
+    if (!goneAt.has(j.id)) goneAt.set(j.id, now + JOB_KEEP);
+    const at = goneAt.get(j.id);
+    if (at > now) next = Math.min(next, at);
+    return at > now;
+  });
+  clearTimeout(goneTimer);
+  if (next < Infinity) goneTimer = setTimeout(renderJobs, next - now + 50);
+  return list;
+}
 // Aufträge vom Server abfragen; solange einer läuft, alle 0,6 s.
 async function pollJobs() {
   clearTimeout(pollTimer);
@@ -2047,15 +2151,17 @@ async function pollJobs() {
 }
 // Nach Ende eines Auftrags betroffene Fenster aktualisieren und Meldung zeigen.
 function afterJob(j) {
-  if (j.started && Date.now() / 1000 - (j.finished || 0) > 30) return;  // alte Aufträge beim Laden nicht melden
+  if (j.started && Date.now() / 1000 - (j.finished || 0) > 30) { goneAt.set(j.id, 0); return; }  // alte Aufträge beim Laden nicht melden
   S.panes.forEach((p) => {
     if (!p.host) return;
     if ((p.host === j.src_host && p.path === j.src_dir) || (p.host === j.dst_host && p.path === j.dst_dir) ||
         (p.host === j.src_host && (j.refresh_dirs || []).includes(p.path))) p.refresh();
   });
   if (j.state === 'done') toast(t('{x} fertig', { x: j.label.split(':')[0] }), 'ok');
-  else if (j.state === 'error') toast(j.label + ' – ' + (j.error || t('Fehler')), 'err');
+  else if (j.state === 'error') { toast(j.label + ' – ' + (j.error || t('Fehler')), 'err'); jobsFail(j); }
 }
+// Fehlgeschlagen: Auftragsfenster öffnen, auch wenn der Auftrag im Hintergrund lief oder das Fenster zu war.
+function jobsFail(j) { S.jobsHidden = false; S.jobsHiddenIds.delete(j.id); j.bg = false; }
 // Andere Fenster, die denselben Ordner zeigen, aktualisieren.
 function refreshOthers(src, host, path) {
   S.panes.forEach((p) => { if (p !== src && p.host === host && p.path === path) p.refresh(); });
@@ -2090,7 +2196,7 @@ $('#jobinfo').onclick = () => { S.jobsHidden = false; renderJobs(); };
 
 // Auftragsliste unten rechts zeichnen.
 function renderJobs() {
-  const all = [...serverJobs, ...uploads];
+  const all = jobList();
   jobStatus(all);
   const box = $('#jobs');
   // Ausgeblendet: erst wieder zeigen, wenn ein neuer Auftrag dazukommt. Hintergrund-Aufträge (bg)
@@ -2100,7 +2206,7 @@ function renderJobs() {
   if (!all.length || S.jobsHidden) { box.hidden = true; return; }
   box.hidden = false;
   const running = all.filter((j) => j.state === 'running').length;
-  let html = `<div class="jh">${running ? t('{n} Auftrag/Aufträge laufen', { n: running }) : t('Aufträge')}${running ? `<button class="btn" data-a="bg" title="${t('Fenster schließen, Aufträge laufen weiter – Fortschritt unten in der Statusleiste')}">${t('Im Hintergrund')}</button>` : `<button class="btn" data-a="clear">${t('Fertige entfernen')}</button>`}<button class="nbtn" data-a="hide" title="${t('Ausblenden')}">✕</button></div>`;
+  let html = `<div class="jh">${running ? t('{n} Auftrag/Aufträge laufen', { n: running }) : t('Aufträge')}${running ? `<button class="btn" data-a="bg" title="${t('Fenster schließen, Aufträge laufen weiter – Fortschritt unten in der Statusleiste')}">${t('Im Hintergrund')}</button>` : `<button class="btn" data-a="clear">${t('Liste leeren')}</button>`}<button class="nbtn" data-a="hide" title="${t('Ausblenden')}">✕</button></div>`;
   for (const j of all.slice().reverse()) {
     const pct = j.total ? Math.min(100, (j.done / j.total) * 100) : 0;
     const ind = j.state === 'running' && (j.indeterminate || !j.total);
@@ -2133,9 +2239,9 @@ function renderJobs() {
     api(`jobs/${id}/cancel`, { json: {} }).then(() => pollJobs());
   }));
   box.querySelectorAll('[data-out]').forEach((b) => (b.onclick = () => scriptOutWin(b.dataset.out, serverJobs.find((j) => j.id === b.dataset.out)?.label || 'Install')));
-  // Laufen keine Aufträge mehr, schließt sich das Fenster nach 5 s von selbst (Maus darüber = offen lassen)
+  // Laufen keine Aufträge mehr, schließt sich das Fenster nach 5 s von selbst (Maus darüber oder Fehler = offen lassen)
   clearTimeout(S.jobsAutoHide);
-  if (!running) S.jobsAutoHide = setTimeout(function tick() {
+  if (!running && !all.some((j) => j.state === 'error')) S.jobsAutoHide = setTimeout(function tick() {
     if ([...serverJobs, ...uploads].some((j) => j.state === 'running')) return;
     if (box.matches(':hover')) { S.jobsAutoHide = setTimeout(tick, 1500); return; }
     hide();
@@ -2298,7 +2404,7 @@ function spellMenu(ev, ta, marks, after) {
 // ------------------------------------------------------------------ Minimieren (Editor, Notizen)
 // Minimierte Fenster erscheinen links oben in der Seitenleiste (über den Rechnern); Klick oder Alt+M holt sie zurück.
 const MINI = { list: [] };
-const areaTop = () => [...$('#areaRoot').children].filter((c) => !c.hidden).sort((a, b) => b.style.zIndex - a.style.zIndex)[0] || null;
+const areaTop = () => [...$('#areaRoot').children].filter((c) => !c.hidden && !c.classList.contains('ed-off')).sort((a, b) => b.style.zIndex - a.style.zIndex)[0] || null;
 // Editor/Notizen als frei verschiebbare Fenster (Config → Allgemein, LS areaWin) statt fest im Explorer-Bereich.
 // Ein Fenster (.aw) liegt in #floatRoot wie Belegung oder Info; Lage und Größe je Art in LS awGeo.
 // Mit dem virtuellen Desktop starten? (Config → Allgemein, LS startView: last | desk | classic)
@@ -2322,7 +2428,7 @@ function winRaise(bg) {
 }
 // Gehört ein Tastendruck diesem Editor/Notizfenster? Fenster: nur mit Fokus darin; angedockt: das oberste.
 function areaHasKeys(bg, ev) {
-  if (bg.hidden) return false;
+  if (bg.hidden || bg.classList.contains('ed-off')) return false;
   if (isWin(bg)) return bg.contains(ev.target);
   return bg === areaTop() && !ev.target.closest?.('.aw, .fw');
 }
@@ -2332,7 +2438,7 @@ function areaMount(bg) {
   if (!win) {
     ['left', 'top', 'width', 'height'].forEach((k) => (bg.style[k] = ''));
     if (bg.parentNode !== $('#areaRoot')) $('#areaRoot').appendChild(bg);
-    if (!bg.hidden) areaFront(bg);
+    if (!bg.hidden && !bg.classList.contains('ed-off')) areaFront(bg);
     areaSync();
     return;
   }
@@ -2340,19 +2446,18 @@ function areaMount(bg) {
   if (bg.parentNode !== floatRoot()) {
     const g = LS.get('awGeo', {})[kind] || { w: Math.min(1000 * ZF(), innerWidth * 0.8), h: Math.min(680 * ZF(), innerHeight * 0.8) };
     const w = Math.min(g.w, innerWidth - 8), h = Math.min(g.h, innerHeight - 8);
-    const off = (document.querySelectorAll(`.${kind}-bg.aw`).length - 1) * 28;   // mehrere Editoren versetzt öffnen
-    const x = (g.x ?? (innerWidth - w) / 2) + off, y = (g.y ?? (innerHeight - h) / 2) + off;
+    const x = g.x ?? (innerWidth - w) / 2, y = g.y ?? (innerHeight - h) / 2;
     Object.assign(bg.style, { width: w + 'px', height: h + 'px', left: Math.max(0, Math.min(innerWidth - w, x)) + 'px', top: Math.max(0, Math.min(innerHeight - h, y)) + 'px' });
     floatRoot().appendChild(bg);
     areaSync();
   }
-  areaFront(bg);
+  if (!bg.classList.contains('ed-off')) areaFront(bg);
   if (bg._aw) return;
   bg._aw = true;
   bg.tabIndex = -1;         // Klick irgendwo ins Fenster gibt ihm den Tastaturfokus
   bg.addEventListener('pointerdown', () => areaFront(bg), true);
   const keep = () => {
-    if (!isWin(bg) || bg.hidden || !bg.isConnected || bg.classList.contains('fs-on')) return;
+    if (!isWin(bg) || bg.hidden || bg.classList.contains('ed-off') || !bg.isConnected || bg.classList.contains('fs-on')) return;
     LS.set('awGeo', { ...LS.get('awGeo', {}), [kind]: { x: bg.offsetLeft, y: bg.offsetTop, w: bg.offsetWidth, h: bg.offsetHeight } });
   };
   dragWin(bg, $('.ed-head, .nt-head', bg), 'button, input, select', () => isWin(bg) && !bg.classList.contains('fs-on'), keep);
@@ -2410,7 +2515,7 @@ function miniRestore(bg) {
 function miniDrop(bg) { const n = MINI.list.length; MINI.list = MINI.list.filter((x) => x.bg !== bg); if (n !== MINI.list.length) miniRender(); }
 // Alt+M: oberstes Fenster minimieren – ist keins offen, das zuletzt minimierte zurückholen.
 function miniHotkey() {
-  const w = document.activeElement?.closest('.aw, .fw') || (!areaTop() && !MINI.list.length && document.querySelector('.aw:not([hidden])'));
+  const w = document.activeElement?.closest('.aw, .fw') || (!areaTop() && !MINI.list.length && document.querySelector('.aw:not([hidden]):not(.ed-off)'));
   if (w) { $('[data-a=min]', w).click(); return; }
   const top = areaTop();
   if (top && $('#areaRoot').getClientRects().length) { const b = $('[data-a=min]', top); if (b) b.click(); }
@@ -2631,10 +2736,10 @@ document.addEventListener('keydown', (e) => {
   e.stopImmediatePropagation();
   if (e.repeat) return;
   if (e.code === 'KeyM') { miniHotkey(); return; }
-  const eds = [...document.querySelectorAll('.ed-bg')];
-  const notes = $('.nt-bg'), ed = eds.find((x) => isWin(x) && x.contains(document.activeElement)) || eds.sort((a, b) => a.style.zIndex - b.style.zIndex).pop();
+  const notes = $('.nt-bg'), ed = ED.cur;
   // Als Fenster: öffnen, nach vorn holen oder – wenn es den Fokus hat – schließen
   const own = e.code === 'KeyN' ? notes : ed;
+  if (own && own === ed && own.contains(document.activeElement)) { own._closeAll(); return; }
   if (own ? isWin(own) : areaAsWin()) {
     if (!own) { if (e.code === 'KeyN') notesDialog(); else editorNew(); }
     else if (own.hidden) miniRestore(own);
@@ -4022,7 +4127,7 @@ const HELP_TOOLS = {
   info: ['Systeminfo eines Rechners in einem eigenen Fenster: Linux-Version, Kernel, Laufzeit, CPU und Auslastung, Temperaturen, RAM, Festplatten und Belegung, Netzwerk, Benutzer, laufende und fehlgeschlagene Dienste, Docker-Container, offene Ports. Programmnamen fremder Dienste bei den Ports sieht nur root.', 'System information of a host in its own window: Linux version, kernel, uptime, CPU and load, temperatures, RAM, disks and usage, network, users, running and failed services, Docker containers, open ports. Program names of other users’ services are only visible to root.'],
   net: ['Netzwerk aus Sicht des gewählten Rechners: alle Geräte in seinem privaten Netz mit IP, Namen (DNS/mDNS), MAC-Adresse, Hersteller, Antwortzeit und offenen Ports (die üblichen TCP-Ports; Web-Ports sind anklickbar), dazu Netzwerkkarten, Gateway, DNS-Server und die offenen Ports des Rechners selbst. Große Netze werden auf den /24-Bereich um den Rechner begrenzt.', 'The network as seen from the chosen host: all devices in its private network with IP, names (DNS/mDNS), MAC address, vendor, response time and open ports (the usual TCP ports; web ports are clickable), plus network cards, gateway, DNS servers and the host’s own open ports. Large networks are limited to the /24 range around the host.'],
   install: ['Fünf Textfelder für eigene Bash-Skripte, je mit RUN-Knopf. Der Inhalt wird beim Tippen und beim Schließen automatisch (verschlüsselt) auf dem Server gespeichert. RUN führt das Skript nach einer Rückfrage in dem Terminal aus, das gerade den Fokus hat – dort erscheinen Ausgabe und Rückfragen (z. B. sudo-Passwort). Ist kein Terminal offen, läuft es nach Rückfrage im Hintergrund über die SSH-Verbindung des aktiven Datei-Fensters; die Ausgabe zeigt der Knopf „Ausgabe“ in der Auftragsliste. Rückfragen des Skripts sind im Hintergrund nicht möglich.', 'Five text fields for your own bash scripts, each with a RUN button. The contents are saved automatically (encrypted) on the server while typing and on closing. RUN asks first and then executes the script in the terminal that currently has the focus – output and prompts (e.g. sudo password) appear there. If no terminal is open, it runs (after asking) in the background over the SSH connection of the active file pane; the “Output” button in the job list shows its output. Scripts cannot ask questions in the background.'],
-  desk: ['Virtueller Desktop: Arbeitsfläche über die ganze Seite, wie an einem Linux-PC – auf den Rechnern wird dafür nichts installiert. Doppelklick auf ein Symbol öffnet den Rechner, Favoriten oder Link; das Startmenü links unten enthält alle Programme und eine Suche. Dateifenster und Terminals lassen sich beliebig oft öffnen, Dateien von Fenster zu Fenster oder auf ein Rechner-Symbol ziehen (Umschalt = verschieben). Fenster: Kopfleiste ziehen, an allen Kanten in der Größe ändern, Doppelklick = maximieren, an den linken/rechten/oberen Rand ziehen = halbe Seite bzw. maximiert. Unten rechts: vier Arbeitsflächen, Zoom für den ganzen Desktop, Vollbild, Uhr, alle Fenster minimieren. Rechtsklick auf die Fläche: Hintergrund (auch eigenes Bild hochladen) und mehr. Doppelklick auf Bilder, PDFs, Videos und Musik öffnet sie in einem eigenen Fenster; Formate, die der Browser nicht kennt (MKV, AVI …), rechnet ffmpeg auf dem Server um, Untertitel (.srt/.vtt mit gleichem Namen) werden angezeigt. Der Browser läuft als Chromium auf dem Server und zeigt sein Bild im Fenster, ohne Ton; Seiten mit Ton über das Pfeil-Symbol im eigenen Browser öffnen. Womit die Oberfläche startet: Config → Allgemein. Zurück über Startmenü → „Klassische Ansicht“.', 'Virtual desktop: a full-page workspace like on a Linux PC – nothing is installed on the hosts. Double-click an icon to open the host, favourite or link; the start menu at the bottom left holds all programs and a search. Open as many file windows and terminals as you like, drag files from window to window or onto a host icon (Shift = move). Windows: drag the title bar, resize at every edge, double-click = maximise, drag to the left/right/top edge = half page or maximised. Bottom right: four workspaces, zoom for the whole desktop, full screen, clock, minimise all windows. Right-click the background for wallpaper (upload your own picture too) and more. Double-clicking pictures, PDFs, videos and music opens them in their own window; formats the browser does not know (MKV, AVI …) are converted by ffmpeg on the server, subtitles (.srt/.vtt with the same name) are shown. The browser is a Chromium on the server showing its picture in the window, without sound; use the arrow icon to open pages with sound in your own browser. What to start with: Config → General. Go back with start menu → “Classic view”.'],
+  desk: ['Virtueller Desktop: Arbeitsfläche über die ganze Seite, wie an einem Linux-PC – auf den Rechnern wird dafür nichts installiert. Doppelklick auf ein Symbol öffnet den Rechner, Favoriten oder Link; das Startmenü links unten enthält alle Programme und eine Suche. Dateifenster und Terminals lassen sich beliebig oft öffnen, Dateien von Fenster zu Fenster oder auf ein Rechner-Symbol ziehen (Umschalt = verschieben). Fenster: Kopfleiste ziehen, an allen Kanten in der Größe ändern, Doppelklick = maximieren, an den linken/rechten/oberen Rand ziehen = halbe Seite bzw. maximiert. Unten rechts: Verlauf der Zwischenablage (alle in SSH File Copy kopierten Texte; Stern = dauerhaft behalten), Bildschirmfoto (landet in der Zwischenablage; Rechtsklick: nur ein Fenster, verzögert), Arbeitsflächen (Mausrad wechselt, Rechtsklick ändert die Anzahl), Zoom für den ganzen Desktop, Vollbild, Uhr (Klick = Kalender), alle Fenster minimieren. Rechtsklick auf die Fläche: Hintergrund (auch eigenes Bild hochladen), Erscheinungsbild (Farbstil, Symbolthema, Symbolgröße) und mehr. Rechtsklick auf ein Symbol → „Symbol ändern“ gibt ihm ein anderes Bild. Doppelklick auf Bilder, PDFs, Videos und Musik öffnet sie in einem eigenen Fenster; Formate, die der Browser nicht kennt (MKV, AVI …), rechnet ffmpeg auf dem Server um, Untertitel (.srt/.vtt mit gleichem Namen) werden angezeigt. Der Browser läuft als Chromium auf dem Server und zeigt sein Bild im Fenster, ohne Ton; Seiten mit Ton über das Pfeil-Symbol im eigenen Browser öffnen. Womit die Oberfläche startet: Config → Allgemein. Zurück über Startmenü → „Klassische Ansicht“.', 'Virtual desktop: a full-page workspace like on a Linux PC – nothing is installed on the hosts. Double-click an icon to open the host, favourite or link; the start menu at the bottom left holds all programs and a search. Open as many file windows and terminals as you like, drag files from window to window or onto a host icon (Shift = move). Windows: drag the title bar, resize at every edge, double-click = maximise, drag to the left/right/top edge = half page or maximised. Bottom right: clipboard history (all texts copied in SSH File Copy; star = keep permanently), screenshot (goes to the clipboard; right-click: one window only, delayed), workspaces (mouse wheel switches, right-click changes the number), zoom for the whole desktop, full screen, clock (click = calendar), minimise all windows. Right-click the background for wallpaper (upload your own picture too), appearance (colour style, icon theme, icon size) and more. Right-click an icon → “Change icon” gives it another picture. Double-clicking pictures, PDFs, videos and music opens them in their own window; formats the browser does not know (MKV, AVI …) are converted by ffmpeg on the server, subtitles (.srt/.vtt with the same name) are shown. The browser is a Chromium on the server showing its picture in the window, without sound; use the arrow icon to open pages with sound in your own browser. What to start with: Config → General. Go back with start menu → “Classic view”.'],
   help: ['Diese Übersicht (F1).', 'This overview (F1).'],
   clip: ['TextClipboard: öffnet ein kleines Fenster mit Textfeld zum Tippen oder Einfügen. Beim Schließen (×, Esc, „Übernehmen“ oder Strg+Enter) wird der Text zur Zwischenablage des gewählten Rechners – vorbelegt ist die aktuelle SSH-Verbindung (sichtbares Terminal, sonst aktives Fenster). Läuft dort ein Linux-Desktop (X11 oder Wayland), lässt er sich dort mit Strg+V einfügen; nötig ist xclip oder xsel (X11) bzw. wl-clipboard (Wayland) und derselbe Benutzer wie am Desktop (oder root). „Ins Terminal“ (oder Strg+Umschalt+Enter) fügt den Text direkt in die SSH-Sitzung dieses Rechners ein, wie getippt und ohne Enter – dafür braucht es keinen Desktop; ist kein Terminal offen, wird eins geöffnet. In jedem Fall liegt der Text danach in der Zwischenablage des Browsers und des Terminals (Strg+V, Einfügen-Knopf, Rechtsklick). „Verwerfen“ schließt ohne Übernahme.', 'TextClipboard: opens a small window with a text field for typing or pasting. When it is closed (×, Esc, “Apply” or Ctrl+Enter) the text becomes the clipboard of the selected host – preset is the current SSH connection (visible terminal, otherwise active pane). If a Linux desktop (X11 or Wayland) is running there, paste it with Ctrl+V; this needs xclip or xsel (X11) or wl-clipboard (Wayland) and the same user as on the desktop (or root). “Into terminal” (or Ctrl+Shift+Enter) pastes the text straight into the SSH session of that host, as if typed and without Enter – no desktop needed; if no terminal is open, one is opened. In any case the text is afterwards in the clipboard of the browser and the terminal (Ctrl+V, paste button, right click). “Discard” closes without applying.'],
   calc: ['Taschenrechner: Basis DEC/HEX/BIN/OCT umschalten, das Ergebnis erscheint gleichzeitig in allen Basen, als Zeichen (CHR) und in DEC als Grad° Minuten′ Sekunden″; Klick auf eine Zeile kopiert sie. Ganzzahlen rechnen exakt (beliebig groß), Kommazahlen mit Punkt (nur DEC). Funktionen sin, cos, tan (auch asin/acos/atan getippt), log (Basis 10), ln, √, x², xʸ, π; DEG/RAD schaltet Grad/Bogenmaß um. % rechnet wie ein Tischrechner (200 + 10% = 220, 200 * 10% = 20), MOD ist der Rest der Division. Grad-Eingabe 12°30\'15" ergibt Dezimalgrad. Dazu AND/OR/XOR/NOT und Schieben; 0x…, 0b…, 0o…, 0d… und \'A\' gehen in jeder Basis. ASC wandelt die Zeichen im Feld „Text“ in Zahlencodes, CHR die Zahlen (mit Komma getrennt) in Zeichen.', 'Calculator: switch base DEC/HEX/BIN/OCT, the result is shown in all bases at once, as a character (CHR) and in DEC as degrees° minutes′ seconds″; click a line to copy it. Integers are exact (any size), decimals with a point (DEC only). Functions sin, cos, tan (asin/acos/atan typed), log (base 10), ln, √, x², xʸ, π; DEG/RAD switches degrees/radians. % works like a desk calculator (200 + 10% = 220, 200 * 10% = 20), MOD is the remainder. Degree input 12°30\'15" gives decimal degrees. Also AND/OR/XOR/NOT and shifts; 0x…, 0b…, 0o…, 0d… and \'A\' work in every base. ASC turns the characters in the “Text” field into codes, CHR turns numbers (comma separated) into characters.'],
@@ -4131,6 +4236,7 @@ const HELP_FILES = [
   ['web/index.html', 'Grundgerüst der Seite: Seitenleiste, Proxmox-Leiste, Werkzeugleiste, Fenster-Bereich; lädt CSS und Skripte und setzt das Design vor dem ersten Zeichnen.', 'Page skeleton: sidebar, Proxmox bar, toolbar, pane area; loads CSS and scripts and sets the design before the first paint.'],
   ['web/app.js', 'Die gesamte Oberfläche (reines JavaScript, kein Build-Schritt): Datei-Fenster, Werkzeugleiste, Dialoge, Editor, Archiv-Ansicht, Diaschau, Hilfe, Terminal, Proxmox-Leiste, Config.', 'The entire user interface (plain JavaScript, no build step): file panes, toolbar, dialogs, editor, archive view, slideshow, help, terminal, Proxmox bar, config.'],
   ['web/deskapps.js', 'Programme des virtuellen Desktops: Browser, Bildbetrachter, PDF-Anzeige, Mediaplayer.', 'Programs of the virtual desktop: browser, image viewer, PDF viewer, media player.'],
+  ['web/desktools.js, web/icons/', 'Ausstattung des Desktops: Symbolthemen, Farbstile, Kalender, Verlauf der Zwischenablage, Bildschirmfoto.', 'Desktop equipment: icon themes, colour styles, calendar, clipboard history, screenshot.'],
   ['web/desktop.js, web/desktop.css', 'Virtueller Desktop: Arbeitsfläche, Symbole, Startmenü, Taskleiste, Fensterverwaltung; benutzt Datei-Fenster, Terminal und Programme aus app.js.', 'Virtual desktop: workspace, icons, start menu, taskbar, window management; uses the file panes, terminal and tools from app.js.'],
   ['web/i18n.js', 'Sprachen: t("deutscher Text") liefert bei Englisch die Übersetzung aus I18N_EN. Neue Texte hier ergänzen.', 'Languages: t("German text") returns the translation from I18N_EN when English is selected. Add new texts here.'],
   ['web/style.css', 'Aussehen im dunklen Design (Original-Farben).', 'Appearance in the dark design (original colours).'],
@@ -4149,6 +4255,7 @@ const HELP_KEYS = [
   ['Tab', 'Tab', 'Fenster wechseln', 'Switch pane'],
   ['F1', 'F1', 'Hilfe', 'Help'],
   ['Alt+E · Alt+N', 'Alt+E · Alt+N', 'Text-Editor · Notizen öffnen/schließen (auch im Terminal)', 'Open/close text editor · notes (also in the terminal)'],
+  ['Alt+Bild auf / ab', 'Alt+PgUp / PgDn', 'Editor: Tab wechseln', 'Editor: switch tab'],
   ['Alt+M', 'Alt+M', 'Fenster minimieren bzw. wiederherstellen', 'Minimise/restore window'],
   ['F2 · F5 · F6 · F7 · Entf', 'F2 · F5 · F6 · F7 · Del', 'Umbenennen · Kopieren · Verschieben · Neuer Ordner · Löschen', 'Rename · Copy · Move · New folder · Delete'],
   ['Strg+A / C / X / V', 'Ctrl+A / C / X / V', 'Alles markieren / Kopieren / Ausschneiden / Einfügen', 'Select all / Copy / Cut / Paste'],
@@ -4697,6 +4804,7 @@ function termColorsWin() {
 // Text in die Zwischenablage (Fallback ohne HTTPS über execCommand).
 function termCopy(text) {
   if (!text) return;
+  DX.clipAdd(text);
   if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).catch(() => {}); return; }
   const ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -5167,6 +5275,7 @@ function floatWin({ title, icon, body, cls = '', w = 420, onClose, head = '', es
   const el = document.createElement('div');
   el.className = 'fw ' + cls;
   el.style.width = `calc(${w} * var(--u))`;
+  el._icon = icon;
   el.innerHTML = `<div class="fw-head">${icon ? svg(icon) : ''}<span class="fw-title">${esc(title)}</span>${head}${winBtns()}</div><div class="fw-body">${body}</div>`;
   root.appendChild(el);
   const off = (FW.n++ % 8) * 28;
