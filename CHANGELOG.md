@@ -1,5 +1,15 @@
 # Änderungen / Changelog
 
+## 1.16 – 2026-12-28
+- ReDesk (Werkzeugleiste und Startmenü des Desktops): entfernte Desktops über xfreerdp, rdesktop oder VNC verwalten und im Browser bedienen. Jede Verbindung hat ein eigenes Fenster, der entfernte Desktop passt sich dessen Größe an; Ton, Zwischenablage, Strg+Alt+Entf, Druckserver (CUPS). Fertige Befehle („xfreerdp /v:… /u:…“) lassen sich einfügen, COPY kopiert einen Eintrag. Passwörter liegen verschlüsselt auf dem Server
+- Das Docker-Image enthält dafür FreeRDP, rdesktop, TigerVNC und PulseAudio und ist deshalb deutlich größer
+
+## 1.15 – 2026-12-27
+- SYNC: Knopf „Alles Sync“ führt alle Aufträge der Liste nacheinander aus; Aufträge mit ausgeschalteten Rechnern werden ausgelassen, nötige Bestätigungen kommen der Reihe nach
+- SYNC mit rclone-Speichern (Cloud, WebDAV, verschlüsselt …) auf einer oder beiden Seiten, auch als BACKUP-Ordner. Zwischen dem rclone-Rechner und dem Speicher überträgt rclone direkt
+- SYNC: Reihenfolge der Aufträge mit ▲ ▼ ändern; sie gilt für „Alles Sync“ und für gleichzeitig fällige Zeitpläne. Es läuft immer nur ein Sync, der nächste beginnt erst nach dem Ende des vorherigen
+- SYNC: Protokolldatei für alle Syncs mit Uhrzeit, Knopf „Log“ zum Ansehen und Herunterladen
+
 ## 1.14 – 2026-12-27
 - SYNC (Werkzeugleiste und Startmenü des Desktops): zwei Ordner auf beliebigen eingerichteten Rechnern abgleichen, in beide Richtungen oder nur in eine. Lese- und Schreibrechte werden vorher geprüft; die neuere Datei gewinnt
 - Ein BACKUP-Ordner für alle Syncs: Gelöschte Dateien kommen vor dem Löschen dorthin, je Lauf in einen Ordner mit Datum und Uhrzeit. Ist der BACKUP-Rechner aus, werden Löschungen später nachgeholt. Er darf auf demselben Rechner und auch innerhalb eines Sync-Ordners liegen (dann wird er beim Abgleich ausgelassen)

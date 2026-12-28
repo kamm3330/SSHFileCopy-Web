@@ -40,7 +40,7 @@ Priority: optional
 Installed-Size: $(du -sk "$T" | cut -f1)
 Depends: python3 (>= 3.9), python3-flask, python3-paramiko, python3-wsproto, python3-cryptography, openssh-client
 Recommends: hunspell, hunspell-de-de, hunspell-en-us, gpg, gpg-agent, ffmpeg
-Suggests: chromium
+Suggests: chromium, tigervnc-standalone-server, freerdp3-x11, rdesktop, pulseaudio, pulseaudio-utils, libasound2-plugins
 Homepage: https://github.com/kamm3330/SSHFileCopy-Web
 Description: Dateimanager für mehrere Linux-PCs im Browser
  Kopiert und verwaltet Dateien auf beliebig vielen Rechnern über SSH/SFTP,

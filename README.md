@@ -30,6 +30,8 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **SSH-Terminal** (xterm.js) mit Reitern, Farbschemata, Vollbild oder angedockt
 - **SYNC**: zwei Ordner auf beliebigen Rechnern abgleichen (beide Richtungen oder nur eine), von Hand, per
   Crontab-Zeile oder nach dem Einschalten eines Rechners; gelöschte Dateien kommen vorher in einen BACKUP-Ordner
+- **ReDesk**: entfernte Desktops über xfreerdp, rdesktop oder VNC im Browser, jeder in einem eigenen Fenster,
+  dessen Größe der Desktop folgt; mit Ton, Zwischenablage und Druckserver
 - **Drop Save**: grünes Feld oben links – darauf gezogene Dateien/Ordner (aus einem Fenster
   oder vom eigenen PC) – oder per Kontextmenü „Drop Save“ – landen im Hintergrund in **einem**
   verschlüsselten 7z-Archiv (AES-256, auch die Dateinamen); Klick + Passwort zeigt den Inhalt, Einträge löschen, umbenennen,
@@ -156,7 +158,7 @@ Daten liegen in `~/.local/share/sshfilecopy`, **QUIT** beendet das Programm. Ohn
 | `web/deskapps.js` | Browser, Bildbetrachter, PDF, Mediaplayer |
 | `web/desktop.js`, `web/desktop.css`, `web/desktools.js` | Virtueller Desktop |
 | `web/icons/` | Symbolthemen, gebaut mit `tools/make_icons.py` ([Lizenzen](web/icons/README.md)) |
-| `web/vendor/` | xterm.js (MIT-Lizenz) |
+| `web/vendor/` | xterm.js (MIT-Lizenz), noVNC (MPL 2.0) |
 | `tools/` | Generator für das helle Design + Handkorrekturen (`light-extra.css`) |
 | `deploy/` | Installationsskript, systemd-Dienst, nginx-Konfiguration, Docker-Export |
 | `Dockerfile`, `docker/` | Container-Betrieb |
@@ -170,7 +172,8 @@ Backend samt Oberfläche ohne nginx unter http://localhost:8096/. Nach Farbände
 SSH File Copy ist freie Software unter der **GNU General Public License v3.0 oder neuer**
 (siehe [LICENSE](LICENSE)). Du darfst es nutzen, weitergeben und verändern; veränderte
 Versionen müssen wieder unter der GPL veröffentlicht werden. Ohne jede Gewährleistung.
-xterm.js in `web/vendor/` steht unter der MIT-Lizenz ([LICENSE-xterm.txt](web/vendor/LICENSE-xterm.txt)).
+xterm.js in `web/vendor/` steht unter der MIT-Lizenz ([LICENSE-xterm.txt](web/vendor/LICENSE-xterm.txt)),
+noVNC in `web/vendor/novnc/` unter der MPL 2.0 ([LICENSE.txt](web/vendor/novnc/LICENSE.txt)).
 Die Symbolthemen in `web/icons/` haben eigene freie Lizenzen ([Übersicht](web/icons/README.md)).
 
 ---
@@ -198,6 +201,8 @@ shut down VMs.
 - **SSH terminal** (xterm.js) with tabs, full screen or docked
 - **SYNC**: synchronise two folders on any hosts (both directions or one way), manually, by crontab line or
   after a host was switched on; deleted files are moved to a BACKUP folder first
+- **ReDesk**: remote desktops via xfreerdp, rdesktop or VNC in the browser, each in its own window that the
+  desktop adapts to; with sound, clipboard and print server
 - **Drop Save**: green field at the top left – files/folders dropped on it (from a pane or
   from your own PC) – or sent via the “Drop Save” context menu entry – are added in the
   background to **one** encrypted 7z archive (AES-256, file names too); click + password shows the contents, entries can be deleted, renamed and moved, folders created
@@ -281,5 +286,5 @@ Run the backend without nginx: `SFC_DATA=/tmp/sfc SFC_PORT=8096 python3 server/s
 ### License
 
 SSH File Copy is free software licensed under the **GNU General Public License v3.0 or later**
-(see [LICENSE](LICENSE)). xterm.js in `web/vendor/` is MIT licensed.
+(see [LICENSE](LICENSE)). xterm.js in `web/vendor/` is MIT licensed, noVNC in `web/vendor/novnc/` MPL 2.0.
 The icon themes in `web/icons/` have their own free licenses ([overview](web/icons/README.md)).

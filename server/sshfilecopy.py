@@ -28,7 +28,8 @@ Aufbau dieser Datei (von oben nach unten):
    10. Terminal               WebSocket ↔ SSH-Shell
    11. Export / Import       komplette Konfiguration als verschlüsselte Datei
    12. SYNC                  Ordner zweier Rechner abgleichen, Crontab, nach dem Einschalten
-   13. Start                 Entwicklungsserver von Werkzeug (threaded)
+   13. ReDesk                RDP (xfreerdp, rdesktop) und VNC im Browserfenster
+   14. Start                 Entwicklungsserver von Werkzeug (threaded)
 
 Umgebungsvariablen:
     SFC_DATA    Datenordner (config.json, Schlüssel)      Standard /var/lib/sshfilecopy
@@ -247,6 +248,29 @@ def migrate_secrets():
 
 # ---------------------------------------------------------------- Sprache (Meldungen des Servers)
 EN = {
+    "Verbindung nicht gefunden": "Connection not found",
+    "Zusätzliche Parameter: Anführungszeichen nicht geschlossen": "Additional parameters: unclosed quote",
+    "Anmeldung abgelehnt: Benutzer oder Passwort falsch": "Login rejected: wrong user or password",
+    "Das Benutzerkonto ist gesperrt oder eingeschränkt": "The user account is locked or restricted",
+    "Das Passwort ist abgelaufen und muss auf dem Rechner geändert werden": "The password has expired and must be changed on the host",
+    "Das Zertifikat des Rechners hat sich geändert. Ist das in Ordnung (z. B. neu installiert), in den Einstellungen der Verbindung „Zertifikat vergessen“ wählen": "The certificate of the host has changed. If that is expected (e.g. reinstalled), choose “Forget certificate” in the settings of the connection",
+    "Ein anderer Benutzer hat sich angemeldet und diese Verbindung übernommen": "Another user logged in and took over this connection",
+    "Der Rechner hat die Verbindung wegen Untätigkeit beendet": "The host closed the connection due to inactivity",
+    "Keine gemeinsame Sicherheitsstufe mit dem Rechner gefunden": "No common security level with the host",
+    "Die Verbindung zum Rechner ist abgebrochen": "The connection to the host was lost",
+    "Verbindung beendet": "Connection closed",
+    "Der Rechner hat die Verbindung geschlossen": "The host closed the connection",
+    "Das ist kein VNC-Server": "This is not a VNC server",
+    "Anmeldeverfahren des VNC-Servers wird nicht unterstützt": "The login method of the VNC server is not supported",
+    "Der VNC-Server hat die Verschlüsselung abgelehnt": "The VNC server refused encryption",
+    "Der Bildschirm auf dem Server startet nicht (Xvnc)": "The screen on the server does not start (Xvnc)",
+    "Bitte Adresse oder Name des Rechners angeben": "Please enter the address or name of the host",
+    "Ungültiger Port": "Invalid port",
+    "Ungültige Adresse des Druckservers": "Invalid address of the print server",
+    "Auf dem Server fehlen Programme für diese Verbindung. Nötig (Debian/Ubuntu): ": "Programs for this connection are missing on the server. Required (Debian/Ubuntu): ",
+    "Zu viele offene Verbindungen – bitte erst eine schließen": "Too many open connections – please close one first",
+    "Parameter nicht erlaubt: ": "Parameter not allowed: ",
+    "Verbindung fehlgeschlagen": "Connection failed",
     "Sync nicht gefunden": "Sync not found",
     "Das Hauptverzeichnis / kann nicht gewählt werden": "The root directory / cannot be chosen",
     "Das ist kein Ordner": "This is not a folder",
@@ -274,6 +298,18 @@ EN = {
     "Dieser Ordner ist als BACKUP-Ordner für gelöschte Dateien eingetragen und kann nicht zugleich synchronisiert werden. Bitte im SYNC-Fenster über „BACKUP-Ordner …“ einen anderen BACKUP-Ordner wählen": "This folder is set as the BACKUP folder for deleted files and cannot be synchronised as well. Please choose another BACKUP folder with “BACKUP folder …” in the SYNC window",
     "Dieser Ordner wird schon synchronisiert und kann nicht zugleich BACKUP-Ordner sein – bitte einen eigenen Ordner für gelöschte Dateien wählen": "This folder is already synchronised and cannot be the BACKUP folder as well – please choose a separate folder for deleted files",
     "BACKUP-Ordner {p} liegt im Sync-Ordner und wird nicht mitsynchronisiert": "BACKUP folder {p} is inside the sync folder and is not synchronised",
+    "mehrere Dateien mit demselben Namen": "several files with the same name",
+    "Größe unbekannt (Online-Dokument?) – übersprungen": "size unknown (online document?) – skipped",
+    "Zeilenumbruch im Namen – übersprungen": "line break in the name – skipped",
+    "Name gibt es in verschiedenen Schreibweisen (Groß/klein, Umlaute) – übersprungen": "name exists in different spellings (upper/lower case, accents) – skipped",
+    "Kopie ist unvollständig oder die Datei hat sich gerade geändert": "Copy is incomplete or the file has just changed",
+    "Löschen fehlgeschlagen": "Deleting failed",
+    "verschiedene Größe, der Speicher kennt aber kein Dateidatum – bitte selbst entscheiden": "different size, but the storage has no file dates – please decide yourself",
+    "wurde nicht vollständig hochgeladen und fehlt in der Quelle – bitte selbst prüfen": "was not uploaded completely and is missing in the source – please check yourself",
+    "von Hand": "by hand",
+    "Zeitplan": "schedule",
+    "nach Einschalten": "after power-on",
+    "ausgelassen": "skipped",
     "Die beiden Ordner dürfen nicht ineinander liegen": "The two folders must not be inside each other",
     "Die Uhren der Rechner gehen {n} Minuten auseinander – „neuer“ kann falsch sein": "The clocks of the hosts differ by {n} minutes – “newer” may be wrong",
     "Dateien": "files",
@@ -781,11 +817,12 @@ class RcConn:
         self.s = s
         self.hid = s["host"]
         self.h = {"id": RC_PREFIX + remote, "name": remote, "rclone": True}
+        self.own = None       # eigene SSH-Verbindung (SYNC), sonst die gemeinsame
 
     @property
     def base(self):
         """SSH-Verbindung des rclone-Rechners."""
-        return conn(self.hid)
+        return self.own or conn(self.hid)
 
     def path(self, path):
         """Pfad in der Oberfläche (/a/b) → "remote:a/b" (ungequotet)."""
@@ -4363,6 +4400,7 @@ def quit_app():
             c.close()
         except Exception:
             pass
+    rd_stop_all()
     session.clear()
     if APP_MODE:
         _app_quit.set()
@@ -4980,7 +5018,7 @@ def config_import():
         return jsonify(
             created=created, brand=new.get("brand") or "SSH File Copy",
             hosts=[h["name"] for h in new["hosts"]], links=len(new.get("links") or []),
-            favorites=len(new.get("favorites") or []), aliases=len(new.get("aliases") or []),
+            favorites=len(new.get("favorites") or []), aliases=len(new.get("aliases") or []), redesk=len(new.get("redesk") or []),
             proxmox=bool(new.get("proxmox")), rclone=bool(new.get("rclone")), dropsave=bool(new.get("dropsave")),
             notes=len(data.get("notes") or []), scripts=sum(1 for s in data.get("scripts") or [] if s),
             words=bool(data.get("spell_words")), key=bool((data.get("app_key") or {}).get("key")),
@@ -5049,7 +5087,7 @@ SYNC_TMP = ".sfcsync-tmp-"
 SYNC_TOL = 2                     # Sekunden: gröbere Zeitstempel (FAT) gelten noch als gleich
 SYNC_PROBE = 10                  # alle … Sekunden prüfen, ob ein Rechner eingeschaltet wurde
 SYNC_OFF_AFTER = 3               # so viele Fehlversuche nacheinander = ausgeschaltet
-_sync_run = threading.Lock()     # Syncs laufen nacheinander (sie können sich Ordner teilen)
+_sync_queue = []                 # Auftrags-IDs: Syncs laufen nacheinander in dieser Reihenfolge (sie können sich Ordner teilen)
 _sync_lock = threading.Lock()    # schützt _sync_jobs und die Dateien *.last.json
 _sync_jobs = {}                  # Sync-ID → laufender Auftrag
 
@@ -5132,7 +5170,20 @@ def _under(p, root):
     return p == root or p.startswith(root.rstrip("/") + "/")
 
 
+def sync_hosts(cfg, extra=()):
+    """Alle Rechner {id: eintrag}, dazu die in Syncs benutzten rclone-Speicher (mit der Adresse des rclone-Rechners)."""
+    hosts = {h["id"]: h for h in cfg["hosts"]}
+    base = hosts.get(rc_settings(cfg).get("host"))
+    ids = [s[k]["host"] for s in cfg.get("syncs", []) for k in "ab"] + [(cfg.get("sync_backup") or {}).get("host"), *extra]
+    for hid in ids:
+        if base and is_rc(hid):
+            hosts[hid] = {"id": hid, "name": hid[len(RC_PREFIX):], "host": base["host"], "port": base.get("port"), "rclone": True}
+    return hosts
+
+
 def _same_machine(h1, h2):
+    if h1.get("rclone") or h2.get("rclone"):
+        return h1["id"] == h2["id"]
     return h1["id"] == h2["id"] or (h1["host"].lower(), int(h1.get("port") or 22)) == (h2["host"].lower(), int(h2.get("port") or 22))
 
 
@@ -5149,13 +5200,17 @@ def sync_backup_rel(h, root, hosts, bak):
     return bak["path"][len(root):].strip("/")
 
 
-def sync_check(sftp, path):
-    """Ordner auflösen und Lesen/Schreiben mit einer Testdatei prüfen → (echter Pfad, Abweichung der Uhr in s)."""
+def sync_check(sftp, path, quick=False):
+    """Ordner auflösen und Lesen/Schreiben mit einer Testdatei prüfen → (echter Pfad, Abweichung der Uhr in s oder None).
+    quick = bei rclone-Speichern ohne Testdatei (jeder Zugriff dort dauert)."""
     path = sftp.normalize(resolve(sftp, path))
-    if path == "/":
+    rc = isinstance(sftp, RcFS)
+    if path == "/" and not rc:
         abort(400, "Das Hauptverzeichnis / kann nicht gewählt werden")
     if not stat.S_ISDIR(sftp.stat(path).st_mode):
         abort(400, "Das ist kein Ordner")
+    if rc and quick:
+        return path, None
     try:
         sftp.listdir_attr(path)
     except PermissionError:
@@ -5167,8 +5222,8 @@ def sync_check(sftp, path):
         try:
             with sftp.open(tmp, "wb") as f:
                 f.write(data)
-        except OSError:
-            abort(403, "Keine Schreibrechte in diesem Ordner")
+        except OSError as ex:
+            abort(403, f"{tr('Keine Schreibrechte in diesem Ordner')} ({ex})" if rc else "Keine Schreibrechte in diesem Ordner")
         with sftp.open(tmp, "rb") as f:
             if f.read() != data:
                 abort(500, "Die Testdatei kam verändert zurück")
@@ -5178,11 +5233,447 @@ def sync_check(sftp, path):
             sftp.remove(tmp)
         except OSError:
             pass
-    return path, int(clock)
+    return path, None if rc else int(clock)
 
 
 def _sync_ignored(name):
     return name.startswith((SYNC_TMP, ".syncapp-tmp-", ".Trash-")) or name == "lost+found"
+
+
+# --- SYNC mit rclone-Speichern. Vergleich und Regeln sind dieselben (sync_plan), nur Einlesen und Übertragen laufen
+# über rclone auf dem rclone-Rechner, in Stapeln. Besonderheiten:
+# * Speicher ohne eigenes Dateidatum (z. B. manche WebDAV) zeigen die Hochladezeit → „times“ False, siehe sync_plan(nt).
+# * Ein abgebrochenes Hochladen kann eine halbe Datei hinterlassen. Vorher wird sie als „busy“ in den Merkzettel
+#   geschrieben und beim nächsten Lauf neu hochgeladen, statt als „neuere Datei“ zurückzukommen.
+# * Heruntergeladen wird in einen Zwischenordner im Ziel, erst fertige Dateien werden an ihren Platz verschoben.
+SYNC_RC_IDLE = 600               # Sekunden, die rclone ohne jede Ausgabe arbeiten darf
+SYNC_RC_FILES, SYNC_RC_BYTES = 400, 2 * 1024 ** 3        # Stapelgröße
+_RC_PARTIAL = re.compile(r"\.[0-9a-zA-Z]{6,10}\.partial$")
+
+
+def sync_rc(j, rc, args, names=None, line_cb=None):
+    """rclone ausführen → (code, stdout, stderr). names = Dateiliste, im Befehl als "$L" (für --files-from-raw).
+    rclone startet nur mit vollständiger Liste: Ohne Einträge würde es ALLE Dateien nehmen – auch beim Löschen."""
+    cmd = rc.cmd(args)
+    if names is not None:
+        if not names:
+            raise ValueError("leere Dateiliste")
+        cmd = "exec sh -c " + shlex.quote(
+            "L=$(mktemp) || exit 1; trap 'rm -f \"$L\"' EXIT; trap 'exit 1' HUP TERM PIPE; cat > \"$L\"; "
+            f"[ \"$(wc -l < \"$L\")\" -eq {len(names)} ] || {{ echo 'Dateiliste unvollständig' >&2; exit 1; }}; " + cmd)
+    ch = rc.base.open_channel()
+    out, err, seen, last = bytearray(), bytearray(), 0, time.time()
+    try:
+        ch.exec_command(wrap(cmd))
+        if names is not None:
+            ch.sendall("".join(n + "\n" for n in names).encode())
+        ch.shutdown_write()
+        while True:
+            if j.get("_stalled") or j["cancel"]:
+                check_cancel(j)
+            end, got = ch.exit_status_ready(), False
+            if ch.recv_ready():
+                out += ch.recv(65536)
+                got = True
+            if ch.recv_stderr_ready():
+                err += ch.recv_stderr(65536)
+                got = True
+                while line_cb and (n := err.find(b"\n", seen)) >= 0:
+                    line_cb(err[seen:n].decode("utf-8", "replace"))
+                    seen = n + 1
+                if line_cb and seen > 65536:
+                    del err[:seen]
+                    seen = 0
+            if got:
+                last = time.time()
+            elif end:
+                break
+            elif ch.closed:
+                raise RuntimeError(tr("Verbindung abgebrochen"))
+            else:
+                time.sleep(0.02)
+            if time.time() - last < SYNC_RC_IDLE:
+                j["_beat"] = time.time()
+        code = ch.recv_exit_status()
+        if code < 0:
+            raise RuntimeError(tr("Verbindung abgebrochen"))
+    finally:
+        ch.close()
+    i = out.find(MARK)
+    return code, (out[i + len(MARK):] if i >= 0 else out).decode("utf-8", "replace"), err.decode("utf-8", "replace")
+
+
+def sync_rc_info(j, rc):
+    """Eigenschaften des Speichers: times = Dateidatum setzbar, fold = Groß-/Kleinschreibung egal, empty = leere Ordner möglich."""
+    code, out, _ = sync_rc(j, rc, "backend features " + shlex.quote(rc.remote + ":"))
+    try:
+        d = json.loads(out) if code == 0 else {}
+    except ValueError:
+        d = {}
+    f = d.get("Features") or {}
+    return {"times": 0 < (d.get("Precision") or 0) <= SYNC_TOL * 10 ** 9, "fold": f.get("CaseInsensitive", True),
+            "empty": f.get("CanHaveEmptyDirectories", True)}
+
+
+def sync_scan_rc(j, rc, root, label, omit=None):
+    """Wie sync_scan, für einen rclone-Speicher. Ein unvollständiges Listing ist ein Fehler, nie „gelöscht“."""
+    t = {"files": {}, "dirs": set(), "blocked": {omit: ""} if omit else {}, "links": 0}
+    j["current"] = f"{label}: {root}"
+    code, out, err = sync_rc(j, rc, "lsjson -R --no-mimetype " + rc.spec(root))
+    if code:
+        rc_raise(code, err, root)
+    for x in json.loads(out.strip() or "[]"):
+        p = x["Path"]
+        if omit and _under(p, omit) or any(_sync_ignored(n) for n in p.split("/")) or _RC_PARTIAL.search(p):
+            continue
+        if x.get("IsDir"):
+            t["dirs"].add(p)
+        elif p in t["files"]:
+            t["blocked"][p] = tr("mehrere Dateien mit demselben Namen")
+        elif (x.get("Size") or 0) < 0:
+            t["blocked"][p] = tr("Größe unbekannt (Online-Dokument?) – übersprungen")
+        else:
+            t["files"][p] = (x.get("Size") or 0, _rc_time(x.get("ModTime")))
+        while (p := p.rpartition("/")[0]) and p not in t["dirs"]:
+            t["dirs"].add(p)
+    return t
+
+
+def sync_rc_names(a, b, fold):
+    """Pfade sperren, die auf einem rclone-Speicher nicht eindeutig sind (Groß-/Kleinschreibung, Umlaut-Schreibweise)."""
+    import unicodedata
+    seen = {}
+    for t in (a, b):
+        for p in list(t["files"]) + list(t["dirs"]):
+            if "\n" in p or "\r" in p:
+                a["blocked"][p] = tr("Zeilenumbruch im Namen – übersprungen")
+                continue
+            k = unicodedata.normalize("NFC", p)
+            seen.setdefault(k.casefold() if fold else k, set()).add(p)
+    for k in sorted(seen):
+        if len(seen[k]) > 1:
+            for p in seen[k]:
+                a["blocked"][p] = tr("Name gibt es in verschiedenen Schreibweisen (Groß/klein, Umlaute) – übersprungen")
+
+
+def _sync_stat(j, side, root, names):
+    """Aktueller Stand mehrerer Dateien → {pfad: (größe, zeit)}; fehlende sind nicht enthalten."""
+    r = {}
+    if side.get("rc"):
+        code, out, err = sync_rc(j, side["rc"], '--files-from-raw "$L" lsjson -R --no-mimetype ' + side["rc"].spec(root), names)
+        if code == 3:
+            return r
+        if code:
+            rc_raise(code, err, root)
+        for x in json.loads(out.strip() or "[]"):
+            if not x.get("IsDir"):
+                r[x["Path"]] = (x.get("Size") or 0, _rc_time(x.get("ModTime")))
+        return r
+    for p in names:
+        check_cancel(j)
+        try:
+            s = side["sftp"].lstat(posixpath.join(root, p))
+            r[p] = (s.st_size, int(s.st_mtime)) if stat.S_ISREG(s.st_mode) else (-1, -1)
+        except FileNotFoundError:
+            pass
+    return r
+
+
+def _sync_rc_copy(j, rc, src, dst, names, errs):
+    """Stapel mit „rclone copy“ übertragen → Menge der wirklich kopierten Pfade; Fehlertexte kommen nach errs."""
+    copied, before, last = set(), j["done"], [""]
+
+    def line(ln):
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            last[0] = ln.strip() or last[0]
+            return
+        if isinstance(d.get("stats"), dict):
+            j["done"] = before + int(d["stats"].get("bytes") or 0)
+            return
+        p, msg = d.get("object"), str(d.get("msg") or "")
+        if d.get("level") in ("error", "critical", "fatal"):
+            last[0] = msg
+            if p:
+                errs[p] = msg
+        elif p and re.match(r"(Multi-thread )?Copied \(", msg):
+            copied.add(p)
+            errs.pop(p, None)
+            j["current"] = p
+
+    code, _, err = sync_rc(j, rc, '--files-from-raw "$L" --ignore-times --use-json-log -v --stats 1s --stats-log-level NOTICE '
+                                  f"copy {src} {dst}", names, line)
+    if code and not copied and not errs:
+        raise RuntimeError(rc_errmsg(last[0]) or f"rclone: Code {code}")
+    return copied
+
+
+def _sync_rc_put(j, src, rc, sp, dp, info, times):
+    """Eine Datei von einem anderen Rechner in den Speicher leiten (rclone rcat) und, wenn möglich, das Datum setzen."""
+    ch = rc.base.open_channel()
+    n = 0
+    try:
+        ch.exec_command(wrap(rc.cmd("rcat " + rc.spec(dp))))
+        with src["sftp"].open(sp, "rb") as fin:
+            fin.prefetch(info[0])
+            while True:
+                check_cancel(j)
+                buf = fin.read(CHUNK)
+                if not buf:
+                    break
+                ch.sendall(buf)
+                n += len(buf)
+                j["done"] += len(buf)
+        ch.shutdown_write()
+        end = time.time() + SYNC_RC_IDLE * 3             # der Speicher nimmt große Dateien erst jetzt ganz an
+        while not ch.exit_status_ready():
+            if ch.closed or time.time() > end:
+                raise RuntimeError(tr("Verbindung abgebrochen"))
+            check_cancel(j)
+            time.sleep(0.05)
+        code = ch.recv_exit_status()
+        if code:
+            raise RuntimeError(rc_errmsg(_drain_stderr(ch)) or f"rclone: Code {code}")
+    finally:
+        ch.close()
+    if times or not n:
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(info[1]))
+        code, _, err = sync_rc(j, rc, (f"touch --timestamp {stamp} " if times else "touch ") + rc.spec(dp))
+        if code and times:         # ohne Dateidatum meldet touch einen Fehler, legt die leere Datei aber an
+            raise RuntimeError(rc_errmsg(err) or f"rclone: Code {code}")
+
+
+def sync_xfer(j, src, sroot, dst, droot, items, errs):
+    """Dateien [(pfad, stand_quelle)] übertragen → {pfad: neuer Stand am Ziel}. Was fehlt, steht in errs oder hat sich geändert."""
+    infos = dict(items)
+    spec = lambda s, root: s["rc"].spec(root) if s.get("rc") else shlex.quote(root)
+    rc = dst.get("rc") or src.get("rc")
+    native = rc and src["native"] and dst["native"]
+    if dst.get("rc"):
+        if native:
+            done = _sync_rc_copy(j, rc, spec(src, sroot), spec(dst, droot), list(infos), errs)
+        else:
+            done = set()
+            for p, info in items:
+                j["current"] = p
+                try:
+                    _sync_rc_put(j, src, rc, posixpath.join(sroot, p), posixpath.join(droot, p), info, dst["info"]["times"])
+                    done.add(p)
+                except Cancelled:
+                    raise
+                except Exception as ex:
+                    check_cancel(j)
+                    if not rc.base.transport or not rc.base.transport.is_active():
+                        raise RuntimeError(tr("Verbindung abgebrochen")) from ex
+                    errs[p] = err_text(ex)
+        now = _sync_stat(j, dst, droot, sorted(done)) if done else {}
+        for p in done:
+            if p not in now or now[p][0] != infos[p][0]:
+                errs[p] = tr("Kopie ist unvollständig oder die Datei hat sich gerade geändert")
+        return {p: v for p, v in now.items() if p in infos and v[0] == infos[p][0]}
+    r, d = {}, dst["sftp"]
+    _sync_mkdirs(d, droot)
+    stage = posixpath.join(droot, f"{SYNC_TMP}d-{j['id']}")
+    try:
+        if native:
+            d.mkdir(stage)
+            done = _sync_rc_copy(j, rc, spec(src, sroot), shlex.quote(stage), list(infos), errs)
+        for i, (p, info) in enumerate(items):
+            check_cancel(j)
+            path, tmp = posixpath.join(droot, p), posixpath.join(stage, p)
+            try:
+                if native and p not in done:
+                    continue
+                if native and d.lstat(tmp).st_size != info[0]:
+                    errs[p] = tr("Kopie ist unvollständig oder die Datei hat sich gerade geändert")
+                    continue
+                _sync_mkdirs(d, posixpath.dirname(path))
+                try:
+                    old = d.lstat(path)
+                except FileNotFoundError:
+                    old = None
+                if native:
+                    if old:
+                        for f, v in ((d.chown, (old.st_uid, old.st_gid)), (d.chmod, (stat.S_IMODE(old.st_mode),))):
+                            try:
+                                f(tmp, *v)
+                            except OSError:
+                                pass
+                    d.posix_rename(tmp, path)
+                elif not _sync_put(j, src, dst, posixpath.join(sroot, p), path, info,
+                                   posixpath.join(posixpath.dirname(path), f"{SYNC_TMP}{j['id']}-{i}"), old is not None):
+                    continue
+                n = d.lstat(path)
+                r[p] = (n.st_size, int(n.st_mtime))
+            except Cancelled:
+                raise
+            except Exception as ex:
+                check_cancel(j)
+                if not dst["conn"].transport or not dst["conn"].transport.is_active():
+                    raise RuntimeError(tr("Verbindung abgebrochen")) from ex
+                errs[p] = err_text(ex)
+    finally:
+        if native:
+            try:
+                dst["conn"].run(f"rm -rf -- {shlex.quote(stage)}", timeout=60)
+            except Exception:
+                pass
+    return r
+
+
+def _sync_chunks(acts):
+    """Kopier-/Löschaktionen in Stapel teilen."""
+    cur, size = [], 0
+    for x in acts:
+        n = (x[3] or x[4])[0]
+        if cur and (len(cur) >= SYNC_RC_FILES or size + n > SYNC_RC_BYTES):
+            yield cur
+            cur, size = [], 0
+        cur.append(x)
+        size += n
+    if cur:
+        yield cur
+
+
+def sync_apply_rc(j, acts, sides, roots, names, Z, zroot, base, busy, stats, say, note, save):
+    """Plan ausführen, wenn ein rclone-Speicher beteiligt ist (Seite oder BACKUP); gleiche Sicherungen wie im SFTP-Weg."""
+    late = tr("hat sich gerade geändert – kommt beim nächsten Mal dran")
+
+    def fail(p, msg):
+        j["errors"].append(f"{p}: {msg}")
+        say(f"✗ {p}: {msg}")
+
+    def finish(x):
+        j["files"] += 1
+        say(_sync_text(x, names))
+
+    for k in "ab":
+        o = "b" if k == "a" else "a"
+        S, O = sides[k], sides[o]
+        rcs = S.get("rc")
+        # 1. Löschen: erst ins BACKUP, dann hier entfernen
+        for part in _sync_chunks([x for x in acts if x[0] == "del" and x[1] == k] if Z else []):
+            ps = [x[2] for x in part]
+            j["current"] = f"{names[k]}: {ps[0]}"
+            now, there = _sync_stat(j, S, roots[k], ps), _sync_stat(j, O, roots[o], ps)
+            items = {x[2]: (x[3] or x[4]) for x in part}
+            good = [(p, i) for p, i in items.items() if now.get(p) == tuple(i) and p not in there]
+            errs, count = {}, j["done"]
+            saved = sync_xfer(j, S, roots[k], Z, zroot, good, errs) if good else {}
+            j["done"] = count                                      # zählt nicht zum Kopierfortschritt
+            safe = [p for p in saved if saved[p][0] == items[p][0]]
+            now = _sync_stat(j, S, roots[k], safe) if safe else {}
+            safe = [p for p in safe if now.get(p) == tuple(items[p])]
+            if rcs and safe:
+                _, _, err = sync_rc(j, rcs, '--files-from-raw "$L" delete ' + rcs.spec(roots[k]), safe)
+                for p in _sync_stat(j, S, roots[k], safe):
+                    errs[p] = rc_errmsg(err) or tr("Löschen fehlgeschlagen")
+            for p in safe if not rcs else []:
+                try:
+                    S["sftp"].remove(posixpath.join(roots[k], p))
+                except OSError as ex:
+                    errs[p] = err_text(ex)
+            for x in part:
+                p = x[2]
+                if p in errs:
+                    fail(p, errs[p])
+                elif p in safe:
+                    base["files"].pop(p, None)
+                    stats["del"] += 1
+                    finish(x)
+                else:
+                    note(f"{p}: {late}")
+            save()
+        # 2. Leere Ordner entfernen
+        for x in [x for x in acts if x[0] == "rmdir" and x[1] == k]:
+            check_cancel(j)
+            if Z is None and any(y[0] == "del" for y in acts):
+                break
+            try:
+                S["sftp"].rmdir(posixpath.join(roots[k], x[2]))
+            except FileNotFoundError:
+                pass
+            except OSError:
+                note(f"{x[2]}/: {tr('Ordner bleibt, er ist nicht leer')}")
+                continue
+            base["dirs"].discard(x[2])
+            finish(x)
+        # 3. Ordner anlegen; im Speicher nur die untersten ohne Dateien, alle anderen entstehen dabei von selbst
+        mk = [x for x in acts if x[0] == "mkdir" and x[1] == k]
+        inner = set()
+        for x in mk + [x for x in acts if x[0] == "copy" and x[1] == k] if rcs else []:
+            p = x[2]
+            while (p := p.rpartition("/")[0]) and p not in inner:
+                inner.add(p)
+        for x in mk:
+            check_cancel(j)
+            if x[2] in inner:
+                continue
+            j["current"] = f"{names[k]}: {x[2]}"
+            try:
+                path = posixpath.join(roots[k], x[2])
+                S["sftp"].mkdir(path) if rcs else _sync_mkdirs(S["sftp"], path)
+                base["dirs"].add(x[2])
+                finish(x)
+            except Exception as ex:
+                check_cancel(j)
+                fail(x[2] + "/", err_text(ex))
+    # 4. Kopieren
+    for k in "ab":
+        o = "b" if k == "a" else "a"
+        S, O = sides[k], sides[o]
+        for part in _sync_chunks([x for x in acts if x[0] == "copy" and x[1] == k]):
+            ps = [x[2] for x in part]
+            j["current"] = f"{names[k]}: {ps[0]}"
+            now = _sync_stat(j, S, roots[k], ps)
+            srcs = None if O.get("rc") else _sync_stat(j, O, roots[o], ps)
+            items = []
+            for _, _, p, x, y in part:
+                want, src = (y, x) if k == "b" else (x, y)
+                if (p in busy or now.get(p) == (tuple(want) if want else None)) and (srcs is None or srcs.get(p) == tuple(src)):
+                    items.append((p, src))
+            before, errs, got = j["done"], {}, {}
+            if items:
+                if S.get("rc"):
+                    busy.update({p: k for p, _ in items})
+                    save()
+                got = sync_xfer(j, O, roots[o], S, roots[k], items, errs)
+            j["done"] = before + sum(i[0] for p, i in items)
+            infos = dict(items)
+            for x in part:
+                p = x[2]
+                if p in got:
+                    src = infos[p]
+                    base["files"][p] = [*src, *got[p]] if k == "b" else [*got[p], *src]
+                    busy.pop(p, None)
+                    stats[k] += 1
+                    finish(x)
+                elif p in errs:
+                    fail(p, errs[p])
+                else:
+                    note(f"{p}: {late}")
+            save()
+
+
+# --- Eine Protokolldatei für alle Syncs: <Datenordner>/sync/sync.log (ab 5 MB wird daraus sync.log.1)
+SYNC_LOG = os.path.join(SYNC_DIR, "sync.log")
+SYNC_LOG_MAX = 5 * 1024 * 1024
+_sync_log_lock = threading.Lock()
+
+
+def sync_log(name, line):
+    """Eine Zeile mit Datum und Name des Syncs anhängen. Fehler dabei dürfen keinen Sync stören."""
+    text = " ".join(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  [{name}] {line}".splitlines()) + "\n"
+    try:
+        with _sync_log_lock:
+            os.makedirs(SYNC_DIR, mode=0o700, exist_ok=True)
+            if os.path.exists(SYNC_LOG) and os.path.getsize(SYNC_LOG) > SYNC_LOG_MAX:
+                os.replace(SYNC_LOG, SYNC_LOG + ".1")
+            with open(os.open(SYNC_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8", errors="replace") as f:
+                f.write(text)
+    except OSError as ex:
+        app.logger.warning("SYNC-Log: %s", ex)
 
 
 def sync_scan(j, sftp, root, label, omit=None):
@@ -5234,12 +5725,14 @@ def sync_scan(j, sftp, root, label, omit=None):
     return t
 
 
-def sync_plan(direction, delete, base, a, b):
+def sync_plan(direction, delete, base, a, b, nt=False):
     """Vergleichen, ohne etwas anzufassen → (Aktionen, Hinweise, Anzahl unverändert).
 
     base = {"files": {pfad: [a_größe, a_zeit, b_größe, b_zeit]}, "dirs": set}; bereits gleiche Dateien werden darin
     vermerkt, beidseitig verschwundene gestrichen. Aktion: (op, seite, pfad, a_info, b_info), seite = wo geändert wird;
-    op = del | rmdir | mkdir | copy. Reihenfolge: löschen, Ordner entfernen, Ordner anlegen, kopieren."""
+    op = del | rmdir | mkdir | copy. Reihenfolge: löschen, Ordner entfernen, Ordner anlegen, kopieren.
+    nt = eine Seite ist ein Speicher, der statt des Dateidatums die Hochladezeit zeigt: Ohne Merkzettel gilt gleiche Größe als
+    gleich, bei verschiedener Größe wird nur ersetzt, was sicher älter ist; mit Merkzettel gewinnt die geänderte Seite."""
     to_b, to_a = direction != "ba", direction != "ab"
     blocked = {**a["blocked"], **b["blocked"]}
     notes = [f"{p}: {why}" for p, why in sorted(blocked.items()) if why]
@@ -5272,7 +5765,16 @@ def sync_plan(direction, delete, base, a, b):
                 same += 1
                 continue
             diff = x[1] - y[1]
-            if abs(diff) <= SYNC_TOL:
+            if nt and (e is None and x[0] == y[0]):
+                bf[p] = [*x, *y]
+                same += 1
+                continue
+            if nt and e is None and (nt == "ab" or diff * (1 if nt == "a" else -1) > 0):
+                notes.append(f"{p}: {tr('verschiedene Größe, der Speicher kennt aber kein Dateidatum – bitte selbst entscheiden')}")
+                continue
+            if nt and e is not None and xc != yc:
+                side = "b" if xc else "a"
+            elif abs(diff) <= SYNC_TOL:
                 if x[0] == y[0]:
                     bf[p] = [*x, *y]
                     same += 1
@@ -5370,6 +5872,11 @@ def _sync_put(j, src, dst, sp, dp, info, tmp, replace):
     """Datei von Seite src nach dst kopieren: Zwischendatei, Größe prüfen, Datum setzen, dann erst umbenennen.
     src/dst = {"id", "conn", "sftp"}. replace = vorhandene Zieldatei ersetzen (Besitzer bleibt)."""
     s_sftp, d_sftp = src["sftp"], dst["sftp"]
+    if s_sftp is d_sftp:
+        # Zum Lesen ein eigener Kanal: prefetch und set_pipelined auf demselben nehmen sich die Antworten weg und hängen ewig
+        if "read" not in src:
+            src["read"] = src["conn"].sftp()
+        s_sftp = src["read"]
     done = False
     before = j["done"]
     try:
@@ -5400,7 +5907,9 @@ def _sync_put(j, src, dst, sp, dp, info, tmp, replace):
             except OSError:
                 pass
         try:
-            d_sftp.chmod(tmp, stat.S_IMODE(s_sftp.lstat(sp).st_mode))
+            m = old if isinstance(s_sftp, RcFS) else s_sftp.lstat(sp)      # rclone-Speicher kennen keine Rechte
+            if m:
+                d_sftp.chmod(tmp, stat.S_IMODE(m.st_mode))
         except OSError:
             pass
         d_sftp.utime(tmp, (info[1], info[1]))
@@ -5457,6 +5966,7 @@ def job_sync(j, s, trigger, confirm):
     threading.Thread(target=watch_job, args=(j,), daemon=True).start()
 
     def say(line):
+        sync_log(s["name"], line)
         if len(log) < 5000:
             log.append(line)
 
@@ -5466,33 +5976,42 @@ def job_sync(j, s, trigger, confirm):
 
     def side(hid):
         """Eigene Verbindung zum Rechner (frisch, damit keine alte aus der Zeit vor dem Ausschalten benutzt wird)."""
-        if hid not in conns:
+        if hid not in conns and is_rc(hid):
+            rs = rc_ready()
+            c = RcConn(hid[len(RC_PREFIX):], rs)
+            c.own = side(rs["host"])["conn"]
+            conns[hid] = {"id": hid, "conn": c.own, "sftp": c.sftp(), "rc": c, "native": True}
+        elif hid not in conns:
             c = Conn(find_host(hid))
             j["_close"].append(c)
             sync_connect(c)
-            conns[hid] = {"id": hid, "conn": c, "sftp": c.sftp()}
+            rh = {h["id"]: h for h in load_cfg()["hosts"]}.get(rc_settings().get("host"))
+            conns[hid] = {"id": hid, "conn": c, "sftp": c.sftp(),        # native: rclone erreicht diese Dateien direkt
+                          "native": bool(rh) and _same_machine(c.h, rh) and c.h["user"] == rh["user"]}
         return conns[hid]
 
-    held = False
     try:
         j["current"] = tr("wartet auf einen anderen Sync")
-        while not (held := _sync_run.acquire(timeout=0.5)):
+        while _sync_queue[0] != j["id"]:
             check_cancel(j)
+            time.sleep(0.3)
         cfg = load_cfg()
-        hosts = {h["id"]: h for h in cfg["hosts"]}
+        hosts = sync_hosts(cfg, [s[k]["host"] for k in "ab"])
         for k in "ab":
             if s[k]["host"] not in hosts:
                 raise RuntimeError(tr("Ein Rechner dieses Syncs ist nicht mehr eingerichtet"))
         names = {k: hosts[s[k]["host"]]["name"] for k in "ab"}
         if names["a"] == names["b"]:
             names = {k: f"{names[k]}:{s[k]['path']}" for k in "ab"}
+        sync_log(s["name"], f"▶ {tr(SYNC_TRIGGER.get(trigger, trigger))}: {names['a']} {s['a']['path']} "
+                            f"{dict(both='⇄', ab='→', ba='←')[s['dir']]} {names['b']} {s['b']['path']}")
         j["current"] = tr("Verbinden, Lesen und Schreiben prüfen")
         A, B = side(s["a"]["host"]), side(s["b"]["host"])
         roots, clocks = {}, {}
         for k, c in (("a", A), ("b", B)):
             check_cancel(j)
             try:
-                real, clocks[k] = sync_check(c["sftp"], s[k]["path"])
+                real, clocks[k] = sync_check(c["sftp"], s[k]["path"], quick=True)
             except FileNotFoundError:
                 raise RuntimeError(f"{names[k]}: {tr('Ordner fehlt (Laufwerk nicht eingebunden?)')} {s[k]['path']}") from None
             except Exception as ex:
@@ -5509,24 +6028,47 @@ def job_sync(j, s, trigger, confirm):
             raise RuntimeError(tr("Dieser Ordner ist als BACKUP-Ordner für gelöschte Dateien eingetragen und kann nicht zugleich synchronisiert werden. Bitte im SYNC-Fenster über „BACKUP-Ordner …“ einen anderen BACKUP-Ordner wählen") + f": {bak['path']}")
         if sync_overlap(hosts[s["a"]["host"]], roots["a"], hosts[s["b"]["host"]], roots["b"]):
             raise RuntimeError(tr("Die beiden Ordner dürfen nicht ineinander liegen"))
-        if abs(clocks["a"] - clocks["b"]) > 120:
+        if None not in clocks.values() and abs(clocks["a"] - clocks["b"]) > 120:
             note(tr("Die Uhren der Rechner gehen {n} Minuten auseinander – „neuer“ kann falsch sein").replace("{n}", str(abs(clocks["a"] - clocks["b"]) // 60)))
 
         st = sync_state(s, hosts)
         base = {"files": st["files"], "dirs": set(st.get("dirs") or [])}
+        busy = dict(st.get("busy") or {})              # angefangene Uploads {pfad: seite}, siehe sync_apply_rc
+        rcs = [k for k, c in (("a", A), ("b", B)) if c.get("rc")]
+        if rcs or bak and is_rc(bak["host"]):
+            j["_stall"] = max(STALL_SFTP, 300)
 
         def save(ok):
             _sync_write(_sync_file(sid, ".json"), {"sig": sync_sig(s, hosts), "rule": [s["dir"], s["del"]], "ok": ok,
-                                                   "files": base["files"], "dirs": sorted(base["dirs"])})
+                                                   "files": base["files"], "dirs": sorted(base["dirs"]), "busy": busy})
 
-        a = sync_scan(j, A["sftp"], roots["a"], names["a"], omit["a"])
-        b = sync_scan(j, B["sftp"], roots["b"], names["b"], omit["b"])
+        a, b = (sync_scan_rc(j, c["rc"], roots[k], names[k], omit[k]) if c.get("rc") else
+                sync_scan(j, c["sftp"], roots[k], names[k], omit[k]) for k, c in (("a", A), ("b", B)))
+        nt = ""
+        if rcs:
+            trees = {"a": (a, A, b), "b": (b, B, a)}
+            for k in rcs:
+                tree, c, other = trees[k]
+                c["info"] = sync_rc_info(j, c["rc"])
+                nt += "" if c["info"]["times"] else k
+                if not c["info"]["empty"]:
+                    tree["dirs"] |= other["dirs"]              # der Speicher kennt keine leeren Ordner
+            for p, k in list(busy.items()):
+                tree, _, other = trees[k]
+                if p in other["files"]:                        # halber Upload: neu hochladen
+                    tree["files"].pop(p, None)
+                    base["files"].pop(p, None)
+                elif p in tree["files"]:
+                    tree["blocked"][p] = tr("wurde nicht vollständig hochgeladen und fehlt in der Quelle – bitte selbst prüfen")
+                else:
+                    del busy[p]
+            sync_rc_names(a, b, any(trees[k][1]["info"]["fold"] for k in rcs))
         for k in "ab":
             if omit[k]:
                 say(f"{names[k]}: " + tr("BACKUP-Ordner {p} liegt im Sync-Ordner und wird nicht mitsynchronisiert").replace("{p}", omit[k]))
         say(f"{names['a']}: {len(a['files'])} · {names['b']}: {len(b['files'])} {tr('Dateien')}")
         j["current"] = tr("Vergleichen")
-        acts, notes, same = sync_plan(s["dir"], s["del"], base, a, b)
+        acts, notes, same = sync_plan(s["dir"], s["del"], base, a, b, nt)
         for n in notes:
             note(n)
         danger = sync_danger(acts, base, a, b)
@@ -5548,7 +6090,15 @@ def job_sync(j, s, trigger, confirm):
 
         # Platz prüfen, bevor etwas geschrieben wird
         for k, c in (("a", A), ("b", B)):
-            if size[k]:
+            if size[k] and c.get("rc"):
+                code, out, _ = sync_rc(j, c["rc"], "about --json " + shlex.quote(c["rc"].remote + ":"))
+                try:
+                    free = json.loads(out).get("free") if code == 0 else None
+                except ValueError:
+                    free = None
+                if free is not None and free < size[k]:
+                    raise RuntimeError(f"{names[k]}: {tr('Zu wenig Speicherplatz')}")
+            elif size[k]:
                 code, out, _ = c["conn"].run(f"df -Pk -- {shlex.quote(roots[k])}", timeout=20)
                 f = out.strip().splitlines()[-1].split() if code == 0 and out.strip() else []
                 if len(f) >= 6 and f[3].isdigit() and int(f[3]) * 1024 < size[k] + 20 * 1024 * 1024:
@@ -5560,7 +6110,9 @@ def job_sync(j, s, trigger, confirm):
         if ndel:
             try:
                 Z = side(bak["host"])
-                sync_check(Z["sftp"], bak["path"])
+                sync_check(Z["sftp"], bak["path"], quick=True)
+                if Z.get("rc"):
+                    Z["info"] = sync_rc_info(j, Z["rc"])
             except Cancelled:
                 raise
             except Exception as ex:
@@ -5568,7 +6120,11 @@ def job_sync(j, s, trigger, confirm):
                 note(tr("BACKUP-Rechner: {e} – {n} Löschungen werden später nachgeholt").replace("{n}", str(ndel))
                      .replace("{e}", tr(getattr(ex, "description", None) or err_text(ex))))
         saved, late = time.time(), tr("hat sich gerade geändert – kommt beim nächsten Mal dran")
-        for i, (op, k, p, x, y) in enumerate(acts):
+        rcway = rcs or Z and Z.get("rc")
+        if rcway:
+            sync_apply_rc(j, acts, {"a": A, "b": B}, roots, names, Z, Z and posixpath.join(bak["path"], stamp, safe),
+                          base, busy, stats, say, note, lambda: save(st["ok"]))
+        for i, (op, k, p, x, y) in enumerate(() if rcway else acts):
             check_cancel(j)
             if op in ("del", "rmdir") and Z is None and ndel:
                 continue
@@ -5668,8 +6224,7 @@ def job_sync(j, s, trigger, confirm):
                 if not result["ok"] and not result.get("need") and "acts" in locals():
                     save(st["ok"])                            # auch nach Abbruch merken, was schon erledigt ist
         finally:
-            if held:
-                _sync_run.release()
+            _sync_queue.remove(j["id"])
             for c in conns.values():
                 threading.Thread(target=_close_quiet, args=(c["conn"],), daemon=True).start()
             if j.get("_stalled") and not result["msg"]:
@@ -5698,11 +6253,13 @@ def sync_start(s, trigger, confirm=None):
         j.update(bg=True, sync=s["id"], src_host=s["a"]["host"], src_dir=s["a"]["path"],
                  dst_host=s["b"]["host"], dst_dir=s["b"]["path"], indeterminate=True)
         _sync_jobs[s["id"]] = j
+        _sync_queue.append(j["id"])
     start_job(j, job_sync, dict(s), trigger, confirm)
     return j
 
 
 # --- Zeitplan: Crontab-Zeile (Minute Stunde Tag Monat Wochentag) in der Zeitzone des Servers
+SYNC_TRIGGER = {"hand": "von Hand", "cron": "Zeitplan", "start": "nach Einschalten"}
 CRON_WORDS = {"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *"}
 CRON_NAMES = [{}, {}, {}, {n: i + 1 for i, n in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())},
               {n: i for i, n in enumerate("sun mon tue wed thu fri sat".split())}]
@@ -5778,7 +6335,7 @@ def cron_next(c, now=None, n=1):
 def sync_auto(s, trigger):
     """Automatischer Start (Zeitplan, Rechner eingeschaltet): nur wenn beide Rechner da sind und der erste Lauf bestätigt ist."""
     cfg = load_cfg()
-    hosts = {h["id"]: h for h in cfg["hosts"]}
+    hosts = sync_hosts(cfg)
     pair = [hosts.get(s[k]["host"]) for k in "ab"]
     why = ""
     if not all(pair):
@@ -5791,6 +6348,7 @@ def sync_auto(s, trigger):
             why = tr("Nicht erreichbar: ") + ", ".join(dict.fromkeys(off))
     if why:
         sync_last_update(s["id"], skip={"t": int(time.time()), "msg": why, "trigger": trigger})
+        sync_log(s["name"], f"⏭ {tr(SYNC_TRIGGER.get(trigger, trigger))} – {tr('ausgelassen')}: {why}")
         return
     sync_start(s, trigger)
 
@@ -5800,8 +6358,16 @@ def sync_scheduler():
     minute, probed = time.strftime("%Y%m%d%H%M"), 0
     fails, off, due = {}, set(), {}          # Fehlversuche je Rechner, sicher ausgeschaltete, fällige Syncs {id: zeit}
 
-    def auto(s, trigger):
-        threading.Thread(target=sync_auto, args=(s, trigger), daemon=True).start()
+    def auto(group, trigger):
+        """Gleichzeitig fällige Syncs in der Reihenfolge der Liste einreihen (ein Thread, sonst entscheidet der Zufall)."""
+        def work():
+            for s in group:
+                try:
+                    sync_auto(s, trigger)
+                except Exception as ex:
+                    app.logger.warning("SYNC %s: %s", s["name"], ex)
+        if group:
+            threading.Thread(target=work, daemon=True).start()
 
     while True:
         time.sleep(1)
@@ -5815,9 +6381,7 @@ def sync_scheduler():
             syncs = cfg.get("syncs", [])
             if tick:
                 minute = stamp
-                for s in syncs:
-                    if s.get("cron") and cron_match(cron_parse(s["cron"]), time.localtime(now)):
-                        auto(s, "cron")
+                auto([s for s in syncs if s.get("cron") and cron_match(cron_parse(s["cron"]), time.localtime(now))], "cron")
             if look:
                 probed = now
                 watch = {s[k]["host"] for s in syncs if s.get("onstart") for k in "ab"}
@@ -5840,11 +6404,10 @@ def sync_scheduler():
                             for s in syncs:
                                 if s.get("onstart") and h["id"] in (s["a"]["host"], s["b"]["host"]):
                                     due[s["id"]] = time.time() + s.get("delay", 60)
-            for sid in [k for k, t in due.items() if t <= time.time()]:
+            ready = {k for k, t in due.items() if t <= time.time()}
+            for sid in ready:
                 del due[sid]
-                s = next((x for x in syncs if x["id"] == sid and x.get("onstart")), None)
-                if s:
-                    auto(s, "start")
+            auto([s for s in syncs if s["id"] in ready and s.get("onstart")], "start")
         except Exception as ex:
             app.logger.warning("SYNC-Zeitplan: %s", ex)
 
@@ -5862,6 +6425,7 @@ def sync_public(s, hosts):
         d["next"] = None
     j = _sync_jobs.get(s["id"])
     d["job"] = j["id"] if j and j["state"] == "running" else None
+    d["wait"] = bool(d["job"]) and _sync_queue[:1] != [d["job"]]
     return d
 
 
@@ -5869,18 +6433,20 @@ def sync_public(s, hosts):
 def sync_list():
     """Alle Syncs mit Zustand, dazu der BACKUP-Ordner."""
     cfg = load_cfg()
-    hosts = {h["id"]: h for h in cfg["hosts"]}
+    hosts = sync_hosts(cfg)
     return jsonify(syncs=[sync_public(s, hosts) for s in cfg.get("syncs", [])], backup=cfg.get("sync_backup"),
                    now=int(time.time()), tz=time.strftime("%Z"))
 
 
 def _sync_side(d):
     """Eine Seite aus der Anfrage prüfen: Rechner erreichbar, Ordner les- und beschreibbar → ({host, path}, Uhr)."""
-    if not isinstance(d, dict) or not d.get("path") or is_rc(str(d.get("host") or "")):
+    if not isinstance(d, dict) or not d.get("path"):
         abort(400, "Bitte Rechner und Ordner wählen")
     h = find_host(d["host"])
     try:
-        sftp = sync_connect(conn(h["id"])).sftp()
+        c = conn(h["id"])
+        sync_connect(c.base if isinstance(c, RcConn) else c)
+        sftp = c.sftp()
     except RuntimeError as ex:
         abort(502, str(ex))
     try:
@@ -5912,7 +6478,7 @@ def sync_backup_set():
     side, _ = _sync_side(body())
     with _cfg_lock:
         cfg = load_cfg()
-        hosts = {h["id"]: h for h in cfg["hosts"]}
+        hosts = sync_hosts(cfg, [side["host"]])
         for s in cfg.get("syncs", []):
             for k in "ab":
                 if s["del"] and s[k]["host"] in hosts and sync_backup_rel(hosts[s[k]["host"]], s[k]["path"], hosts, side) == "":
@@ -5954,7 +6520,7 @@ def sync_save():
            "cron": cron, "onstart": bool(d.get("onstart")), "delay": delay}
     with _cfg_lock:
         cfg = load_cfg()
-        hosts = {h["id"]: h for h in cfg["hosts"]}
+        hosts = sync_hosts(cfg, [sides[k]["host"] for k in "ab"])
         syncs = cfg.setdefault("syncs", [])
         if any(s["name"].lower() == name.lower() and s["id"] != new["id"] for s in syncs):
             abort(400, "Diesen Namen gibt es schon")
@@ -5979,10 +6545,72 @@ def sync_save():
 def sync_run_api(sid):
     """START-SYNC: beide Rechner prüfen, dann als Hintergrund-Auftrag starten."""
     s = sync_find(sid)
-    off = [h["name"] for h in (find_host(s[k]["host"]) for k in "ab") if not host_up(h)]
+    hosts = sync_hosts(load_cfg())
+    pair = [hosts.get(s[k]["host"]) for k in "ab"]
+    if not all(pair):
+        abort(400, "Ein Rechner dieses Syncs ist nicht mehr eingerichtet")
+    off = [h["name"] for h in pair if not host_up(h)]
     if off:
         abort(502, tr("Nicht erreichbar: ") + ", ".join(dict.fromkeys(off)))
     return jsonify(job=job_public(sync_start(s, "hand", body().get("confirm"))))
+
+
+@app.post("/api/sync/order")
+def sync_order():
+    """Reihenfolge der Syncs ändern: {id, up} verschiebt einen Sync um einen Platz."""
+    d = body()
+    with _cfg_lock:
+        cfg = load_cfg()
+        s = sync_find(d.get("id"), cfg)
+        l = cfg["syncs"]
+        i = l.index(s)
+        n = i - 1 if d.get("up") else i + 1
+        if 0 <= n < len(l):
+            l[i], l[n] = l[n], l[i]
+            save_cfg(cfg)
+    return jsonify(ok=True)
+
+
+@app.post("/api/sync/all")
+def sync_all_api():
+    """Alles Sync: alle Syncs der Liste in die Warteschlange stellen; Syncs mit ausgeschalteten Rechnern auslassen."""
+    from concurrent.futures import ThreadPoolExecutor
+    cfg = load_cfg()
+    syncs, hosts = cfg.get("syncs", []), sync_hosts(cfg)
+    used = [hosts[i] for i in dict.fromkeys(s[k]["host"] for s in syncs for k in "ab") if i in hosts]
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        up = {h["id"] for h, ok in zip(used, ex.map(host_up, used)) if ok}
+    started, skipped = [], []
+    for s in syncs:
+        off = [hosts[s[k]["host"]]["name"] if s[k]["host"] in hosts else "?" for k in "ab" if s[k]["host"] not in up]
+        if off:
+            msg = tr("Nicht erreichbar: ") + ", ".join(dict.fromkeys(off))
+            sync_last_update(s["id"], skip={"t": int(time.time()), "msg": msg})
+            sync_log(s["name"], f"⏭ {tr('ausgelassen')}: {msg}")
+            skipped.append(f"{s['name']} ({msg})")
+        else:
+            sync_start(s, "hand")
+            started.append(s["id"])
+    return jsonify(started=started, skipped=skipped)
+
+
+@app.get("/api/sync/log")
+def sync_log_api():
+    """Protokolldatei aller Syncs: das Ende als JSON oder mit ?dl=1 die ganze Datei zum Herunterladen."""
+    dl, data = request.args.get("dl"), b""
+    with _sync_log_lock:
+        for f in (SYNC_LOG + ".1", SYNC_LOG):
+            try:
+                with open(f, "rb") as fh:
+                    data += fh.read()
+            except FileNotFoundError:
+                pass
+    if dl:
+        return Response(data, mimetype="text/plain; charset=utf-8", headers={"Content-Disposition": "attachment; filename=sync.log"})
+    cut = len(data) > 400000
+    if cut:
+        data = data[data.index(b"\n", len(data) - 400000) + 1:]
+    return jsonify(text=data.decode("utf-8", "replace"), cut=cut)
 
 
 @app.get("/api/sync/<sid>/last")
@@ -6618,6 +7246,733 @@ def browser_download(guid):
         abort(404)
     from flask import send_file
     return send_file(p, mimetype="application/octet-stream", as_attachment=True, download_name=x["name"])
+
+
+# ---------------------------------------------------------------- ReDesk: entfernte Desktops (RDP und VNC) im Browser
+# RDP: Je Verbindung läuft auf diesem Server ein unsichtbarer Bildschirm (Xvnc, nur über einen Unix-Socket erreichbar),
+# darauf xfreerdp oder rdesktop. Der Browser zeigt den Bildschirm mit noVNC in einem Fenster. Ändert sich dessen Größe,
+# ändert noVNC die Größe des Bildschirms, RD_WM zieht das Programmfenster nach und RDP meldet es dem entfernten Rechner.
+# VNC: Der Server meldet sich beim VNC-Rechner an und reicht danach nur noch Daten durch.
+# In beiden Fällen bleibt das Passwort auf dem Server (verschlüsselt in config.json, "redesk"). Ton: PulseAudio je
+# Verbindung, dessen Ausgabe als PCM über einen zweiten WebSocket zum Browser geht.
+RD_KINDS = ("xfreerdp", "rdesktop", "vnc")
+RD_PORT = {"xfreerdp": 3389, "rdesktop": 3389, "vnc": 5900}
+RD_KBD = {  # Tastatur: Layout des X-Servers, Kennung für Windows, Name bei rdesktop
+    "de": ("de", "0x00000407", "de"), "ch": ("ch", "0x00000807", "de-ch"), "us": ("us", "0x00000409", "en-us"),
+    "gb": ("gb", "0x00000809", "en-gb"), "fr": ("fr", "0x0000040C", "fr"), "it": ("it", "0x00000410", "it"),
+    "es": ("es", "0x0000040A", "es"), "pl": ("pl", "0x00000415", "pl"), "dk": ("dk", "0x00000406", "da"),
+    "se": ("se", "0x0000041D", "sv"), "no": ("no", "0x00000414", "no"),
+}
+RD_GRACE = 25           # Sekunden ohne Browser, dann endet die Verbindung (Neuladen, WLAN-Aussetzer)
+RD_MAX = 12             # gleichzeitige Verbindungen
+RD_RATE = 44100
+# Freie Zusatz-Parameter: nur Schalter, die weder Dateien dieses Servers freigeben noch hier Programme starten
+# (z. B. /drive, /action-script, /rdp2tcp oder rdesktop -r disk wären das).
+RD_XF_OK = set("""admin aero app async-channels async-update authentication auto-reconnect auto-reconnect-max-retries
+    bitmap-cache bpp cache cert client-build-number client-hostname clipboard codec-cache compression compression-level
+    credentials-delegation disp dynamic-resolution encryption-methods fonts frame-ack gateway gdi gfx glyph-cache heartbeat jpeg
+    jpeg-quality kbd load-balance-info max-fast-path-size menu-anims mouse-motion multitransport network nsc
+    offscreen-cache old-license orientation pcb persistent-cache prevent-session-lock proxy relax-order-checks
+    restricted-admin rfx rfx-mode scale scale-desktop scale-device sec server-name shell shell-dir smart-sizing
+    sound span spn-class themes timeout tls unmap-buttons video vmconnect wallpaper window-drag""".split())
+RD_RD_OK = {"-0": 0, "-4": 0, "-5": 0, "-b": 0, "-B": 0, "-e": 0, "-E": 0, "-m": 0, "-M": 0, "-N": 0, "-P": 0, "-t": 0, "-z": 0,
+            "-a": 1, "-c": 1, "-k": 1, "-L": 1, "-n": 1, "-s": 1, "-V": 1, "-x": 1}
+# Winziger Fenstermanager: hält alle Fenster auf Bildschirmgröße und meldet "map" (Fenster da) und "size B H".
+RD_WM = r'''
+import ctypes as C
+X = C.CDLL("libX11.so.6"); L = C.c_long; V = C.c_void_p
+X.XOpenDisplay.restype = V; X.XDefaultRootWindow.restype = L
+quiet = C.CFUNCTYPE(C.c_int, V, V)(lambda d, e: 0); X.XSetErrorHandler(quiet)
+d = V(X.XOpenDisplay(None)); root = L(X.XDefaultRootWindow(d)); s = X.XDefaultScreen(d); wins = []
+size = [X.XDisplayWidth(d, s), X.XDisplayHeight(d, s)]
+X.XSelectInput(d, root, L(1 << 20 | 1 << 19 | 1 << 17)); ev = (L * 24)()
+def fit(w): X.XMoveResizeWindow(d, L(w), 0, 0, max(200, size[0] & ~1), max(200, size[1]))
+print("ready", flush=True)
+while True:
+    X.XNextEvent(d, ev); t = ev[0] & 0xffffffff; w = ev[5]
+    if t == 20:
+        fit(w); X.XMapRaised(d, L(w)); X.XSync(d, 0); X.XSetInputFocus(d, L(w), 1, L(0))
+        if w not in wins: wins.append(w)
+        print("map", flush=True)
+    elif t == 23: fit(w)
+    elif t == 22 and w == root.value:
+        i = C.cast(C.byref(ev, 48), C.POINTER(C.c_int))
+        if [i[2], i[3]] != size:
+            size[:] = [i[2], i[3]]
+            for x in wins: fit(x)
+            print("size", *size, flush=True)
+    elif t in (17, 18) and w in wins:
+        wins.remove(w)
+        if wins: X.XSetInputFocus(d, L(wins[-1]), 1, L(0))
+'''
+_rd_sessions = {}
+_rd_lock = threading.Lock()
+
+
+def rd_bin(kind):
+    """Pfad des Programms oder None; xfreerdp erst ab Version 3 (heißt bei Debian xfreerdp3)."""
+    if kind == "xfreerdp":
+        return shutil.which("xfreerdp3")
+    return shutil.which(kind)
+
+
+def rd_avail():
+    x = bool(shutil.which("Xvnc") and shutil.which("setxkbmap"))
+    return {"xfreerdp": x and bool(rd_bin("xfreerdp")), "rdesktop": x and bool(rd_bin("rdesktop")), "vnc": True,
+            "audio": bool(shutil.which("pulseaudio") and shutil.which("parec"))}
+
+
+def rd_find(rid, cfg=None):
+    for r in (cfg or load_cfg()).get("redesk") or []:
+        if r["id"] == rid:
+            return r
+    abort(404, "Verbindung nicht gefunden")
+
+
+def rd_extra(kind, text):
+    """Zusätzliche Parameter zerlegen und prüfen → Liste; ValueError bei nicht erlaubten."""
+    try:
+        args = shlex.split(text)
+    except ValueError:
+        raise ValueError(tr("Zusätzliche Parameter: Anführungszeichen nicht geschlossen"))
+    out, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if kind == "xfreerdp":
+            m = re.fullmatch(r"[/+-]([a-z0-9-]+)(?::(.*))?", a, re.S)
+            if not m or m.group(1) not in RD_XF_OK or re.search(r"secrets-file|persist-file", m.group(2) or ""):
+                raise ValueError(tr("Parameter nicht erlaubt: ") + a)
+        elif kind == "rdesktop":
+            if a not in RD_RD_OK or (RD_RD_OK[a] and i + 1 >= len(args)):
+                raise ValueError(tr("Parameter nicht erlaubt: ") + a)
+            if RD_RD_OK[a]:
+                out.append(a)
+                i += 1
+                a = args[i]
+        else:
+            raise ValueError(tr("Parameter nicht erlaubt: ") + a)
+        out.append(a)
+        i += 1
+    return out
+
+
+def rd_cmd(r, pw, w, h, audio):
+    """Programmaufruf → (Befehl, Eingabe für stdin). Das Passwort steht nie in der Prozessliste."""
+    host = f"[{r['host']}]" if ":" in r["host"] else r["host"]
+    kbd = RD_KBD.get(r.get("kbd"), RD_KBD["de"])
+    extra = rd_extra(r["kind"], r.get("extra") or "")
+    sound = r.get("sound") if r.get("sound") != "local" or audio else "off"
+    if r["kind"] == "xfreerdp":
+        a = [f"/v:{host}:{r['port']}", f"/u:{r.get('user') or ''}", f"/p:{pw}", f"/size:{max(200, w & ~1)}x{max(200, h)}",
+             "/dynamic-resolution", "/cert:" + ("ignore" if r.get("cert") == "ignore" else "tofu"), f"/kbd:layout:{kbd[1]}",
+             ("+" if r.get("clipboard") else "-") + "clipboard", ("+" if r.get("compress") else "-") + "compression",
+             "-toggle-fullscreen", "/log-level:WARN"]
+        if r.get("domain"):
+            a.append(f"/d:{r['domain']}")
+        if r.get("bpp"):
+            a.append(f"/bpp:{r['bpp']}")
+        a.append({"local": "/sound:sys:pulse", "remote": "/audio-mode:1"}.get(sound, "/audio-mode:2"))
+        if r.get("printer"):
+            a.append("/printer")
+        if r.get("rfx"):
+            a.append(f"/rfx-mode:{r['rfx']}")
+        return [rd_bin("xfreerdp"), "/args-from:stdin"], "\n".join(a + extra) + "\n"
+    a = [rd_bin("rdesktop"), "-v", "-k", kbd[2], "-g", f"{max(200, w & ~1)}x{max(200, h)}", "-a", str(r.get("bpp") or 32), "-T", "rdesktop"]
+    if r.get("user"):
+        a += ["-u", r["user"]]
+    if r.get("domain"):
+        a += ["-d", r["domain"]]
+    if pw:
+        a += ["-p", "-"]
+    if r.get("compress"):
+        a.append("-z")
+    a += ["-r", {"local": "sound:local:alsa", "remote": "sound:remote"}.get(sound, "sound:off"),
+          "-r", "clipboard:" + ("CLIPBOARD" if r.get("clipboard") else "off")]
+    return a + extra + [f"{host}:{r['port']}"], (pw + "\n" if pw else "") + "yes\n"      # „yes“: Zertifikat annehmen
+
+
+def rd_reason(kind, log, rc):
+    """Aus der Ausgabe des Programms eine verständliche Meldung machen; '' = normal beendet."""
+    for rx, msg in (
+            (r"LOGON_FAILURE|AUTHENTICATION_FAILED|WRONG_PASSWORD|ACCESS_DENIED|INSUFFICIENT_PRIVILEGES|CredSSP.*fail|authentication failure",
+             "Anmeldung abgelehnt: Benutzer oder Passwort falsch"),
+            (r"ACCOUNT_LOCKED_OUT|ACCOUNT_DISABLED|ACCOUNT_RESTRICTION|ACCOUNT_EXPIRED", "Das Benutzerkonto ist gesperrt oder eingeschränkt"),
+            (r"PASSWORD_EXPIRED|PASSWORD_MUST_CHANGE|PASSWORD_CERTAINLY_EXPIRED", "Das Passwort ist abgelaufen und muss auf dem Rechner geändert werden"),
+            (r"does not match the certificate used for previous",
+             "Das Zertifikat des Rechners hat sich geändert. Ist das in Ordnung (z. B. neu installiert), in den Einstellungen der Verbindung „Zertifikat vergessen“ wählen"),
+            (r"DISCONNECTED_BY_OTHER_?CONNECTION|another user connected|Another user", "Ein anderer Benutzer hat sich angemeldet und diese Verbindung übernommen"),
+            (r"IDLE_TIMEOUT", "Der Rechner hat die Verbindung wegen Untätigkeit beendet"),
+            (r"SECURITY_NEGO_CONNECT_FAILED|protocol security negotiation", "Keine gemeinsame Sicherheitsstufe mit dem Rechner gefunden"),
+            (r"CONNECT_TRANSPORT_FAILED|CONNECT_FAILED|unable to connect|Connection refused|Connection reset", "Die Verbindung zum Rechner ist abgebrochen")):
+        if re.search(rx, log, re.I):
+            return msg
+    if rc in (0, 1, 2, 11, 12) or (kind == "rdesktop" and rc in (62, 81)):       # Abmelden, Trennen am Rechner
+        return ""
+    lines = [re.sub(r"^(\[[^\]]*\]\s*)+(\[[^\]]*\]\s*-?\s*)*", "", x).strip() for x in log.splitlines() if "ERROR" in x or "rror" in x]
+    return tr("Verbindung beendet") + (": " + lines[-1][:300] if lines else f" (Code {rc})")
+
+
+class RdTls:
+    """TLS-Verbindung, auf der ein Thread liest und ein anderer schreibt (OpenSSL erlaubt das nicht gleichzeitig)."""
+    def __init__(self, sock):
+        self.s, self.lock = sock, threading.Lock()
+        sock.setblocking(False)
+
+    def recv(self, n):
+        import select
+        while True:
+            with self.lock:
+                try:
+                    return self.s.recv(n)
+                except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
+                    pass
+            select.select([self.s], [], [], 1)
+
+    def sendall(self, data):
+        import select
+        data = memoryview(data)
+        while data:
+            with self.lock:
+                try:
+                    data = data[self.s.send(data):]
+                    continue
+                except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
+                    pass
+            select.select([], [self.s], [], 1)
+
+    def shutdown(self, how):
+        socket.socket.shutdown(self.s, how)
+
+    def close(self):
+        self.s.close()
+
+
+def rd_read(sock, n):
+    b = b""
+    while len(b) < n:
+        x = sock.recv(n - len(b))
+        if not x:
+            raise OSError(tr("Der Rechner hat die Verbindung geschlossen"))
+        b += x
+    return b
+
+
+def rd_vnc_open(host, port, user, pw):
+    """Mit einem VNC-Server verbinden und anmelden; danach folgt ClientInit. RuntimeError mit Klartext bei Fehlern."""
+    s = socket.create_connection((host, port), timeout=8)
+    try:
+        s.settimeout(15)
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        v = rd_read(s, 12)
+        m = re.fullmatch(rb"RFB (\d{3})\.(\d{3})\n", v)
+        if not m:
+            raise RuntimeError(tr("Das ist kein VNC-Server"))
+        minor = 8 if int(m[2]) >= 8 or int(m[1]) > 3 else 7 if int(m[2]) == 7 else 3
+        s.sendall(b"RFB 003.%03d\n" % minor)
+
+        def reason():
+            n = int.from_bytes(rd_read(s, 4), "big")
+            return rd_read(s, min(n, 2000)).decode("utf-8", "replace")
+
+        if minor == 3:
+            kind = int.from_bytes(rd_read(s, 4), "big")
+            if kind == 0:
+                raise RuntimeError(reason())
+        else:
+            n = rd_read(s, 1)[0]
+            if not n:
+                raise RuntimeError(reason())
+            types = rd_read(s, n)
+            kind = next((k for k in ((2, 19, 1) if pw else (1, 19, 2)) if k in types), None)
+            if kind is None:
+                raise RuntimeError(tr("Anmeldeverfahren des VNC-Servers wird nicht unterstützt") + f" ({', '.join(map(str, types))})")
+            s.sendall(bytes([kind]))
+
+        def des():
+            from cryptography.hazmat.primitives.ciphers import Cipher, modes
+            try:
+                from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
+            except ImportError:
+                from cryptography.hazmat.primitives.ciphers.algorithms import TripleDES
+            key = bytes(int(f"{c:08b}"[::-1], 2) for c in pw.encode("latin-1", "replace")[:8].ljust(8, b"\0"))
+            e = Cipher(TripleDES(key * 3), modes.ECB()).encryptor()
+            s.sendall(e.update(rd_read(s, 16)) + e.finalize())
+
+        tls = False
+        if kind == 19:                      # VeNCrypt: Verschlüsselung und Anmeldung getrennt ausgehandelt
+            rd_read(s, 2)
+            s.sendall(b"\0\2")
+            if rd_read(s, 1) != b"\0":
+                raise RuntimeError(tr("Anmeldeverfahren des VNC-Servers wird nicht unterstützt"))
+            n = rd_read(s, 1)[0]
+            subs = [int.from_bytes(rd_read(s, 4), "big") for _ in range(n)]
+            order = (262, 259, 261, 258, 260, 257, 256) if user else (261, 258, 260, 257, 262, 259, 256)
+            sub = next((k for k in order if k in subs), None)
+            if sub is None:
+                raise RuntimeError(tr("Anmeldeverfahren des VNC-Servers wird nicht unterstützt") + f" (VeNCrypt {subs})")
+            s.sendall(sub.to_bytes(4, "big"))
+            if sub != 256:
+                if rd_read(s, 1) != b"\1":
+                    raise RuntimeError(tr("Der VNC-Server hat die Verschlüsselung abgelehnt"))
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                if sub in (257, 258, 259):
+                    ctx.maximum_version = ssl.TLSVersion.TLSv1_2        # ohne Zertifikat (anonym) gibt es nur bis TLS 1.2
+                    ctx.set_ciphers("ADH:AECDH:@SECLEVEL=0")
+                s = ctx.wrap_socket(s)
+                tls = True
+            if sub in (258, 261):
+                des()
+            elif sub in (256, 259, 262):
+                u, p = user.encode(), pw.encode()
+                s.sendall(len(u).to_bytes(4, "big") + len(p).to_bytes(4, "big") + u + p)
+            kind = 2 if sub not in (257, 260) else 1
+        elif kind == 2:
+            des()
+        if (kind != 1 or minor == 8) and int.from_bytes(rd_read(s, 4), "big"):
+            why = ""
+            if minor == 8:
+                try:
+                    why = reason()
+                except OSError:
+                    pass
+            raise RuntimeError(tr("Anmeldung abgelehnt: Benutzer oder Passwort falsch") + (f" ({why})" if why else ""))
+        s.settimeout(None)
+        return RdTls(s) if tls else s
+    except Exception:
+        s.close()
+        raise
+
+
+class RdSession:
+    """Eine laufende Verbindung mit allen Hilfsprozessen; endet mit dem Programm oder RD_GRACE Sekunden ohne Browser."""
+    def __init__(self, r, pw, w, h):
+        self.sid, self.r, self.pw = secrets.token_hex(12), r, pw
+        self.w, self.h = w, h
+        self.state, self.error, self.log = "start", "", []
+        self.procs, self.client, self.dir = [], None, None
+        self.clients, self.seen = 0, time.time()
+        self.lock = threading.RLock()
+        self.audio = r["kind"] != "vnc" and r.get("sound") == "local" and rd_avail()["audio"]
+        self.resized = 0            # rdesktop: Zeitpunkt der letzten noch nicht übernommenen Größenänderung
+        self.starting = False
+
+    # ---- RDP: Bildschirm, Fenstermanager, Ton und Programm starten
+    def start(self):
+        import tempfile
+        # erst prüfen, ob der Rechner überhaupt antwortet: schnelle, klare Meldung
+        try:
+            socket.create_connection((self.r["host"], self.r["port"]), timeout=6).close()
+        except OSError:
+            raise RuntimeError(tr("Nicht erreichbar: ") + f"{self.r['host']}:{self.r['port']}")
+        if self.r["kind"] != "vnc":
+            self.dir = tempfile.mkdtemp(prefix="sfcrd-")
+            conf = os.path.join(DATA_DIR, "redesk")
+            os.makedirs(conf, mode=0o700, exist_ok=True)
+            self.sock = os.path.join(self.dir, "vnc")
+            rfd, wfd = os.pipe()
+            try:
+                self.procs.append(subprocess.Popen(
+                    ["Xvnc", "-displayfd", str(wfd), "-rfbunixpath", self.sock, "-rfbport", "-1", "-SecurityTypes", "None", "-geometry",
+                     f"{self.w}x{self.h}", "-depth", "24", "-nolisten", "tcp", "-nolisten", "local", "-SendPrimary=0", "-SetPrimary=0", "-br"],
+                    pass_fds=(wfd,), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
+                os.close(wfd)
+                wfd = None
+                import select
+                num = os.read(rfd, 32).decode().strip() if select.select([rfd], [], [], 15)[0] else ""
+            finally:
+                os.close(rfd)
+                if wfd is not None:
+                    os.close(wfd)
+            if not num:
+                raise RuntimeError(tr("Der Bildschirm auf dem Server startet nicht (Xvnc)"))
+            self.env = {**os.environ, "DISPLAY": ":" + num, "HOME": self.dir, "XDG_CONFIG_HOME": conf, "XDG_RUNTIME_DIR": self.dir}
+            self.env.pop("WAYLAND_DISPLAY", None)
+            self.env.pop("CUPS_SERVER", None)
+            if self.r.get("cups"):
+                self.env["CUPS_SERVER"] = self.r["cups"]
+            subprocess.run(["setxkbmap", "-layout", RD_KBD.get(self.r.get("kbd"), RD_KBD["de"])[0]], env=self.env, timeout=10,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            wm = subprocess.Popen([sys.executable, "-I", "-c", RD_WM], env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, start_new_session=True, text=True)
+            self.procs.append(wm)
+            if wm.stdout.readline().strip() != "ready":
+                raise RuntimeError(tr("Der Bildschirm auf dem Server startet nicht (Xvnc)"))
+            threading.Thread(target=self._wm, args=(wm,), daemon=True).start()
+            if self.audio:
+                self._pulse()
+            self._run()
+        else:
+            self.sock0 = rd_vnc_open(self.r["host"], self.r["port"], self.r.get("user") or "", self.pw)
+            self.state = "up"
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def _pulse(self):
+        p = os.path.join(self.dir, "pa.sock")       # nicht „pulse“: so heißt das Laufzeitverzeichnis von PulseAudio
+        self.env.update(PULSE_SERVER="unix:" + p, PULSE_COOKIE=os.path.join(self.dir, "cookie"))
+        with open(os.path.join(self.dir, ".asoundrc"), "w") as f:         # rdesktop kennt nur ALSA → an PulseAudio weiterreichen
+            f.write("pcm.!default { type pulse }\nctl.!default { type pulse }\n")
+        self.procs.append(subprocess.Popen(
+            ["pulseaudio", "-n", "--daemonize=no", "--exit-idle-time=-1", "--use-pid-file=no", "--disable-shm=yes", "--log-target=stderr",
+             "-L", f"module-native-protocol-unix socket={p} auth-anonymous=1",
+             "-L", f"module-null-sink sink_name=out rate={RD_RATE} channels=2 format=s16le"],
+            env={k: v for k, v in self.env.items() if k != "PULSE_SERVER"}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True))
+        for _ in range(60):
+            if os.path.exists(p):
+                return
+            time.sleep(0.05)
+        self.audio = False
+
+    def _run(self):
+        """RDP-Programm starten (bei rdesktop auch erneut nach einer Größenänderung)."""
+        cmd, inp = rd_cmd(self.r, self.pw, self.w, self.h, self.audio)
+        c = subprocess.Popen(cmd, env=self.env, cwd=self.dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             start_new_session=True)
+        self.client = c
+        try:
+            c.stdin.write(inp.encode())
+            c.stdin.close()
+        except OSError:
+            pass
+        threading.Thread(target=self._out, args=(c,), daemon=True).start()
+
+    def _out(self, c):
+        """Ausgabe mitlesen; endet das Programm, endet die Verbindung."""
+        for line in iter(c.stdout.readline, b""):
+            s = line.decode("utf-8", "replace").rstrip()
+            if "Window resize detected" in s:
+                self.resized = 0                                     # rdesktop passt die Größe selbst an
+            self.log = (self.log + [s])[-200:]
+            if "does not match the certificate used for previous" in s:      # xfreerdp würde jetzt auf eine Antwort warten
+                self.stop(rd_reason(self.r["kind"], s, 1))
+        rc = c.wait()
+        if c is self.client and not self.starting:
+            self.stop(rd_reason(self.r["kind"], "\n".join(self.log), rc))
+
+    def _wm(self, wm):
+        for line in wm.stdout:
+            p = line.split()
+            if p[0] == "map" and self.state == "start":
+                self.state = "up"
+            elif p[0] == "size":
+                self.w, self.h = int(p[1]), int(p[2])
+                if self.r["kind"] == "rdesktop":
+                    self.resized = time.time()
+
+    def _watch(self):
+        """Verwaiste Verbindung beenden; rdesktop nach einer Größenänderung neu verbinden, wenn es das nicht selbst tut."""
+        while self.state != "end":
+            time.sleep(0.5)
+            if not self.clients and time.time() - self.seen > RD_GRACE:
+                self.stop()
+            elif self.resized and self.state == "up" and time.time() - self.resized > 1.8:
+                with self.lock:
+                    self.resized, self.starting = 0, True
+                    old = self.client
+                    self._kill(old)
+                    self.log = []
+                    if self.state != "end":
+                        self._run()
+                    self.starting = False
+
+    @staticmethod
+    def _kill(p):
+        if p and p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(2)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+
+    def attach(self):
+        """Verbindung zum Bildschirm öffnen; beide Seiten sind danach bei ClientInit."""
+        if self.r["kind"] == "vnc":
+            with self.lock:
+                s, self.sock0 = self.sock0, None
+            return s or rd_vnc_open(self.r["host"], self.r["port"], self.r.get("user") or "", self.pw)
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(self.sock)
+        rd_read(s, 12)
+        s.sendall(b"RFB 003.008\n")
+        rd_read(s, rd_read(s, 1)[0])
+        s.sendall(b"\1")
+        rd_read(s, 4)
+        return s
+
+    def stop(self, error=""):
+        with self.lock:
+            if self.state == "end":
+                return
+            self.state, self.error, self.ended = "end", tr(error), time.time()
+        self.pw = ""
+        for p in [self.client, *reversed(self.procs)]:
+            self._kill(p)
+        if getattr(self, "sock0", None):
+            self.sock0.close()
+        if self.dir:
+            shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def rd_stop_all():
+    with _rd_lock:
+        ss = list(_rd_sessions.values())
+    ts = [threading.Thread(target=s.stop) for s in ss]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(5)
+
+
+def rd_public(r):
+    return {**{k: v for k, v in r.items() if k != "password"}, "has_password": bool(r.get("password"))}
+
+
+@app.get("/api/redesk")
+def rd_list():
+    """Alle Verbindungen, laufende Sitzungen und was auf dem Server vorhanden ist."""
+    with _rd_lock:
+        run = [s.r["id"] for s in _rd_sessions.values() if s.state != "end"]
+    return jsonify(items=[{**rd_public(r), "running": run.count(r["id"])} for r in load_cfg().get("redesk") or []], avail=rd_avail())
+
+
+@app.post("/api/redesk")
+def rd_save():
+    """Verbindung anlegen oder ändern (id). copy = ID der Vorlage, deren Passwort übernommen wird, wenn keins angegeben ist."""
+    d = body()
+
+    def s(k, n=200):
+        return re.sub(r"[\x00-\x1f\x7f]", "", str(d.get(k) or "")).strip()[:n]
+
+    kind = d.get("kind")
+    if kind not in RD_KINDS:
+        abort(400, "Ungültige Anfrage")
+    host = s("host").strip("[]")
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:%-]*|::[0-9A-Fa-f:.]*", host):
+        abort(400, "Bitte Adresse oder Name des Rechners angeben")
+    try:
+        port = int(d.get("port") or RD_PORT[kind])
+        bpp = int(d.get("bpp") or 0)
+    except (TypeError, ValueError):
+        abort(400, "Ungültiger Port")
+    if not 0 < port < 65536:
+        abort(400, "Ungültiger Port")
+    cups = s("cups")
+    if cups and not re.fullmatch(r"[A-Za-z0-9_\[][A-Za-z0-9_.:\[\]-]*", cups):
+        abort(400, "Ungültige Adresse des Druckservers")
+    r = {"name": s("name", 80) or host, "kind": kind, "host": host, "port": port, "user": s("user"), "max": bool(d.get("max"))}
+    if kind == "vnc":
+        r.update(fit=bool(d.get("fit")), view=bool(d.get("view")), shared=bool(d.get("shared")), clipboard=bool(d.get("clipboard")))
+    else:
+        r.update(domain=s("domain"), bpp=bpp if bpp in (8, 15, 16, 24, 32) else 0, clipboard=bool(d.get("clipboard")), compress=bool(d.get("compress")),
+                 sound=d.get("sound") if d.get("sound") in ("local", "remote") else "off", kbd=d.get("kbd") if d.get("kbd") in RD_KBD else "de",
+                 extra=s("extra", 1000))
+        try:
+            rd_extra(kind, r["extra"])
+        except ValueError as ex:
+            abort(400, str(ex))
+        if r["user"].startswith("-") or r["domain"].startswith("-"):
+            abort(400, "Ungültige Anfrage")
+    if kind == "xfreerdp":
+        r.update(printer=bool(d.get("printer")), cups=cups, rfx=d.get("rfx") if d.get("rfx") in ("video", "image") else "",
+                 cert="ignore" if d.get("cert") == "ignore" else "tofu")
+    with _cfg_lock:
+        cfg = load_cfg()
+        items = cfg.setdefault("redesk", [])
+        old = rd_find(d["id"], cfg) if d.get("id") else None
+        src = old or (rd_find(d["copy"], cfg) if d.get("copy") else None)
+        r["id"] = old["id"] if old else uuid.uuid4().hex[:10]
+        pw = re.sub(r"[\r\n\x00]", "", str(d.get("password") or ""))
+        r["password"] = enc(pw) if pw else "" if d.get("no_password") or not src else src.get("password") or ""
+        if old:
+            items[items.index(old)] = r
+        else:
+            items.append(r)
+        save_cfg(cfg)
+    return jsonify(ok=True, id=r["id"])
+
+
+@app.delete("/api/redesk/<rid>")
+def rd_delete(rid):
+    with _cfg_lock:
+        cfg = load_cfg()
+        rd_find(rid, cfg)
+        cfg["redesk"] = [r for r in cfg["redesk"] if r["id"] != rid]
+        save_cfg(cfg)
+    return jsonify(ok=True)
+
+
+@app.post("/api/redesk/<rid>/forget")
+def rd_forget(rid):
+    """Gemerktes Zertifikat des Rechners löschen (nach Neuinstallation)."""
+    r, n = rd_find(rid), 0
+    for f in glob.glob(os.path.join(DATA_DIR, "redesk", "freerdp", "server", "*")):
+        if os.path.basename(f).lower() == f"{r['host']}_{r['port']}.pem".lower():
+            os.remove(f)
+            n += 1
+    return jsonify(ok=True, n=n)
+
+
+@app.post("/api/redesk/start")
+def rd_start():
+    """Verbindung starten: {id, w, h, password?} → {sid, audio}. Das Bild folgt über /api/term/redesk?sid=…"""
+    d = body()
+    r = rd_find(str(d.get("id") or ""))
+    av = rd_avail()
+    if not av[r["kind"]]:
+        abort(501, tr("Auf dem Server fehlen Programme für diese Verbindung. Nötig (Debian/Ubuntu): ")
+              + "tigervnc-standalone-server x11-xkb-utils " + ("freerdp3-x11" if r["kind"] == "xfreerdp" else "rdesktop"))
+    try:
+        w, h = max(200, min(7680, int(d.get("w") or 1024))), max(200, min(4320, int(d.get("h") or 700)))
+    except (TypeError, ValueError):
+        abort(400, "Ungültige Anfrage")
+    pw = re.sub(r"[\r\n\x00]", "", str(d["password"])) if d.get("password") is not None else dec(r.get("password"))
+    s = RdSession(r, pw, w, h)
+    with _rd_lock:
+        for k in [k for k, x in _rd_sessions.items() if x.state == "end" and time.time() - x.ended > 300]:
+            del _rd_sessions[k]
+        if sum(x.state != "end" for x in _rd_sessions.values()) >= RD_MAX:
+            abort(429, "Zu viele offene Verbindungen – bitte erst eine schließen")
+        _rd_sessions[s.sid] = s
+    try:
+        s.start()
+    except Exception as ex:
+        s.stop(str(ex))
+        with _rd_lock:
+            _rd_sessions.pop(s.sid, None)
+        abort(502, str(ex) if isinstance(ex, (RuntimeError, ValueError)) else tr("Verbindung fehlgeschlagen") + f": {ex}")
+    return jsonify(sid=s.sid, audio=s.audio)
+
+
+def rd_session(sid):
+    s = _rd_sessions.get(sid)
+    if not s:
+        abort(404, "Verbindung nicht gefunden")
+    return s
+
+
+@app.get("/api/redesk/s/<sid>")
+def rd_state(sid):
+    """Zustand für das Fenster: start (verbindet), up (Bild da), end (beendet, ggf. mit Grund)."""
+    s = rd_session(sid)
+    return jsonify(state=s.state, error=s.error)
+
+
+@app.delete("/api/redesk/s/<sid>")
+def rd_end(sid):
+    rd_session(sid).stop()
+    return jsonify(ok=True)
+
+
+@app.route("/api/term/redesk", websocket=True)
+def rd_ws():
+    """Bild und Eingaben: noVNC ↔ Bildschirm (unter /api/term/, weil nginx dort WebSockets durchreicht)."""
+    import simple_websocket
+    ws_origin()
+    s = rd_session(request.args.get("sid", ""))
+    ws = simple_websocket.Server(request.environ, ping_interval=25, max_message_size=16 * 1024 * 1024)
+    with s.lock:
+        s.clients += 1
+    sock, buf = None, b""
+
+    def need(n):
+        nonlocal buf
+        while len(buf) < n:
+            m = ws.receive()
+            buf += m if isinstance(m, bytes) else str(m).encode()
+        out, buf = buf[:n], buf[n:]
+        return out
+
+    def pump():
+        try:
+            while True:
+                b = sock.recv(262144)
+                if not b:
+                    break
+                ws.send(b)
+        except Exception:
+            pass
+        if s.r["kind"] == "vnc":            # Rechner hat aufgelegt (nicht der Browser)
+            time.sleep(0.3)
+            if not gone:
+                s.stop(tr("Der Rechner hat die Verbindung geschlossen"))
+        try:
+            ws.close()
+        except Exception:
+            pass
+
+    gone = False
+    try:
+        if s.state == "end":
+            raise OSError
+        sock = s.attach()
+        # Anmeldung ist erledigt: dem Browser einen Server ohne Passwort zeigen
+        ws.send(b"RFB 003.008\n")
+        need(12)
+        ws.send(b"\1\1")
+        need(1)
+        ws.send(b"\0\0\0\0")
+        threading.Thread(target=pump, daemon=True).start()
+        if buf:
+            sock.sendall(buf)
+        while True:
+            m = ws.receive()
+            sock.sendall(m if isinstance(m, bytes) else str(m).encode())
+    except (simple_websocket.ConnectionClosed, OSError):
+        pass
+    except RuntimeError as ex:
+        s.stop(str(ex))
+    finally:
+        gone = True
+        with s.lock:
+            s.clients -= 1
+            s.seen = time.time()
+        if sock:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            sock.close()
+        try:
+            ws.close()
+        except Exception:
+            pass
+    return Response()
+
+
+@app.route("/api/term/redesk/audio", websocket=True)
+def rd_audio_ws():
+    """Ton der Verbindung als PCM (16 Bit, Stereo, RD_RATE); Stille wird nicht übertragen."""
+    import simple_websocket
+    ws_origin()
+    s = rd_session(request.args.get("sid", ""))
+    ws = simple_websocket.Server(request.environ, ping_interval=25)
+    p = None
+    try:
+        if s.audio and s.state != "end":
+            p = subprocess.Popen(["parec", "-d", "out.monitor", "--format=s16le", f"--rate={RD_RATE}", "--channels=2", "--latency-msec=30"],
+                                 env=s.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+            quiet = 0
+            while True:
+                b = p.stdout.read(RD_RATE // 50 * 4)              # 20 ms
+                if not b:
+                    break
+                quiet = quiet + 1 if b.count(0) == len(b) else 0
+                if quiet < 10:
+                    ws.send(b)
+                elif not ws.connected:
+                    break
+    except (simple_websocket.ConnectionClosed, OSError):
+        pass
+    finally:
+        RdSession._kill(p)
+        try:
+            ws.close()
+        except Exception:
+            pass
+    return Response()
 
 
 # --- Statische Dateien (nur für Betrieb ohne nginx)

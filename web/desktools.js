@@ -36,7 +36,7 @@ const DX = (() => {
     term: ['utilities-terminal'], edit: ['accessories-text-editor'], note: ['xfce4-notes-plugin', 'x-office-document', 'text-x-generic'], calc: ['accessories-calculator'],
     clipboard: ['xfce4-clipman-plugin', 'edit-paste'], key: ['dialog-password', 'preferences-system-privacy', 'system-lock-screen'], info: ['utilities-system-monitor', 'dialog-information'],
     net: ['network-workgroup', 'preferences-system-network'], pie: ['baobab', 'drive-harddisk'], install: ['system-software-install'], lock: ['package-x-generic'], remote: ['folder-remote', 'network-server'],
-    server: ['network-server'], star: ['user-bookmarks', 'folder'], more: ['preferences-system'], help: ['system-help', 'help-browser'], power: ['system-shutdown'], camera: ['applets-screenshooter', 'org.xfce.screenshooter', 'camera-photo'],
+    server: ['network-server'], screen: ['preferences-desktop-remote-desktop', 'org.remmina.Remmina', 'krdc', 'network-server'], star: ['user-bookmarks', 'folder'], more: ['preferences-system'], help: ['system-help', 'help-browser'], power: ['system-shutdown'], camera: ['applets-screenshooter', 'org.xfce.screenshooter', 'camera-photo'],
     palette: ['preferences-desktop-theme', 'preferences-desktop'], slides: ['image-x-generic'], music: ['audio-x-generic'], grid: ['xfdesktop-menu', 'start-here'], play: ['multimedia-video-player', 'video-x-generic'],
   };
   const img = (u) => `<img src="${u}" alt="" draggable="false">`;

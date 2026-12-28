@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SSH File Copy – Copyright (C) 2026 kamm3330 and contributors (siehe LICENSE)
 # SSH File Copy – Web-Dateimanager für mehrere Linux-PCs (SFTP + Terminal)
+# ReDesk braucht Xvnc, FreeRDP, rdesktop und PulseAudio; die 3D-Treiber (LLVM/Mesa, 200 MB) braucht dabei niemand
 FROM debian:trixie-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       python3 python3-flask python3-paramiko python3-simple-websocket openssh-client gpg gpg-agent tzdata \
       hunspell hunspell-de-de hunspell-en-us \
+      tigervnc-standalone-server x11-xkb-utils freerdp3-x11 rdesktop pulseaudio pulseaudio-utils libasound2-plugins \
+ && find /usr/lib \( -name 'libLLVM*' -o -name 'libgallium*' \) -delete \
+ && find /usr/share/iso-codes /usr/share/xml/iso-codes -type f -delete \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin sfc \
  && install -d -o sfc -g sfc -m 0700 /data

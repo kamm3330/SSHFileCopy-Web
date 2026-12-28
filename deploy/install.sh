@@ -6,6 +6,8 @@ set -e
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 
 apt-get install -y nginx python3 python3-flask python3-paramiko python3-simple-websocket openssh-client hunspell hunspell-de-de hunspell-en-us ffmpeg chromium >/dev/null
+# ReDesk (RDP/VNC im Browser); FreeRDP 3 gibt es erst ab Debian 13, deshalb darf das fehlschlagen
+apt-get install -y --no-install-recommends tigervnc-standalone-server x11-xkb-utils freerdp3-x11 rdesktop pulseaudio pulseaudio-utils libasound2-plugins >/dev/null || echo "Hinweis: Programme für ReDesk (RDP) fehlen"
 
 install -d /usr/share/sshfilecopy /usr/lib/sshfilecopy
 rm -rf /usr/share/sshfilecopy/www.new

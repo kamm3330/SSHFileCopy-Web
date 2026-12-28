@@ -9,31 +9,31 @@
 'use strict';
 const SYNC_ARROW = { both: '⇄', ab: '→', ba: '←' };
 const syncWhen = (x) => (x ? new Date(x * 1000).toLocaleString(LOC, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
-const syncHostName = (id) => hostById(id)?.name || t('(entfernt)');
+const syncHostName = (id) => (isRc(id) ? '☁ ' + id.slice(3) : hostById(id)?.name || t('(entfernt)'));
 const syncPath = (x) => `${syncHostName(x.host)}: ${x.path}`;
 
 // Fenster mit allen Syncs.
 function syncWin() {
   const open = $('.fw-sync');
   if (open) { if (open.hidden) miniRestore(open); winRaise(open); return; }
-  let D = null, timer = 0, ask = '', sig = '';
+  let D = null, timer = 0, ask = [], asking = false, sig = '', seq = 0;
   const { el } = floatWin({
     title: 'SYNC', icon: 'refresh', cls: 'fw-info fw-sync', w: 1120,
-    body: `<div class="fw-row sy-top"><button class="btn primary sy-add">＋ ${t('SYNC hinzufügen')}</button>
+    body: `<div class="fw-row sy-top"><button class="btn primary sy-add">＋ ${t('SYNC hinzufügen')}</button><button class="btn primary sy-all" title="${t('Alle Synchronisierungen der Liste nacheinander ausführen')}" disabled>${t('Alles Sync')}</button><button class="btn sy-logall" title="${t('Protokoll aller Syncs ansehen')}">Log</button>
         <span class="sy-bak"></span><button class="btn sy-bakset">${t('BACKUP-Ordner …')}</button></div>
       <div class="si-body sy-list"></div>
-      <div class="fw-msg sy-foot">${t('Crontab: Minute Stunde Tag Monat Wochentag – z. B. „0 2 * * *“ = täglich 2:00 Uhr, leer = nur von Hand.')}</div>`,
+      <div class="fw-msg sy-foot">${t('Crontab: Minute Stunde Tag Monat Wochentag – z. B. „0 2 * * *“ = täglich 2:00 Uhr, leer = nur von Hand.')}<br>${t('Es läuft immer nur ein Sync. Der nächste beginnt erst, wenn der vorherige fertig ist – bei „Alles Sync“ und gleicher Uhrzeit von oben nach unten (▲ ▼).')}</div>`,
     onClose: () => { clearTimeout(timer); },
   });
   const list = $('.sy-list', el);
   const dot = (id) => {
-    const up = (S.reach || {})[id];
+    const up = (S.reach || {})[isRc(id) ? RC.host : id];          // Speicher: ist der rclone-Rechner da?
     return `<i class="sy-dot ${up === undefined ? '' : up ? 'on' : 'off'}" title="${up === undefined ? '' : up ? t('erreichbar') : t('nicht erreichbar')}"></i>`;
   };
   const cell = (x) => `<span class="sy-f" title="${esc(syncPath(x))}">${dot(x.host)}<b>${esc(syncHostName(x.host))}</b> ${esc(basename(x.path) || '/')}</span>`;
   const trig = { cron: t('Zeitplan'), start: t('nach Einschalten'), hand: t('von Hand') };
   function state(s) {
-    if (s.job) return `<span class="sy-run"><span class="spin-dot"></span> ${t('läuft …')}</span>`;
+    if (s.job) return `<span class="sy-run"><span class="spin-dot"></span> ${s.wait ? t('wartet …') : t('läuft …')}</span>`;
     const l = s.last, k = s.skip;
     let h = '';
     if (s.pending) h = `<button class="btn sy-ask">${t('Plan ansehen und bestätigen')}</button>`;
@@ -47,9 +47,10 @@ function syncWin() {
     const s1 = JSON.stringify([D.syncs, D.backup, S.reach, S.hosts.map((h) => h.name)]);
     if (s1 === sig) return;
     sig = s1;
+    $('.sy-all', el).disabled = !D.syncs.some((s) => !s.job);
     $('.sy-bak', el).innerHTML = D.backup ? `BACKUP: ${dot(D.backup.host)}<b>${esc(syncHostName(D.backup.host))}</b> ${esc(D.backup.path)}` : `<span class="sy-bad">${t('Noch kein BACKUP-Ordner festgelegt')}</span>`;
-    list.innerHTML = D.syncs.length ? `<table class="si-tab"><tr><th></th><th>${t('Name')}</th><th>${t('Ordner')}</th><th>Crontab</th><th>${t('Nach Einschalten')}</th><th>${t('Letzter Lauf')}</th><th></th></tr>${D.syncs.map((s) => `
-      <tr data-id="${s.id}"><td>${s.job ? `<button class="btn danger sy-stop">${t('Abbrechen')}</button>` : `<button class="btn primary sy-go">Start-Sync</button>`}</td>
+    list.innerHTML = D.syncs.length ? `<table class="si-tab"><tr><th></th><th></th><th>${t('Name')}</th><th>${t('Ordner')}</th><th>Crontab</th><th>${t('Nach Einschalten')}</th><th>${t('Letzter Lauf')}</th><th></th></tr>${D.syncs.map((s, i) => `
+      <tr data-id="${s.id}"><td class="sy-ord"><button class="sy-up" title="${t('Nach oben – läuft früher')}" ${i ? '' : 'disabled'}>▲</button><b>${i + 1}</b><button class="sy-dn" title="${t('Nach unten – läuft später')}" ${i < D.syncs.length - 1 ? '' : 'disabled'}>▼</button></td><td>${s.job ? `<button class="btn danger sy-stop">${t('Abbrechen')}</button>` : `<button class="btn primary sy-go">Start-Sync</button>`}</td>
         <td><b>${esc(s.name)}</b></td>
         <td>${cell(s.a)}<span class="sy-ar">${SYNC_ARROW[s.dir]}</span>${cell(s.b)}</td>
         <td><input class="sy-cron" value="${esc(s.cron || '')}" placeholder="–" spellcheck="false" title="${t('Minute Stunde Tag Monat Wochentag – Enter speichert')}"><small>${s.next ? t('nächster') + ': ' + syncWhen(s.next) : ''}</small></td>
@@ -60,6 +61,8 @@ function syncWin() {
     list.querySelectorAll('tr[data-id]').forEach((tr) => {
       const s = D.syncs.find((x) => x.id === tr.dataset.id);
       const on = (q, f) => { const b = $(q, tr); if (b) b.onclick = f; };
+      on('.sy-up', () => move(s, true));
+      on('.sy-dn', () => move(s, false));
       on('.sy-go', () => run(s));
       on('.sy-stop', () => api(`jobs/${s.job}/cancel`, { json: {} }).catch((e) => toast(e.message, 'err')));
       on('.sy-ask', () => plan(s));
@@ -82,6 +85,10 @@ function syncWin() {
     const used = new Set(D.syncs.map((x) => x.name.toLowerCase())), base = n.replace(/ \((Kopie|Copy)( \d+)?\)$/i, '').slice(0, 66);
     for (let i = 1; ; i++) { const c = `${base} (${t('Kopie')}${i > 1 ? ' ' + i : ''})`; if (!used.has(c.toLowerCase())) return c; }
   }
+  async function move(s, up) {
+    try { await api('sync/order', { json: { id: s.id, up } }); } catch (e) { toast(e.message, 'err'); }
+    load();
+  }
   async function save(s, ch) {
     try { await api('sync', { json: { ...s, ...ch } }); } catch (e) { toast(e.message, 'err'); }
     sig = '';
@@ -89,10 +96,10 @@ function syncWin() {
   }
   async function run(s, confirm) {
     try {
-      ask = s.id;                               // braucht der Lauf eine Bestätigung, Plan gleich zeigen
       await api(`sync/${s.id}/run`, { json: { confirm } });
+      ask.push(s.id);                             // braucht der Lauf eine Bestätigung, Plan gleich zeigen
       pollJobs();
-    } catch (e) { ask = ''; toast(e.message, 'err'); await pingHosts(); }
+    } catch (e) { toast(e.message, 'err'); await pingHosts(); }
     load();
   }
   async function plan(s) {
@@ -102,13 +109,17 @@ function syncWin() {
   async function load() {
     clearTimeout(timer);
     if (!el.isConnected) return;
+    const my = ++seq;
     try {
-      D = await api('sync');
+      const d = await api('sync');
+      if (my !== seq) return;                    // eine neuere Abfrage läuft schon
+      D = d;
       draw();
-      const a = ask && D.syncs.find((x) => x.id === ask);
-      if (ask && (!a || !a.job)) {
-        ask = '';
-        if (a && a.pending) plan(a);
+      while (ask.length && !asking) {             // Pläne, die eine Bestätigung brauchen, einzeln nacheinander zeigen
+        const i = ask.findIndex((id) => !D.syncs.find((x) => x.id === id)?.job);
+        if (i < 0) break;
+        const [id] = ask.splice(i, 1), a = D.syncs.find((x) => x.id === id);
+        if (a && a.pending) { asking = true; plan(a).finally(() => { asking = false; load(); }); }
       }
     } catch (e) { if (!D) list.innerHTML = `<div class="fw-msg err">${esc(e.message)}</div>`; }
     clearTimeout(timer);
@@ -120,15 +131,33 @@ function syncWin() {
     if (await syncDialog(null)) load();
     else load();
   };
+  $('.sy-all', el).onclick = async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      const r = await api('sync/all', { json: {} });
+      ask = [...new Set([...ask, ...r.started])];
+      if (r.skipped.length) toast(`${t('ausgelassen')}: ${r.skipped.join(', ')}`, 'err');
+      pollJobs();
+    } catch (x) { toast(x.message, 'err'); }
+    sig = '';
+    load();
+  };
+  $('.sy-logall', el).onclick = syncLogAll;
   $('.sy-bakset', el).onclick = async () => { if (await syncBackupDialog(D && D.backup)) load(); };
   pingHosts();
   load();
 }
 
+// rclone-Speicher für die Rechnerauswahl; ein gewählter bleibt auch wählbar, wenn die Liste gerade fehlt.
+function syncRcOpts(val) {
+  const l = (S.rcHosts || []).map((h) => [h.id, h.type]);
+  if (val && isRc(val.host) && !l.some((x) => x[0] === val.host)) l.push([val.host, '?']);
+  return l.length ? `<optgroup label="${t('rclone-Speicher')}">${l.map(([id, type]) => `<option value="${esc(id)}" ${val && id === val.host ? 'selected' : ''}>☁ ${esc(id.slice(3))}  (${esc(type)})</option>`).join('')}</optgroup>` : '';
+}
 // Felder „Rechner + Ordner“ mit Ordnerliste; k = Kennung der Seite.
 function syncPickHtml(k, label, val) {
   return `<div class="sy-pick" data-k="${k}"><div class="flabel"><b>${label}</b></div>
-    <div class="field"><select class="sp-host">${S.hosts.map((h) => `<option value="${esc(h.id)}" ${val && h.id === val.host ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('')}</select></div>
+    <div class="field"><select class="sp-host">${S.hosts.map((h) => `<option value="${esc(h.id)}" ${val && h.id === val.host ? 'selected' : ''}>${esc(h.name)}  (${esc(h.user)}@${esc(h.host)})</option>`).join('')}${syncRcOpts(val)}</select></div>
     <div class="field"><input class="sp-dir" spellcheck="false" value="${esc((val && val.path) || '')}" placeholder="${t('Ordner')}"></div>
     <div class="picker sp-list"></div>
     <div class="sy-pf"><button class="btn sp-new" type="button">＋ ${t('Neuer Ordner')}</button><span class="fw-msg sp-msg"></span></div></div>`;
@@ -193,7 +222,7 @@ async function syncBackupDialog(cur, first) {
 // Sync anlegen (s = null) oder bearbeiten; mit copy (Name der Kopie) wird aus s ein neuer Auftrag, s bleibt unverändert.
 async function syncDialog(s, copy) {
   const pn = AP(), o = otherPane();
-  const def = (p) => (p && p.host && !isRc(p.host) ? { host: p.host, path: p.path } : null);
+  const def = (p) => (p && p.host ? { host: p.host, path: p.path } : null);
   const va = s ? s.a : def(pn), vb = s ? s.b : def(o) || (S.hosts[1] ? { host: S.hosts[1].id, path: '' } : null);
   const dir = s ? s.dir : 'both';
   let A, B;
@@ -218,7 +247,7 @@ async function syncDialog(s, copy) {
       const a = A.get(), b = B.get();
       const [ra, rb] = await Promise.all([same(a, s && s.a) ? a : A.check(), same(b, s && s.b) ? b : B.check()]);
       if (!ra || !rb) return false;
-      if (ra.clock !== undefined && rb.clock !== undefined && Math.abs(ra.clock - rb.clock) > 120) toast(t('Achtung: Die Uhren der beiden Rechner gehen auseinander – „neuer“ kann falsch sein'), 'err');
+      if (ra.clock != null && rb.clock != null && Math.abs(ra.clock - rb.clock) > 120) toast(t('Achtung: Die Uhren der beiden Rechner gehen auseinander – „neuer“ kann falsch sein'), 'err');
       try {
         await api('sync', { json: { id: s && !copy ? s.id : undefined, name: $('.sy-n', m).value, a: { host: ra.host, path: ra.path }, b: { host: rb.host, path: rb.path }, dir: $('input[name=sydir]:checked', m).value, del: $('.sy-d', m).checked, cron: $('.sy-c', m).value, onstart: $('.sy-o', m).checked, delay: $('.sy-s', m).value } });
         close(true);
@@ -264,6 +293,37 @@ async function syncPlan(s) {
       ${p.acts.length ? `<pre class="in-pre sy-pre">${esc(p.acts.join('\n'))}${p.more ? '\n' + esc(t('… und {n} weitere', { n: p.more })) : ''}</pre>` : ''}`,
     buttons: [{ label: t('Abbrechen'), value: null }, { label: p.danger ? t('JA, ausführen') : t('In Ordnung – ausführen'), cls: p.danger ? 'primary danger' : 'primary', value: p.token }],
   });
+}
+
+// Protokolldatei aller Syncs; das Neueste steht unten, das Fenster aktualisiert sich selbst.
+function syncLogAll() {
+  const open = $('.fw-synclog');
+  if (open) { if (open.hidden) miniRestore(open); winRaise(open); return; }
+  let timer = 0, old = null;
+  const { el } = floatWin({
+    title: t('SYNC-Log'), icon: 'info', cls: 'fw-out fw-synclog', w: 980,
+    body: `<div class="fw-row"><button class="btn sl-dl">${t('Herunterladen')}</button><label class="chk"><input type="checkbox" class="sl-err"> ${t('nur Fehler und Hinweise')}</label><span class="fw-msg sl-msg"></span></div><pre class="so-pre"></pre>`,
+    onClose: () => clearTimeout(timer),
+  });
+  const pre = $('.so-pre', el), err = $('.sl-err', el), msg = $('.sl-msg', el);
+  const draw = () => {
+    const end = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+    const x = err.checked ? old.split('\n').filter((l) => /\] (✗|⚠|⏭)/.test(l)).join('\n') : old;
+    pre.textContent = x || t('Noch keine Einträge');
+    if (end) pre.scrollTop = pre.scrollHeight;
+  };
+  const load = async () => {
+    clearTimeout(timer);
+    try {
+      const d = await api('sync/log');
+      msg.textContent = d.cut ? t('Gekürzt – alles über „Herunterladen“') : '';
+      if (d.text !== old && (old === null || getSelection().isCollapsed)) { old = d.text; draw(); }
+    } catch (e) { msg.textContent = e.message; }
+    if (el.isConnected) timer = setTimeout(load, 3000);
+  };
+  $('.sl-dl', el).onclick = () => { const a = document.createElement('a'); a.href = 'api/sync/log?dl=1'; a.download = 'sync.log'; a.click(); };
+  err.onchange = () => { if (old !== null) { draw(); pre.scrollTop = pre.scrollHeight; } };
+  load();
 }
 
 // Protokoll des letzten Laufs.

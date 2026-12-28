@@ -42,6 +42,7 @@ const DT = (() => {
     ['net', t('Netzwerk'), () => netWin()],
     ['pie', t('Belegung'), () => duWin()],
     ['refresh', 'SYNC', () => syncWin()],
+    ['screen', 'ReDesk', () => redeskWin()],
     ['install', t('Install-Skripte'), () => installWin()],
     ['lock', 'Drop Save', () => $('#dropSave').click()],
     ['camera', t('Bildschirmfoto'), () => DX.shot()],
@@ -708,5 +709,5 @@ const DT = (() => {
   // Beim Laden sofort den Hintergrund zeigen, damit die klassische Ansicht nicht kurz aufblitzt
   if (startDesk()) { document.body.appendChild(el('<div id="desk"></div>')); document.body.classList.add('desk-on'); DX.applyStyle(); wall(); }
 
-  return { enter, leave, refresh, paneSync, otherPane, host, front, scaled, panelH, dragMove, dragEnd, termWin, termLink, termTitles, fitTerms, newTerm, filesWin, place, setWall, wallWin, redraw, wsCount, activeWin };
+  return { enter, leave, refresh, paneSync, otherPane, host, front, scaled, panelH, dragMove, dragEnd, termWin, termLink, termTitles, fitTerms, newTerm, filesWin, place, setWall, wallWin, redraw, wsCount, activeWin, decorate };
 })();

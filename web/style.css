@@ -1122,6 +1122,11 @@ body.area-front #areaRoot { z-index: 63; }
 .fw-sync .sy-cron { width: calc(118 * var(--u)); font-family: var(--mono); display: block; }
 .sy-on input { vertical-align: middle; }
 .sy-act { text-align: right; }
+.fw-sync .sy-ord { white-space: nowrap; padding-right: calc(8 * var(--u)); }
+.sy-ord b { display: inline-block; min-width: calc(20 * var(--u)); text-align: center; }
+.sy-ord button { background: none; border: 0; color: inherit; cursor: pointer; font-size: calc(14 * var(--u)); padding: calc(5 * var(--u)) calc(3 * var(--u)); }
+.sy-ord button:hover:not(:disabled) { color: #6ea8ff; }
+.sy-ord button:disabled { opacity: .25; cursor: default; }
 .sy-act .fw-ib { display: inline-grid; }
 .sy-bad { color: #ff6b7a; }
 .sy-skip { color: #ffb74d; font-size: calc(12 * var(--u)); }
@@ -1136,3 +1141,22 @@ body.area-front #areaRoot { z-index: 63; }
 .sy-pre { max-height: 34vh; overflow: auto; }
 .sy-warn { color: #ffb74d; max-height: 16vh; }
 @media (max-width: 760px) { .sy-two { grid-template-columns: 1fr; } }
+
+/* ---- ReDesk */
+.fw-redesk { height: min(calc(420 * var(--u)), 88vh); }
+.fw-redesk .si-tab td { vertical-align: middle; padding-top: calc(7 * var(--u)); padding-bottom: calc(7 * var(--u)); }
+.fw-redesk .si-tab tr[data-id]:hover td { background: #262b33; }
+.fw-redesk .btn { white-space: nowrap; }
+.modal.rd-dlg { width: min(calc(820 * var(--u)), 96vw); }
+.rd-dlg .field { min-width: 0; }
+.rd-dlg [hidden] { display: none !important; }
+.rd-chk { display: flex; flex-wrap: wrap; column-gap: calc(22 * var(--u)); }
+.rd-chk label.chk { margin: calc(4 * var(--u)) 0; }
+.fw-rd .fw-body { padding: 0; gap: 0; overflow: hidden; position: relative; background: #101215; }
+.fw-rd { min-width: calc(340 * var(--u)); min-height: calc(220 * var(--u)); resize: none; }
+.fw-rd > .rz { display: block; }
+.fw-rd.fs-on > .rz { display: none; }
+.rd-screen { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+.rd-tools { display: flex; gap: calc(2 * var(--u)); }
+.rd-tools [hidden], .rd-over[hidden] { display: none; }
+.rd-over { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: calc(20 * var(--u)); background: #101215; color: #e6e8eb; font-size: calc(15 * var(--u)); }
