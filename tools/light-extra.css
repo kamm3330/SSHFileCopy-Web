@@ -81,6 +81,7 @@ html[data-theme=light] .rc-reload:hover { background: #d7e6fd; }
 html[data-theme=light] .pane-host.rc { color: #1d5bbf; }
 html[data-theme=light] .side-item .dot.term-hidden { background: #2f6fd6; box-shadow: 0 0 5px #2f6fd688; }
 
+html[data-theme=light] .dset-head button svg { fill: #2e9e48; }
 /* Name oben links: im dunklen Design gelb, im hellen schwarz */
 html[data-theme=light] #brandName { color: #000000; }
 /* Favoriten-Leiste: hellgelb abgesetzt */

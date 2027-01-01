@@ -19,7 +19,8 @@
   try {
     var p = JSON.parse(localStorage.getItem('sfc.theme')) || 'dark';
     if (p === 'auto') p = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-    document.documentElement.dataset.theme = p;
+    /* Farbstil des Desktops in der klassischen Ansicht: dessen Grunddesign (DX.applyStyle) geht vor */
+    document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('sfc.styleBase')) || p;
   } catch (e) { /* localStorage gesperrt – dunkel bleibt */ }
 </script>
 </head>
@@ -29,6 +30,7 @@
   <div class="brand"><a id="brandName" href="./" target="_blank" rel="noopener">SSH File Copy</a><span id="clockTime">--:--:--</span></div>
   <nav id="minibar" hidden></nav>
   <nav id="hostlist"></nav>
+  <div id="deskset"></div>
   <nav id="linklist"></nav>
   <div class="side-bottom">
     <button id="btnConfig" class="side-item">Config</button>
@@ -39,7 +41,13 @@
 <header id="toolbar">
   <div id="tbActions"></div>
 </header>
-<button id="tbGrip" class="colgrip" type="button"></button>
+<!-- Streifen rechts daneben: oben je ein Knopf für die drei Leisten (Proxmox, rclone, Favoriten), darunter der für die Werkzeugleiste -->
+<div id="gripcol">
+  <button id="pbGrip" class="colgrip bargrip" type="button"></button>
+  <button id="rbGrip" class="colgrip bargrip" type="button"></button>
+  <button id="fbGrip" class="colgrip bargrip" type="button"></button>
+  <button id="tbGrip" class="colgrip" type="button"></button>
+</div>
 
 <main id="main">
   <div id="pvebar"><button id="dropSave" title="Drop Save">Drop Save</button><div id="pveInner"></div></div>
@@ -85,5 +93,8 @@
 <script src="deskapps.js"></script>
 <script src="desktop.js"></script>
 <script src="redesk.js"></script>
+<script src="docker.js"></script>
+<script src="haos.js"></script>
+<script src="word.js"></script>
 </body>
 </html>

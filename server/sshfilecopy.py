@@ -29,7 +29,9 @@ Aufbau dieser Datei (von oben nach unten):
    11. Export / Import       komplette Konfiguration als verschlüsselte Datei
    12. SYNC                  Ordner zweier Rechner abgleichen, Crontab, nach dem Einschalten
    13. ReDesk                RDP (xfreerdp, rdesktop) und VNC im Browserfenster
-   14. Start                 Entwicklungsserver von Werkzeug (threaded)
+   14. Docker                Container verwalten, Images laden, Container klonen und aktualisieren
+   15. HAOS                  Geräte in Home Assistant schalten
+   16. Start                 Entwicklungsserver von Werkzeug (threaded)
 
 Umgebungsvariablen:
     SFC_DATA    Datenordner (config.json, Schlüssel)      Standard /var/lib/sshfilecopy
@@ -42,10 +44,13 @@ fremde Webseiten können sie nicht setzen). Ist ein Zugangspasswort gesetzt, bra
 /api/-Anfrage außer /api/auth/* eine angemeldete Sitzung.
 """
 import base64
+import concurrent.futures
+import calendar
 import glob
 import hashlib
 import hmac
 import html
+import http.client
 import json
 import os
 import posixpath
@@ -64,6 +69,7 @@ import uuid
 import paramiko
 from flask import Flask, Response, abort, jsonify, request, session, stream_with_context
 
+APP_VERSION = "1.19"           # wie in CHANGELOG.md
 DATA_DIR = os.environ.get("SFC_DATA", "/var/lib/sshfilecopy")
 WEB_DIR = os.environ.get("SFC_WEB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
 LISTEN = os.environ.get("SFC_LISTEN", "0.0.0.0")
@@ -248,6 +254,30 @@ def migrate_secrets():
 
 # ---------------------------------------------------------------- Sprache (Meldungen des Servers)
 EN = {
+    "Fenstergröße: Breite und Höhe zwischen 200 und 8192 Pixel angeben oder beide leer lassen": "Window size: enter width and height between 200 and 8192 pixels or leave both empty",
+    "Auf diesem Rechner ist Docker nicht installiert": "Docker is not installed on this host",
+    "Der Benutzer darf Docker nicht benutzen. Auf dem Rechner als root: usermod -aG docker <Benutzer>, danach neu verbinden": "The user is not allowed to use Docker. On the host as root: usermod -aG docker <user>, then reconnect",
+    "wird von einem Container benutzt": "is used by a container",
+    "Das ist kein lesbares Docker-Image: ": "This is not a readable Docker image: ",
+    "Ungültiger Name des Images": "Invalid image name",
+    "Image laden": "Load image",
+    "Dieses Image gibt es auf dem Rechner nicht": "This image does not exist on the host",
+    "Dieser Container löscht sich beim Stoppen selbst (--rm) und lässt sich deshalb nicht aktualisieren": "This container deletes itself when stopped (--rm) and therefore cannot be updated",
+    "Ausgabe des neuen Containers:": "Output of the new container:",
+    "Alter Container wird gestoppt …": "Stopping the old container …",
+    "Neuer Container startet …": "Starting the new container …",
+    "Das hat nicht geklappt – der alte Container wird wiederhergestellt.": "That did not work – restoring the old container.",
+    "Der neue Container läuft nicht stabil – der alte wird wiederhergestellt.": "The new container does not keep running – restoring the old one.",
+    "Alter Container gelöscht.": "Old container deleted.",
+    "Alter Container bleibt gestoppt erhalten:": "The old container is kept, stopped:",
+    "Volume konnte nicht kopiert werden: ": "Could not copy the volume: ",
+    "Einen Container mit diesem Namen gibt es schon": "A container with this name already exists",
+    "Bitte die Adresse von Home Assistant angeben, z. B. http://192.168.0.20:8123": "Please enter the address of Home Assistant, e.g. http://192.168.0.20:8123",
+    "Home Assistant lehnt das Token ab": "Home Assistant rejects the token",
+    "Unter dieser Adresse antwortet kein Home Assistant": "No Home Assistant answers at this address",
+    "Home Assistant ist noch nicht eingerichtet": "Home Assistant is not set up yet",
+    "Neue Adresse: bitte auch das Token neu eingeben": "New address: please enter the token again as well",
+    "Bitte das Token eingeben": "Please enter the token",
     "Verbindung nicht gefunden": "Connection not found",
     "Zusätzliche Parameter: Anführungszeichen nicht geschlossen": "Additional parameters: unclosed quote",
     "Anmeldung abgelehnt: Benutzer oder Passwort falsch": "Login rejected: wrong user or password",
@@ -446,6 +476,7 @@ EN = {
     "Drucker": "Printer",
 }
 EN_PREFIX = [
+    ("Docker antwortet nicht: ", "Docker does not respond: "), ("Home Assistant nicht erreichbar: ", "Home Assistant not reachable: "),
     ("Nicht gefunden: ", "Not found: "), ("Verbindungsfehler: ", "Connection error: "),
     ("SFTP-Fehler: ", "SFTP error: "), ("Feld '", "Field '"),
     ("Auf dem Rechner fehlt ", "Missing on the host: "),
@@ -1982,6 +2013,10 @@ def favorites_set():
     favs = []
     for f in body().get("favorites", []):
         name = " ".join(str(f.get("name", "")).split())[:60]
+        if f.get("type") in ("redesk", "sync"):          # Verweis auf eine ReDesk-Verbindung oder einen Sync
+            if name and re.fullmatch(r"[0-9a-f]{6,32}", str(f.get("ref") or "")):
+                favs.append({"name": name, "type": f["type"], "ref": f["ref"]})
+            continue
         host, path = str(f.get("host", "")).strip(), str(f.get("path", "")).strip()
         if not name or not host or not path:
             continue
@@ -1990,6 +2025,11 @@ def favorites_set():
     cfg["favorites"] = favs
     save_cfg(cfg)
     return jsonify(favorites=favs)
+
+
+def fav_drop(cfg, kind, ref):
+    """Favorit einer gelöschten ReDesk-Verbindung oder eines gelöschten Syncs mit entfernen."""
+    cfg["favorites"] = [f for f in cfg.get("favorites", []) if not (f.get("type") == kind and f.get("ref") == ref)]
 
 
 # --- Alias: werden beim Öffnen eines SSH-Terminals nur für diese Sitzung gesetzt
@@ -4445,8 +4485,13 @@ def term():
     rows = int(request.args.get("rows", 30))
     path = request.args.get("path", "")
     run = request.args.get("run", "")
+    box = request.args.get("docker", "")
     q = shlex.quote
-    if run:
+    if box:
+        # Shell in einem Docker-Container: bash, wenn vorhanden, sonst sh
+        cmd = (f"{DK_PATH}exec {dk_cmd(hid)} exec -it -e TERM=xterm-256color {dk_id({'id': box})} "
+               "sh -c 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'")
+    elif run:
         # Skript aus dem Editor starten (im Ordner der Datei), nur bekannte Interpreter
         interp = RUNNERS.get(request.args.get("lang", ""))
         if not interp or not run.startswith("/"):
@@ -5676,6 +5721,25 @@ def sync_log(name, line):
         app.logger.warning("SYNC-Log: %s", ex)
 
 
+def sync_log_monthly(now=None):
+    """Protokoll einmal im Monat leeren: am vorletzten Tag (war der Dienst da aus, am letzten)."""
+    t = time.localtime(now)
+    if t.tm_mday < calendar.monthrange(t.tm_year, t.tm_mon)[1] - 1:
+        return False
+    mark, month = os.path.join(SYNC_DIR, "log-cleared"), time.strftime("%Y-%m", t)
+    if _read_text(mark).strip() == month:
+        return False
+    os.makedirs(SYNC_DIR, mode=0o700, exist_ok=True)
+    with _sync_log_lock:
+        for f in (SYNC_LOG, SYNC_LOG + ".1"):
+            try:
+                os.remove(f)
+            except FileNotFoundError:
+                pass
+    _write_private(mark, month + "\n")
+    return True
+
+
 def sync_scan(j, sftp, root, label, omit=None):
     """Ordner rekursiv einlesen → {files: {pfad: (größe, zeit)}, dirs: set, blocked: {pfad: grund}, links: n}.
     blocked = Zustand unbekannt (nicht lesbar, Symlink, Sonderdatei): wird samt Inhalt nie angefasst.
@@ -6381,6 +6445,7 @@ def sync_scheduler():
             syncs = cfg.get("syncs", [])
             if tick:
                 minute = stamp
+                sync_log_monthly(now)
                 auto([s for s in syncs if s.get("cron") and cron_match(cron_parse(s["cron"]), time.localtime(now))], "cron")
             if look:
                 probed = now
@@ -6631,6 +6696,7 @@ def sync_delete(sid):
         cfg = load_cfg()
         sync_find(sid, cfg)
         cfg["syncs"] = [s for s in cfg["syncs"] if s["id"] != sid]
+        fav_drop(cfg, "sync", sid)
         save_cfg(cfg)
     for ext in (".json", ".last.json"):
         try:
@@ -7757,12 +7823,19 @@ def rd_save():
         bpp = int(d.get("bpp") or 0)
     except (TypeError, ValueError):
         abort(400, "Ungültiger Port")
+    try:
+        win_w, win_h = int(d.get("win_w") or 0), int(d.get("win_h") or 0)
+    except (TypeError, ValueError):
+        win_w = win_h = -1
+    if (win_w or win_h) and not (200 <= win_w <= 8192 and 200 <= win_h <= 8192):
+        abort(400, "Fenstergröße: Breite und Höhe zwischen 200 und 8192 Pixel angeben oder beide leer lassen")
     if not 0 < port < 65536:
         abort(400, "Ungültiger Port")
     cups = s("cups")
     if cups and not re.fullmatch(r"[A-Za-z0-9_\[][A-Za-z0-9_.:\[\]-]*", cups):
         abort(400, "Ungültige Adresse des Druckservers")
-    r = {"name": s("name", 80) or host, "kind": kind, "host": host, "port": port, "user": s("user"), "max": bool(d.get("max"))}
+    r = {"name": s("name", 80) or host, "kind": kind, "host": host, "port": port, "user": s("user"), "max": bool(d.get("max")),
+         "borderless": bool(d.get("borderless")), "win_w": win_w, "win_h": win_h}
     if kind == "vnc":
         r.update(fit=bool(d.get("fit")), view=bool(d.get("view")), shared=bool(d.get("shared")), clipboard=bool(d.get("clipboard")))
     else:
@@ -7800,6 +7873,7 @@ def rd_delete(rid):
         cfg = load_cfg()
         rd_find(rid, cfg)
         cfg["redesk"] = [r for r in cfg["redesk"] if r["id"] != rid]
+        fav_drop(cfg, "redesk", rid)
         save_cfg(cfg)
     return jsonify(ok=True)
 
@@ -7973,6 +8047,734 @@ def rd_audio_ws():
         except Exception:
             pass
     return Response()
+
+
+# ---------------------------------------------------------------- Docker (Knopf „DOCKER“): Container eines Rechners
+# Alles läuft per SSH über das Programm „docker“ auf dem Rechner. Wo es genauer sein muss (Container klonen oder mit neuem
+# Image anlegen), spricht der Server die Docker-API durch „docker system dial-stdio“ – derselbe Weg wie bei DOCKER_HOST=ssh://.
+DK_ID = re.compile(r"^[0-9a-f]{12,64}$")
+DK_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$")
+DK_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,250}$")
+DK_PATH = 'PATH="$PATH:/usr/local/bin:/usr/bin:/snap/bin"; export PATH; '
+DK_PROBE = DK_PATH + r"""command -v docker >/dev/null 2>&1 || { echo none; exit; }
+docker version -f x >/dev/null 2>&1 && { echo docker; exit; }
+sudo -n docker version -f x >/dev/null 2>&1 && { echo sudo -n docker; exit; }
+echo "err $(docker version -f x 2>&1 | tail -n 1)" """
+DK_CHECK = 8                     # Sekunden, die ein aktualisierter Container ohne Absturz laufen muss
+_dk_cmds = {}                    # Rechner → (Conn, Befehl)
+
+
+def dk_cmd(hid):
+    """Wie „docker“ auf dem Rechner aufgerufen wird: direkt oder über sudo ohne Passwort."""
+    if is_rc(hid):
+        abort(400, RC_NA)
+    c = conn(hid)
+    old = _dk_cmds.get(hid)
+    if old and old[0] is c:
+        return old[1]
+    out = c.run(DK_PROBE)[1].strip()
+    if out == "none":
+        abort(501, "Auf diesem Rechner ist Docker nicht installiert")
+    if out not in ("docker", "sudo -n docker"):
+        if "permission denied" in out.lower():
+            abort(403, "Der Benutzer darf Docker nicht benutzen. Auf dem Rechner als root: usermod -aG docker <Benutzer>, danach neu verbinden")
+        abort(502, "Docker antwortet nicht: " + out[4:300])
+    _dk_cmds[hid] = (c, out)
+    return out
+
+
+def dk_run(hid, args, tail="", check=True):
+    """docker <args> auf dem Rechner ausführen → Ausgabe; Fehler werden als Meldung weitergegeben."""
+    cmd = DK_PATH + dk_cmd(hid) + " " + " ".join(shlex.quote(a) for a in args) + tail
+    code, out, err = conn(hid).run(cmd)
+    if check and code != 0:
+        abort(502, "Docker: " + (err.strip() or out.strip() or f"Code {code}")[-600:])
+    return out
+
+
+class DkApi(http.client.HTTPConnection):
+    """Eine HTTP-Verbindung zur Docker-API des Rechners durch einen SSH-Kanal."""
+    def __init__(self, hid):
+        super().__init__("docker")
+        self.hid = hid
+
+    def connect(self):
+        ch = conn(self.hid).open_channel()
+        ch.settimeout(120)
+        ch.exec_command(wrap(f"{DK_PATH}exec {dk_cmd(self.hid)} system dial-stdio"))
+        buf = b""
+        while MARK not in buf:
+            b = ch.recv(4096)
+            if not b:
+                raise RuntimeError("Docker: " + ch.recv_stderr(4096).decode("utf-8", "replace").strip())
+            buf += b
+        self.sock = ch
+
+
+def dk_api(hid, method, path, data=None, missing=False):
+    """Anfrage an die Docker-API → JSON. missing=True: 404 liefert None."""
+    api_ = DkApi(hid)
+    try:
+        api_.request(method, path, json.dumps(data) if data is not None else None,
+                     {"Content-Type": "application/json", "Connection": "close"})
+        r = api_.getresponse()
+        raw = r.read().decode("utf-8", "replace")
+    finally:
+        api_.close()
+    try:
+        d = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        d = {"message": raw}
+    if r.status == 404 and missing:
+        return None
+    if r.status >= 400:
+        raise RuntimeError("Docker: " + str(d.get("message") if isinstance(d, dict) else d)[:600])
+    return d
+
+
+def dk_id(d):
+    """Container-ID aus der Anfrage prüfen."""
+    i = str(d.get("id") or "")
+    if not DK_ID.match(i):
+        abort(400, "Ungültige Anfrage")
+    return i
+
+
+def dk_own():
+    """ID des Containers, in dem SSH File Copy selbst läuft, sonst ''."""
+    m = re.search(r"/containers/([0-9a-f]{64})/", _read_text("/proc/self/mountinfo"))
+    return m.group(1) if m else ""
+
+
+def dk_detach(cmd):
+    """Shell-Text, der cmd vom SSH-Kanal gelöst startet – nötig, wenn es SSH File Copy selbst trifft."""
+    q = shlex.quote(cmd)
+    return f"if command -v setsid >/dev/null; then setsid nohup sh -c {q} >/dev/null 2>&1 </dev/null & else nohup sh -c {q} >/dev/null 2>&1 </dev/null & fi"
+
+
+@app.get("/api/docker")
+def docker_list():
+    """Alle Container des Rechners: Name, Image, Zustand, IP-Adressen, Ports."""
+    hid = request.args["host"]
+    d = dk_cmd(hid)
+    out = conn(hid).run(f"{DK_PATH}{d} images --no-trunc --format '{{{{.ID}}}} {{{{.Repository}}}}:{{{{.Tag}}}}'; echo @@SFC; "
+                        f"I=$({d} ps -aq --no-trunc) || exit 1; [ -z \"$I\" ] || {d} inspect --type container $I 2>/dev/null; true")
+    if out[0] != 0:
+        _dk_cmds.pop(hid, None)
+        abort(502, "Docker antwortet nicht: " + out[2].strip()[-300:])
+    imgs, _, js = out[1].partition("@@SFC\n")
+    tags = {}
+    for ln in imgs.splitlines():
+        i, _, ref = ln.partition(" ")
+        tags[ref] = i
+    own, items = dk_own(), []
+    for c in json.loads(js or "[]"):
+        st, cf, hc = c.get("State") or {}, c.get("Config") or {}, c.get("HostConfig") or {}
+        ns = c.get("NetworkSettings") or {}
+        ref = cf.get("Image") or ""
+        full = ref if ":" in ref.rsplit("/", 1)[-1] or "@" in ref else ref + ":latest"
+        ports = []
+        for k, v in sorted(((ns.get("Ports") if st.get("Running") else None) or hc.get("PortBindings") or {}).items()):
+            for b in v or []:
+                p = {"c": k, "h": b.get("HostPort") or "", "ip": b.get("HostIp") or ""}
+                if not any(x["c"] == p["c"] and x["h"] == p["h"] for x in ports):     # IPv4 und IPv6 nur einmal
+                    ports.append(p)
+        items.append({
+            "id": c["Id"], "name": c["Name"].lstrip("/"), "image": ref, "image_id": c.get("Image", ""),
+            "newer": bool(tags.get(full) and tags[full] != c.get("Image")),
+            "state": st.get("Status", ""), "health": (st.get("Health") or {}).get("Status", ""), "code": st.get("ExitCode", 0),
+            "started": st.get("StartedAt", ""), "finished": st.get("FinishedAt", ""),
+            "net": hc.get("NetworkMode", ""), "restart": (hc.get("RestartPolicy") or {}).get("Name") or "no", "autoremove": bool(hc.get("AutoRemove")),
+            "ips": [{"net": n, "ip": e.get("IPAddress") or e.get("GlobalIPv6Address")} for n, e in (ns.get("Networks") or {}).items() if e.get("IPAddress") or e.get("GlobalIPv6Address")],
+            "ports": ports, "own": c["Id"] == own,
+            "volumes": [{"type": m.get("Type"), "src": m.get("Name") or m.get("Source"), "dst": m.get("Destination")} for m in c.get("Mounts") or []],
+        })
+    items.sort(key=lambda x: (x["state"] != "running", x["name"].lower()))
+    return jsonify(items=items)
+
+
+DK_REPO = "kamm3330/SSHFileCopy-Web"      # SSH File Copy selbst liegt nicht in einer Registry, sondern bei GitHub
+
+
+def dk_github():
+    """Neueste veröffentlichte Version von SSH File Copy → (Version, Adresse)."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{DK_REPO}/releases/latest", headers={"User-Agent": "sshfilecopy", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        d = json.load(r)
+    return str(d["tag_name"]).lstrip("v"), f"https://github.com/{DK_REPO}/releases/latest"
+
+
+@app.post("/api/docker/check")
+def docker_check():
+    """Für jeden Container nachsehen, ob es sein Image im Netz neuer gibt. Es wird nichts geladen und nichts geändert.
+
+    Das Docker des Rechners fragt selbst bei der Registry nach der Prüfsumme hinter dem Namen (GET /distribution/…);
+    steht sie nicht bei dem Image, das der Container benutzt, gibt es dort ein anderes, also neueres.
+    state: new | ok | local (nicht aus dem Netz geladen) | pinned (feste Prüfsumme) | err"""
+    hid = body()["host"]
+    dk_cmd(hid)
+    own, imgs, res, ask = dk_own(), {x["Id"]: x for x in dk_api(hid, "GET", "/images/json")}, {}, {}
+    for c in dk_api(hid, "GET", "/containers/json?all=1"):
+        i = c["Id"]
+        info = dk_api(hid, "GET", f"/containers/{i}/json", missing=True)
+        if not info:
+            continue
+        cf = info.get("Config") or {}
+        ref, img = cf.get("Image") or "", imgs.get(info.get("Image")) or {}
+        digests = {d.split("@", 1)[1] for d in img.get("RepoDigests") or [] if "@" in d}
+        repo = re.sub(r":[^/:]*$", "", ref.split("@")[0]).rsplit("/", 1)[-1]
+        if "@" in ref:
+            res[i] = {"state": "pinned"}
+        elif repo == "sshfilecopy":            # neuere Docker-Versionen geben auch selbst geladenen Images eine Prüfsumme
+            res[i] = {"state": "gh", "have": (cf.get("Labels") or {}).get("org.opencontainers.image.version") or (APP_VERSION if i == own else "")}
+        elif not digests or not DK_REF.match(ref):
+            res[i] = {"state": "local"}
+        else:
+            ask.setdefault(ref if ":" in ref.rsplit("/", 1)[-1] else ref + ":latest", []).append((i, digests))
+
+    def look(ref):
+        """Prüfsumme in der Registry → (Prüfsumme, Fehler)."""
+        try:
+            return dk_api(hid, "GET", f"/distribution/{urllib.parse.quote(ref, safe='/:')}/json")["Descriptor"]["digest"], ""
+        except Exception as ex:      # Netz weg, Anmeldung nötig, Image zurückgezogen …
+            return "", str(ex).removeprefix("Docker: ")[:300] or type(ex).__name__
+    if ask:
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (ref, users), (dig, err) in zip(ask.items(), pool.map(look, ask)):
+                for i, digests in users:
+                    res[i] = {"state": "err", "msg": err} if err else {"state": "ok" if dig in digests else "new"}
+    gh = [x for x in res.values() if x["state"] == "gh"]
+    if gh:
+        try:
+            ver, url = dk_github()
+            num = lambda v: [int(n) for n in re.findall(r"\d+", v)]
+            for x in gh:
+                x.update(latest=ver, url=url, state="local" if not x["have"] else "ghnew" if num(ver) > num(x["have"]) else "ok")
+        except (OSError, ValueError, KeyError) as ex:
+            for x in gh:
+                x.update(state="err", msg=f"GitHub: {ex}"[:300])
+    return jsonify(items=res)
+
+
+@app.get("/api/docker/stats")
+def docker_stats():
+    """CPU-Last und Speicher der laufenden Container (docker stats braucht dafür etwa zwei Sekunden)."""
+    out = dk_run(request.args["host"], ["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"])
+    res = {}
+    for ln in out.splitlines():
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        res[d.get("ID") or d.get("Container")] = {"cpu": d.get("CPUPerc", ""), "mem": d.get("MemUsage", "").split(" / ")[0], "memp": d.get("MemPerc", "")}
+    return jsonify(stats=res)
+
+
+@app.post("/api/docker/action")
+def docker_action():
+    """Container starten, stoppen, neu starten oder löschen."""
+    d = body()
+    hid, i, act = d["host"], dk_id(d), d.get("action")
+    args = {"start": ["start"], "stop": ["stop"], "restart": ["restart"], "delete": ["rm", "-f"] if d.get("force") else ["rm"]}.get(act)
+    if not args:
+        abort(400, "Unbekannte Aktion")
+    if i == dk_own():
+        # Der Befehl beendet diesen Server: gelöst starten, damit die Antwort noch ankommt und ein Neustart zu Ende läuft
+        conn(hid).run(dk_detach(f"{DK_PATH}sleep 1; {dk_cmd(hid)} {' '.join(args)} {i}"))
+    else:
+        dk_run(hid, args + [i])
+    return jsonify(ok=True)
+
+
+@app.get("/api/docker/log")
+def docker_log():
+    """Letzte Zeilen der Container-Ausgabe."""
+    n = max(10, min(20000, int(request.args.get("tail") or 1000)))
+    args = ["logs", "--tail", str(n)] + (["-t"] if request.args.get("time") == "1" else []) + [dk_id(request.args)]
+    return jsonify(text=dk_run(request.args["host"], args, " 2>&1 | tail -c 600000"))
+
+
+@app.get("/api/docker/images")
+def docker_images():
+    """Alle Images mit den Containern, die sie benutzen."""
+    hid = request.args["host"]
+    imgs, used = dk_api(hid, "GET", "/images/json"), {}
+    for c in dk_api(hid, "GET", "/containers/json?all=1"):
+        used.setdefault(c["ImageID"], []).append(c["Names"][0].lstrip("/") if c.get("Names") else c["Id"][:12])
+    items = [{"id": x["Id"], "tags": [r for r in x.get("RepoTags") or [] if r != "<none>:<none>"], "size": x.get("Size", 0),
+              "created": x.get("Created", 0), "used": used.get(x["Id"], [])} for x in imgs]
+    items.sort(key=lambda x: (not x["tags"], x["tags"][:1], -x["created"]))
+    return jsonify(items=items)
+
+
+@app.post("/api/docker/images/remove")
+def docker_images_remove():
+    """Ausgewählte Images löschen. Ohne Zwang: Was ein Container benutzt, lehnt Docker ab."""
+    d = body()
+    hid, want = d["host"], {str(x) for x in d.get("ids") or []}
+    used = {c["ImageID"] for c in dk_api(hid, "GET", "/containers/json?all=1")}
+    done, errors = 0, []
+    for x in dk_api(hid, "GET", "/images/json"):
+        if x["Id"] not in want:
+            continue
+        tags = [r for r in x.get("RepoTags") or [] if r != "<none>:<none>"]
+        if x["Id"] in used:
+            errors.append(f"{(tags or [x['Id'][7:19]])[0]}: {tr('wird von einem Container benutzt')}")
+            continue
+        try:
+            for r in tags or [x["Id"]]:
+                dk_api(hid, "DELETE", "/images/" + urllib.parse.quote(r, safe="/:@"), missing=True)
+            done += 1
+        except RuntimeError as ex:
+            errors.append(f"{(tags or [x['Id'][7:19]])[0]}: {ex}")
+    return jsonify(done=done, errors=errors)
+
+
+def dk_load(hid, chunks):
+    """Image-Datei (docker save, auch gepackt) in „docker load“ schieben → Liste der geladenen Images."""
+    cmd = dk_cmd(hid)
+    ch = conn(hid).open_channel()
+    out = b""
+    try:
+        ch.set_combine_stderr(True)
+        ch.settimeout(600)
+        ch.exec_command(wrap(f"{DK_PATH}exec {cmd} load"))
+        try:
+            for b in chunks:
+                ch.sendall(b)
+            ch.shutdown_write()
+        except OSError:
+            pass                          # docker load hat vorzeitig aufgehört: der Grund steht in der Ausgabe
+        while b := ch.recv(65536):
+            out += b
+        code = ch.recv_exit_status()
+    finally:
+        ch.close()
+    text = out.split(MARK, 1)[-1].decode("utf-8", "replace")
+    refs = re.findall(r"Loaded image(?: ID)?: *(\S+)", text)
+    if code != 0 or not refs:
+        raise RuntimeError(tr("Das ist kein lesbares Docker-Image: ") + (text.strip().splitlines() or ["?"])[-1][:300])
+    return refs
+
+
+@app.put("/api/docker/load")
+def docker_load():
+    """Image-Datei vom eigenen PC (Rumpf der Anfrage) auf den Rechner laden."""
+    hid = request.args["host"]
+    try:
+        return jsonify(images=dk_load(hid, iter(lambda: request.stream.read(CHUNK), b"")))
+    except RuntimeError as ex:
+        abort(502, str(ex))
+
+
+def job_docker_image(j, hid, mode, ref, src_host, src_path):
+    """Image aus dem Netz holen (pull) oder als Datei von einem eingerichteten Rechner laden."""
+    cmd, c = dk_cmd(hid), conn(hid)
+    if mode == "pull":
+        run_cmd_checked(j, c, f"{DK_PATH}{cmd} pull {shlex.quote(ref)}", lambda ln: j.update(current=ln[:120]))
+        j["images"] = [ref]
+        return
+    if src_host == hid:
+        out = run_cmd_checked(j, c, f"{DK_PATH}{cmd} load -i {shlex.quote(src_path)}")
+        j["images"] = re.findall(r"Loaded image(?: ID)?: *(\S+)", out)
+        return
+    sftp = conn(src_host).sftp()
+    try:
+        with sftp.open(src_path, "rb") as f:
+            j["total"], j["indeterminate"] = f.stat().st_size, False
+            f.prefetch(j["total"], 64)
+
+            def chunks():
+                while b := f.read(CHUNK):
+                    check_cancel(j)
+                    j["done"] += len(b)
+                    yield b
+            j["images"] = dk_load(hid, chunks())
+    finally:
+        sftp.close()
+
+
+@app.post("/api/docker/image")
+def docker_image():
+    """Image im Hintergrund holen: {host, mode: pull|host, ref | src_host, src_path} → Auftrag (images = geladene Images)."""
+    d = body()
+    mode, ref = d.get("mode"), str(d.get("ref") or "").strip()
+    dk_cmd(d["host"])
+    if mode == "pull":
+        if not DK_REF.match(ref):
+            abort(400, "Ungültiger Name des Images")
+        label = ref
+    elif mode == "host" and not is_rc(d["src_host"]):
+        find_host(d["src_host"])
+        label = posixpath.basename(d["src_path"])
+    else:
+        abort(400, "Ungültige Anfrage")
+    j = new_job("docker", f"{tr('Image laden')}: {label}")
+    j.update(bg=True, indeterminate=True)
+    start_job(j, job_docker_image, d["host"], mode, ref, d.get("src_host"), d.get("src_path"))
+    return jsonify(job=job_public(j))
+
+
+def dk_spec(info, old_img, clone):
+    """Aus „docker inspect“ die Angaben für einen neuen Container machen → (Anlegen-Daten, weitere Netze).
+
+    Was nur aus dem alten Image stammt (Startbefehl, Umgebungsvariablen, Labels …), fällt heraus: Dort gilt dann
+    die Vorgabe des neuen Images. Anonyme Volumes werden mit Namen eingetragen, sonst wären ihre Daten verloren."""
+    cf, hc = json.loads(json.dumps(info["Config"])), json.loads(json.dumps(info["HostConfig"]))
+    ic, short = (old_img or {}).get("Config") or {}, info["Id"][:12]
+    mode = hc.get("NetworkMode") or "default"
+    cf["Env"] = [e for e in cf.get("Env") or [] if e not in (ic.get("Env") or [])]
+    # Docker übernimmt den Startbefehl des Images nur, wenn beide Felder leer sind; ein eigener ENTRYPOINT bleibt samt CMD
+    if cf.get("Entrypoint") == ic.get("Entrypoint"):
+        cf["Entrypoint"] = None
+        if cf.get("Cmd") == ic.get("Cmd"):
+            cf["Cmd"] = None
+    for k in ("WorkingDir", "User", "StopSignal", "Healthcheck"):
+        if cf.get(k) == ic.get(k):
+            cf.pop(k, None)
+    for k in ("Labels", "ExposedPorts", "Volumes"):
+        cf[k] = {a: b for a, b in (cf.get(k) or {}).items() if a not in (ic.get(k) or {}) or (ic.get(k) or {})[a] != b}
+    for k in ("MacAddress", "OnBuild", "ArgsEscaped"):
+        cf.pop(k, None)
+    if clone:
+        cf["Labels"] = {k: v for k, v in cf["Labels"].items() if not k.startswith("com.docker.compose.")}
+    if clone or cf.get("Hostname") == short or mode == "host" or mode.startswith("container:"):
+        cf.pop("Hostname", None)
+        cf.pop("Domainname", None)
+    if mode.startswith("container:"):
+        cf.pop("ExposedPorts", None)
+    if hc.get("Links"):                       # inspect liefert „/ziel:/name/alias“, anlegen will „/ziel:alias“
+        hc["Links"] = [f"{x.split(':', 1)[0]}:{x.rsplit('/', 1)[-1]}" for x in hc["Links"]]
+    known = {b.split(":")[1] for b in hc.get("Binds") or [] if ":" in b} | {m.get("Target") for m in hc.get("Mounts") or []}
+    for m in info.get("Mounts") or []:
+        if m.get("Type") == "volume" and m["Destination"] not in known and not hc.get("VolumesFrom"):
+            hc["Binds"] = (hc.get("Binds") or []) + [f"{m['Name']}:{m['Destination']}" + ("" if m.get("RW", True) else ":ro")]
+            cf["Volumes"].pop(m["Destination"], None)
+    nets = {}
+    if mode not in ("default", "bridge", "host", "none") and not mode.startswith("container:"):
+        for n, e in ((info.get("NetworkSettings") or {}).get("Networks") or {}).items():
+            nets[n] = {k: e[k] for k in ("IPAMConfig", "Links", "DriverOpts", "GwPriority") if e.get(k) and not (clone and k == "IPAMConfig")}
+            al = [a for a in e.get("Aliases") or [] if a != short]
+            if al and not clone:
+                nets[n]["Aliases"] = al
+    first = next((n for n in nets if n == mode), next(iter(nets), None))
+    spec = {**cf, "HostConfig": hc, "NetworkingConfig": {"EndpointsConfig": {first: nets.pop(first)} if first else {}}}
+    return spec, nets
+
+
+def dk_create(hid, name, spec, nets):
+    """Container anlegen (noch nicht starten) und mit den weiteren Netzen verbinden → ID."""
+    i = dk_api(hid, "POST", "/containers/create?name=" + urllib.parse.quote(name), spec)["Id"]
+    try:
+        for n, e in nets.items():
+            dk_api(hid, "POST", f"/networks/{urllib.parse.quote(n, safe='')}/connect", {"Container": i, "EndpointConfig": e})
+    except Exception:
+        dk_api(hid, "DELETE", f"/containers/{i}?force=1", missing=True)
+        raise
+    return i
+
+
+# Tausch alter → neuer Container. Läuft gelöst auf dem Rechner selbst, denn beim Aktualisieren von SSH File Copy
+# endet mit dem alten Container auch dieser Server. Scheitert der neue, kommt der alte zurück.
+DK_SWAP = r"""%(path)s
+D="%(docker)s"; OLD=%(old)s; NEW=%(new)s; NAME=%(name)s; ALT=%(alt)s; RUN=%(run)d; KEEP=%(keep)d
+back() {
+  echo "$1"; echo "--- %(log)s"; $D logs --tail 30 $NEW 2>&1; echo "---"
+  $D rm -f $NEW >/dev/null
+  [ "$($D inspect -f '{{.Name}}' $OLD)" = "/$NAME" ] || $D rename $OLD $NAME
+  $D update --restart=%(policy)s $OLD >/dev/null
+  [ $RUN = 0 ] || $D start $OLD >/dev/null
+  echo "@@ERR"; end
+}
+end() { sleep 900; rm -rf "$(dirname "$0")"; exit; }
+sleep 1
+$D update --restart=no $OLD >/dev/null
+if [ $RUN = 1 ]; then echo "%(t_stop)s"; $D stop $OLD >/dev/null || back "%(t_fail)s"; fi
+$D rename $OLD $ALT && $D rename $NEW $NAME || back "%(t_fail)s"
+if [ $RUN = 1 ]; then
+  echo "%(t_start)s"; $D start $NEW >/dev/null || back "%(t_fail)s"
+  i=0
+  while [ $i -lt %(check)d ]; do
+    sleep 1; i=$((i+1))
+    [ "$($D inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' $NEW)" = "true false 0" ] || back "%(t_crash)s"
+  done
+fi
+if [ $KEEP = 0 ]; then $D rm $OLD >/dev/null && echo "%(t_del)s"; else echo "%(t_keep)s $ALT"; fi
+echo "@@OK"; end
+"""
+
+
+@app.post("/api/docker/update")
+def docker_update():
+    """Container mit einem anderen/neueren Image neu anlegen, alle Einstellungen bleiben: {host, id, image, keep}."""
+    d = body()
+    hid, i, ref = d["host"], dk_id(d), str(d.get("image") or "").strip()
+    if not DK_REF.match(ref):
+        abort(400, "Ungültiger Name des Images")
+    docker = dk_cmd(hid)
+    info = dk_api(hid, "GET", f"/containers/{i}/json")
+    if not dk_api(hid, "GET", f"/images/{urllib.parse.quote(ref, safe='/:@')}/json", missing=True):
+        abort(404, "Dieses Image gibt es auf dem Rechner nicht")
+    if info["HostConfig"].get("AutoRemove"):
+        abort(400, "Dieser Container löscht sich beim Stoppen selbst (--rm) und lässt sich deshalb nicht aktualisieren")
+    spec, nets = dk_spec(info, dk_api(hid, "GET", f"/images/{info['Image']}/json", missing=True), False)
+    spec["Image"] = ref
+    name, names = info["Name"].lstrip("/"), {n.lstrip("/") for c in dk_api(hid, "GET", "/containers/json?all=1") for n in c.get("Names") or []}
+    alt = f"{name}-alt"
+    if alt in names:
+        alt += time.strftime("-%Y%m%d-%H%M%S")
+    pol = info["HostConfig"].get("RestartPolicy") or {}
+    policy = (pol.get("Name") or "no") + (f":{pol['MaximumRetryCount']}" if pol.get("Name") == "on-failure" and pol.get("MaximumRetryCount") else "")
+    new = dk_create(hid, f"{name}-neu-{secrets.token_hex(3)}", spec, nets)
+    script = DK_SWAP % {
+        "path": DK_PATH, "docker": docker, "old": i, "new": new, "name": shlex.quote(name), "alt": shlex.quote(alt), "policy": shlex.quote(policy),
+        "run": bool(info["State"].get("Running")), "keep": d.get("keep") is not False, "check": DK_CHECK, "log": tr("Ausgabe des neuen Containers:"),
+        "t_stop": tr("Alter Container wird gestoppt …"), "t_start": tr("Neuer Container startet …"),
+        "t_fail": tr("Das hat nicht geklappt – der alte Container wird wiederhergestellt."),
+        "t_crash": tr("Der neue Container läuft nicht stabil – der alte wird wiederhergestellt."),
+        "t_del": tr("Alter Container gelöscht."), "t_keep": tr("Alter Container bleibt gestoppt erhalten:")}
+    b64 = base64.b64encode(script.encode()).decode()
+    code, out, err = conn(hid).run(
+        f"umask 077; T=$(mktemp -d /tmp/sfc-docker.XXXXXXXXXX) && printf %s {b64} | base64 -d > $T/run.sh || exit 1; "
+        "if command -v setsid >/dev/null; then setsid nohup sh $T/run.sh >$T/log 2>&1 </dev/null & else nohup sh $T/run.sh >$T/log 2>&1 </dev/null & fi; echo ${T##*.}")
+    if code != 0:
+        dk_api(hid, "DELETE", f"/containers/{new}?force=1", missing=True)
+        abort(502, "Docker: " + err.strip()[-300:])
+    return jsonify(run=out.strip(), own=i == dk_own(), name=name)
+
+
+@app.get("/api/docker/update")
+def docker_update_state():
+    """Stand einer Aktualisierung: state = run | ok | err, dazu das Protokoll."""
+    run = request.args.get("run", "")
+    if not re.fullmatch(r"[A-Za-z0-9]{10}", run):
+        abort(400, "Ungültige Anfrage")
+    code, out, _ = conn(request.args["host"]).run(f"cat /tmp/sfc-docker.{run}/log")
+    if code != 0:
+        abort(404, "Auftrag nicht mehr vorhanden")
+    st = "ok" if "@@OK" in out else "err" if "@@ERR" in out else "run"
+    return jsonify(state=st, log=re.sub(r"@@(OK|ERR)\n?", "", out).strip())
+
+
+def job_docker_clone(j, hid, info, name, ports, data, start):
+    """Container klonen: gleiche Einstellungen, eigener Name, eigene Ports; Volumes kopieren, leer oder gemeinsam."""
+    docker, c = dk_cmd(hid), conn(hid)
+    spec, nets = dk_spec(info, dk_api(hid, "GET", f"/images/{info['Image']}/json", missing=True), True)
+    spec["Image"] = info["Config"]["Image"] if (dk_api(hid, "GET", f"/images/{urllib.parse.quote(info['Config']['Image'], safe='/:@')}/json", missing=True) or {}).get("Id") == info["Image"] else info["Image"]
+    hc = spec["HostConfig"]
+    hc["PortBindings"] = ports
+    hc.pop("ContainerIDFile", None)
+    vols = []                                 # (alter Name, neuer Name, Ziel)
+    if data != "share":
+        have = {v["Name"] for v in dk_api(hid, "GET", "/volumes").get("Volumes") or []}
+        for m in info.get("Mounts") or []:
+            if m.get("Type") != "volume":
+                continue
+            base = nv = f"{name}-{re.sub(r'[^A-Za-z0-9_.-]+', '-', m['Destination'].strip('/')) or 'data'}"
+            n = 2
+            while nv in have:
+                nv, n = f"{base}-{n}", n + 1
+            have.add(nv)
+            vols.append((m["Name"], nv, m["Destination"]))
+        new = {(a, t): b for a, b, t in vols}
+
+        def swap(b):
+            p = b.split(":")
+            return ":".join([new.get((p[0], p[1]), p[0])] + p[1:]) if len(p) > 1 else b
+        hc["Binds"] = [swap(b) for b in hc.get("Binds") or []]
+        for m in hc.get("Mounts") or []:
+            if m.get("Type") == "volume":
+                m["Source"] = new.get((m.get("Source"), m.get("Target"))) or next((b for a, b, t in vols if t == m.get("Target")), m.get("Source"))
+        if hc.get("VolumesFrom"):
+            hc["VolumesFrom"] = None
+            hc["Binds"] += [f"{b}:{t}" for a, b, t in vols if not any(x.split(":")[1:2] == [t] for x in hc["Binds"])]
+    cid = dk_create(hid, name, spec, nets)
+    try:
+        if data == "copy":
+            for _, _, dst in vols:
+                j["current"] = dst
+                src, to = shlex.quote(f"{info['Id']}:{dst.rstrip('/')}/."), shlex.quote(f"{cid}:{dst}")
+                out = run_cmd_checked(j, c, f"{DK_PATH}{{ {{ {docker} cp -a {src} - 2>&4 || echo bad >&3; }} | {docker} cp -a - {to} >/dev/null; }} 3>&1 4>&2")
+                if "bad" in out:
+                    raise RuntimeError(tr("Volume konnte nicht kopiert werden: ") + dst)
+        check_cancel(j)
+        if start:
+            dk_api(hid, "POST", f"/containers/{cid}/start")
+    except BaseException:
+        # Halbfertigen Klon samt seinen neuen Volumes wieder entfernen; am Original wurde nichts geändert
+        dk_api(hid, "DELETE", f"/containers/{cid}?force=1", missing=True)
+        for _, nv, _ in vols:
+            dk_api(hid, "DELETE", f"/volumes/{urllib.parse.quote(nv)}", missing=True)
+        raise
+
+
+@app.post("/api/docker/clone")
+def docker_clone():
+    """Container klonen: {host, id, name, ports: [{c: "80/tcp", h: 8080, ip}], data: copy|empty|share, start}."""
+    d = body()
+    hid, i, name = d["host"], dk_id(d), str(d.get("name") or "").strip()
+    if not DK_NAME.match(name):
+        abort(400, "Ungültiger Name")
+    info = dk_api(hid, "GET", f"/containers/{i}/json")
+    if dk_api(hid, "GET", f"/containers/{urllib.parse.quote(name)}/json", missing=True):
+        abort(409, "Einen Container mit diesem Namen gibt es schon")
+    ports = {}
+    for p in d.get("ports") or []:
+        k, h = str(p.get("c") or ""), str(p.get("h") or "").strip()
+        if not h:
+            continue
+        if not re.fullmatch(r"\d{1,5}/(tcp|udp|sctp)", k) or not h.isdigit() or not 0 < int(h) < 65536:
+            abort(400, "Ungültiger Port")
+        ports.setdefault(k, []).append({"HostIp": str(p.get("ip") or ""), "HostPort": h})
+    j = new_job("docker", f"Clone: {name}")
+    j.update(bg=True, indeterminate=True)
+    start_job(j, job_docker_clone, hid, info, name, ports, d.get("data") if d.get("data") in ("empty", "share") else "copy", bool(d.get("start")))
+    return jsonify(job=job_public(j))
+
+
+# ---------------------------------------------------------------- HAOS (Knopf „HAOS“): Geräte in Home Assistant schalten
+# Adresse und „Langlebiges Zugriffstoken“ liegen auf dem Server (Token verschlüsselt); der Browser sieht es nie.
+HA_DOMAINS = ("light", "switch", "input_boolean", "fan", "cover", "climate", "humidifier", "media_player", "siren", "automation", "scene", "script")
+HA_AREAS = ("{%% set ns = namespace(l=[]) %%}{%% for s in states if s.domain in %s %%}{%% set a = area_name(s.entity_id) %%}"
+            "{%% if a %%}{%% set ns.l = ns.l + [[s.entity_id, a]] %%}{%% endif %%}{%% endfor %%}{{ ns.l | tojson }}") % json.dumps(HA_DOMAINS)
+_ha_areas = {"key": None, "t": 0, "map": {}}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Umleitungen nicht folgen: Das Token darf nur an die eingetragene Adresse gehen."""
+    def redirect_request(self, *a):
+        return None
+
+
+def ha_url(u):
+    """Eingabe („192.168.0.20“, „ha.local:8123“, „https://…“) in eine Basisadresse umwandeln."""
+    u = str(u or "").strip().rstrip("/")
+    if u and "://" not in u:
+        u = "http://" + u
+    p = urllib.parse.urlsplit(u)
+    try:
+        port = p.port
+    except ValueError:
+        port = -1
+    if p.scheme not in ("http", "https") or not p.hostname or port == -1:
+        abort(400, "Bitte die Adresse von Home Assistant angeben, z. B. http://192.168.0.20:8123")
+    if port is None and p.scheme == "http":
+        p = p._replace(netloc=p.netloc + ":8123")
+    return urllib.parse.urlunsplit((p.scheme, p.netloc, re.sub(r"/(lovelace.*|api)?$", "", p.path), "", ""))
+
+
+def ha_call(h, method, path, data=None):
+    """Anfrage an die REST-API von Home Assistant → JSON (oder Text)."""
+    ctx = ssl.create_default_context()
+    if not h.get("verify"):
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    req = urllib.request.Request(h["url"] + path, method=method, data=json.dumps(data).encode() if data is not None else None,
+                                 headers={"Authorization": "Bearer " + dec(h.get("token")), "Content-Type": "application/json"})
+    try:
+        with urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx)).open(req, timeout=10) as r:
+            raw = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as ex:
+        if ex.code in (401, 403):
+            abort(502, "Home Assistant lehnt das Token ab")
+        abort(502, f"Home Assistant: {ex.code} {ex.reason}")
+    except (OSError, http.client.HTTPException) as ex:
+        abort(502, f"Home Assistant nicht erreichbar: {getattr(ex, 'reason', ex)}")
+    try:
+        return json.loads(raw)
+    except ValueError:
+        abort(502, "Unter dieser Adresse antwortet kein Home Assistant")
+
+
+def ha_settings():
+    h = load_cfg().get("haos") or {}
+    if not h.get("url") or not h.get("token"):
+        abort(400, "Home Assistant ist noch nicht eingerichtet")
+    return h
+
+
+@app.get("/api/haos/config")
+def haos_config_get():
+    h = load_cfg().get("haos") or {}
+    return jsonify(url=h.get("url", ""), verify=bool(h.get("verify")), has_token=bool(h.get("token")), pins=h.get("pins") or [])
+
+
+@app.post("/api/haos/config")
+def haos_config_set():
+    """Adresse und Token prüfen und speichern; {pins} ändert nur die angehefteten Geräte, {clear} löscht alles."""
+    d = body()
+    if "pins" in d:
+        with _cfg_lock:
+            cfg = load_cfg()
+            cfg.setdefault("haos", {})["pins"] = [x for x in d["pins"] if re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", str(x))][:500]
+            save_cfg(cfg)
+        return jsonify(ok=True)
+    if d.get("clear"):
+        with _cfg_lock:
+            cfg = load_cfg()
+            cfg.pop("haos", None)
+            save_cfg(cfg)
+        return jsonify(ok=True)
+    old = load_cfg().get("haos") or {}
+    h = {"url": ha_url(d.get("url")), "verify": bool(d.get("verify"))}
+    token = "".join(str(d.get("token") or "").split())
+    if not token and old.get("token") and h["url"] != old.get("url"):
+        abort(400, "Neue Adresse: bitte auch das Token neu eingeben")
+    h["token"] = enc(token) if token else old.get("token")
+    if not h["token"]:
+        abort(400, "Bitte das Token eingeben")
+    if not token.isascii():
+        abort(400, "Home Assistant lehnt das Token ab")
+    r = ha_call(h, "GET", "/api/")
+    if not isinstance(r, dict) or "message" not in r:
+        abort(502, "Unter dieser Adresse antwortet kein Home Assistant")
+    with _cfg_lock:
+        cfg = load_cfg()
+        cfg["haos"] = {**h, "pins": (cfg.get("haos") or {}).get("pins") or []}
+        save_cfg(cfg)
+    return jsonify(ok=True, url=h["url"])
+
+
+def ha_areas(h):
+    """Raum je Gerät (nur mit Administrator-Token abfragbar, sonst leer); 5 Minuten zwischengespeichert."""
+    if _ha_areas["key"] != h["url"] or time.time() - _ha_areas["t"] > 300:
+        try:
+            m = dict(ha_call(h, "POST", "/api/template", {"template": HA_AREAS}))
+        except Exception:
+            m = {}
+        _ha_areas.update(key=h["url"], t=time.time(), map=m)
+    return _ha_areas["map"]
+
+
+@app.get("/api/haos")
+def haos_list():
+    """Schaltbare Geräte mit Zustand und Raum."""
+    h = ha_settings()
+    areas, items = ha_areas(h), []
+    for s in ha_call(h, "GET", "/api/states"):
+        dom, st, at = s["entity_id"].split(".", 1)[0], s.get("state"), s.get("attributes") or {}
+        if dom not in HA_DOMAINS:
+            continue
+        on = st in ("open", "opening") if dom == "cover" else st == "on" if dom not in ("climate", "media_player") else st not in ("off", "standby", "unavailable", "unknown")
+        items.append({"id": s["entity_id"], "dom": dom, "name": at.get("friendly_name") or s["entity_id"], "state": st, "on": on,
+                      "gone": st == "unavailable", "area": areas.get(s["entity_id"], ""),
+                      "info": f"{round(at['brightness'] / 2.55)} %" if dom == "light" and on and isinstance(at.get("brightness"), (int, float)) else
+                              f"{at['current_temperature']} °" if dom == "climate" and at.get("current_temperature") is not None else ""})
+    items.sort(key=lambda x: (x["name"].lower(), x["id"]))
+    return jsonify(items=items, pins=h.get("pins") or [])
+
+
+@app.post("/api/haos/switch")
+def haos_switch():
+    """Gerät schalten: {id, on}. Szenen und Skripte werden ausgelöst."""
+    d = body()
+    m = re.fullmatch(r"([a-z_]+)\.[a-z0-9_]+", str(d.get("id") or ""))
+    if not m or m.group(1) not in HA_DOMAINS:
+        abort(400, "Ungültige Anfrage")
+    dom, on = m.group(1), bool(d.get("on"))
+    srv = ("open_cover" if on else "close_cover") if dom == "cover" else "turn_on" if on or dom == "scene" else "turn_off"
+    ha_call(ha_settings(), "POST", f"/api/services/{dom}/{srv}", {"entity_id": d["id"]})
+    return jsonify(ok=True)
 
 
 # --- Statische Dateien (nur für Betrieb ohne nginx)

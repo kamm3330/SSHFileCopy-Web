@@ -267,6 +267,8 @@ const DA = (() => {
       onClose: () => { ro.disconnect(); mo.disconnect(); [...tabs].forEach((x) => x.kill()); },
     });
     DT.place(w, null, 1080, 700);
+    w._urls = () => tabs.map((x) => x.url).filter((u) => /^https?:/i.test(u));
+    w._newTab = (u) => newTab(u);
     const view = $('.br-view', w), addr = $('.br-bar input', w), strip = $('.br-tabs', w);
     const visible = () => !w.hidden && !w.classList.contains('ws-off') && !document.hidden;
     const scale = () => zoom * ZF();

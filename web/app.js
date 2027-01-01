@@ -45,6 +45,8 @@ const P = {
   rename: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
   newfolder: 'M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z',
   newfile: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zm-3-7V3.5L18.5 9H13z',
+  triup: 'M12 6l8 12H4z',
+  tridown: 'M12 18L4 6h16z',
   upload: 'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',
   download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   folder: 'M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z',
@@ -100,6 +102,21 @@ const P = {
   net: 'M10 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-1v3h6v5h1a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h1v-3H7v3h1a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h1v-5h6V8h-1a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z',
   palette: 'M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z',
   camera: 'M9 3 7.2 5H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.2L15 3H9zm3 14.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  docker: 'M3 10h3v3H3zM7 10h3v3H7zM11 10h3v3h-3zM7 6h3v3H7zM11 6h3v3h-3zM11 2h3v3h-3zM15 10h3v3h-3zM1 14h17.5c1.6 0 3-.6 4.500-2-.2 5-4 9-11 9-6.500 0-10.500-2-11-7z',
+  word: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zM13 9V3.500L18.500 9H13zM6.800 11h1.700l1.100 5 1.500-5h1.800l1.500 5 1.100-5h1.700l-1.900 8h-1.800L12 14.200 10.500 19H8.700z',
+  haos: 'M12 3 2 12h3v8h14v-8h3L12 3zm-1 6.500h2v8h-2zM7.500 13h2v4.500h-2zM14.500 13h2v4.500h-2z',
+  alignL: 'M15 15H3v2h12v-2zm0-8H3v2h12V7zM3 13h18v-2H3v2zm0 8h18v-2H3v2zM3 3v2h18V3H3z',
+  alignC: 'M7 15v2h10v-2H7zm-4 6h18v-2H3v2zm0-8h18v-2H3v2zm4-6v2h10V7H7zM3 3v2h18V3H3z',
+  alignR: 'M3 21h18v-2H3v2zm6-4h12v-2H9v2zm-6-4h18v-2H3v2zm6-4h12V7H9v2zM3 3v2h18V3H3z',
+  alignJ: 'M3 21h18v-2H3v2zm0-4h18v-2H3v2zm0-4h18v-2H3v2zm0-4h18V7H3v2zm0-6v2h18V3H3z',
+  ul: 'M4 10.500c-.83 0-1.500.67-1.500 1.500s.67 1.500 1.500 1.500 1.500-.67 1.500-1.500-.67-1.500-1.500-1.500zm0-6c-.83 0-1.500.67-1.500 1.500S3.170 7.500 4 7.500 5.500 6.830 5.500 6 4.830 4.500 4 4.500zm0 12c-.83 0-1.500.68-1.500 1.500s.68 1.500 1.500 1.500 1.500-.68 1.500-1.500-.67-1.500-1.500-1.500zM7 19h14v-2H7v2zm0-6h14v-2H7v2zm0-8v2h14V5H7z',
+  ol: 'M2 17h2v.5H3v1h1v.5H2v1h3v-4H2v1zm1-9h1V4H2v1h1v3zm-1 3h1.800L2 13.100v.9h3v-1H3.200L5 10.900V10H2v1zm5-6v2h14V5H7zm0 14h14v-2H7v2zm0-6h14v-2H7v2z',
+  image: 'M21 19V5c0-1.100-.9-2-2-2H5c-1.100 0-2 .9-2 2v14c0 1.100.9 2 2 2h14c1.100 0 2-.9 2-2zM8.500 13.500l2.500 3.010L14.500 12l4.500 6H5l3.500-4.500z',
+  pagebreak: 'M5 2h14v7H5zM3 11h4v2H3zm7 0h4v2h-4zm7 0h4v2h-4zM5 15h14v7H5z',
+  table: 'M3 3h18v18H3V3zm2 6v4h6V9H5zm8 0v4h6V9h-6zm-8 6v4h6v-4H5zm8 0v4h6v-4h-6z',
+  omega: 'M12 4a7.500 7.500 0 0 0-4.200 13.700V18H4v2.500h6.500v-4.300A5 5 0 1 1 13.500 16.200v4.300H20V18h-3.800v-.3A7.500 7.500 0 0 0 12 4z',
+  clearfmt: 'M3.270 5 2 6.270l6.970 6.970L6.500 19h3l1.570-3.660L16.730 21 18 19.730 3.550 5.270 3.270 5zM6 5v.18L8.820 8h2.400l-.72 1.680 2.100 2.100L14.210 8H20V5H6z',
+  frame: 'M3 3h18v18H3zm1.200 1.200v15.600h15.600V4.200z',
   power: 'M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7A6.995 6.995 0 0 1 7.58 6.58L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24"><path d="${P[name]}"/></svg>`;
@@ -128,7 +145,7 @@ function themeResolved() { return THEME.pref === 'auto' ? (mqLight.matches ? 'li
 function applyTheme(pref) {
   if (pref) { THEME.pref = pref; LS.set('theme', pref); }
   document.documentElement.dataset.theme = themeResolved();
-  if (document.body.classList.contains('desk-on')) DX.applyStyle();     // Stil des virtuellen Desktops hat Vorrang
+  DX.applyStyle();                        // ein gewählter Farbstil hat Vorrang
   // Offene Terminals mitnehmen (TERM existiert erst nach dem Laden des Skripts)
   if (window.TERM_READY) termApplyColors();
 }
@@ -383,7 +400,7 @@ class Pane {
     $('.b-fwd', el).onclick = () => this.go(1);
     $('.b-up', el).onclick = () => this.up();
     $('.b-home', el).onclick = () => this.host && this.open('~');
-    $('.b-max', el).onclick = () => exMax();
+    $('.b-max', el).onclick = () => { exMax(); LS.set('exMax', document.body.classList.contains('ex-max')); };
     $('.b-reload', el).onclick = async (ev) => {
       if (!this.host) return;
       const b = ev.currentTarget;
@@ -829,11 +846,14 @@ const TOOLS = [
   { id: 'dual', icon: 'dual', label: t('Zwei Fenster'), title: t('Zwei Fenster nebeneinander (für Kopieren von PC zu PC)'), run: () => { S.dual = !S.dual; LS.set('dual', S.dual); layoutPanes(); } },
   '|',
   { id: 'editor', icon: 'edit', label: t('Editor'), cls: 't-green', title: t('Text-Editor öffnen – leere Datei (Alt+E)'), run: () => editorNew() },
+  { id: 'word', icon: 'word', label: 'WORD', cls: 't-blue', title: t('WORD: Text auf weißen DIN-A4-Blättern schreiben – mit Bildern, Rechtschreibprüfung, Drucken und PDF'), run: () => wordWin() },
   { id: 'notes', icon: 'note', label: t('Notizen'), cls: 't-yellow', title: t('Notizen erstellen und bearbeiten (auch mit Passwort verschlüsselt)') + ' (Alt+N)', run: () => notesDialog() },
   { id: 'info', icon: 'info', label: t('Info'), cls: 't-blue', title: t('Systeminfo des Rechners: CPU, Laufwerke, Linux-Version, Benutzer, Dienste …'), run: () => infoWin() },
   { id: 'net', icon: 'net', label: 'NET', cls: 't-blue', title: t('NET: Geräte im Netzwerk mit Namen (DNS), MAC-Adresse, Hersteller und offenen Ports'), run: () => netWin() },
   { id: 'sync', icon: 'refresh', label: 'SYNC', cls: 't-green', title: t('SYNC: Ordner zwischen zwei Rechnern abgleichen – von Hand, nach Zeitplan oder nach dem Einschalten'), run: () => syncWin() },
   { id: 'redesk', icon: 'screen', label: 'ReDesk', cls: 't-blue', title: t('ReDesk: entfernte Desktops über xfreerdp, rdesktop oder VNC, jeder in einem eigenen Fenster'), run: () => redeskWin() },
+  { id: 'docker', icon: 'docker', label: 'DOCKER', cls: 't-blue', title: t('DOCKER: Container eines Rechners ansehen, starten, stoppen, klonen und aktualisieren'), run: () => dockerWin() },
+  { id: 'haos', icon: 'haos', label: 'HAOS', cls: 't-green', title: t('HAOS: Geräte in Home Assistant ein- und ausschalten'), run: () => haosWin() },
   { id: 'desk', icon: 'desktop', label: 'Desktop', cls: 't-green', title: t('Virtueller Desktop: Arbeitsfläche mit Startmenü, Taskleiste und Fenstern'), run: () => DT.enter() },
   { id: 'install', icon: 'install', label: t('Install'), cls: 't-red', title: t('Install: fünf eigene Bash-Skripte speichern und auf einem Rechner ausführen'), run: () => installWin() },
   '|',
@@ -893,8 +913,188 @@ function applyCols() {
     g.innerHTML = `<i>${off ? '›' : '‹'}</i><span>${name}</span>`;
     g.onclick = () => { LS.set(key, !off); applyCols(); setTimeout(termFit, 30); };
   }
-  // Minimierte Fenster bleiben erreichbar: ohne Seitenleiste stehen sie oben neben Drop Save
-  if (LS.get('sbOff', false)) $('#dropSave').after($('#minibar')); else $('.brand').after($('#minibar'));
+  miniPlace();
+  if (LS.get('sbOff', false)) $('#statusbar').prepend($('#deskset')); else $('#linklist').before($('#deskset'));
+}
+// Minimierte Fenster bleiben erreichbar: ohne Seitenleiste stehen sie oben neben Drop Save, ohne Proxmox-Leiste in einer eigenen Zeile
+function miniPlace() {
+  const m = $('#minibar');
+  if (!LS.get('sbOff', false)) $('.brand').after(m); else if (!LS.get('pbOff', false)) $('#dropSave').after(m); else $('#belowPve').before(m);
+}
+
+// DeskSet: drei Speicherplätze für das Aussehen der klassischen Ansicht (Seitenleiste über „Links“; ist sie ausgeblendet, in der Statusleiste).
+// ▲ lädt, ▼ speichert. LS deskSets = {1: {ls: {Schlüssel: Rohwert|null}, panes, dual, term, wins}}, je Browser; Rechner und Ordner
+// der Datei-Fenster gehören nicht dazu. wins = offene Fenster Editor/Notizen/WORD/DOCKER von hinten nach vorn.
+// DeskSet 1 wird beim Start geladen (neuer Tab, nicht beim Neuladen mit F5), je nach Startansicht das klassische oder das des Desktops.
+const DSET_KEYS = ['sbOff', 'tbOff', 'pbOff', 'rbOff', 'fbOff', 'tbText', 'tbCols', 'fs', 'colW', 'theme', 'dtStyle', 'dtStyleClassic', 'tmColors', 'tmSize', 'tmMode2', 'tmW', 'areaWin', 'awGeo'];
+// Der virtuelle Desktop hat eigene drei Plätze (Startmenü): LS dtSets = {n: {ls, wins}}, mit allen Fenstern samt Lage und Arbeitsfläche.
+const DSET_DESK = ['fs', 'theme', 'dtStyle', 'tmColors', 'tmSize', 'awGeo', 'dtWall', 'dtIcons', 'dtIcon', 'dtHidden', 'dtIconTheme', 'dtIcoSize', 'dtWsN', 'dtWs', 'dtPane'];
+const dsetKey = (desk = S.desk) => (desk ? 'dtSets' : 'deskSets');
+const dsetCur = (desk = S.desk) => (desk ? 'dtSetCur' : 'deskSetCur');
+// Kopf mit Umschalter zur jeweils anderen Ansicht und die drei Felder; before() läuft vor jedem Klick (Startmenü schließen)
+function deskSetDraw(root = $('#deskset'), desk = false, before = () => {}) {
+  const all = LS.get(dsetKey(desk), {}), cur = LS.get(dsetCur(desk), 0), sw = desk ? t('Zur klassischen Ansicht wechseln') : t('Zum virtuellen Desktop wechseln');
+  root.innerHTML = `<div class="dset-head"><span class="side-head">DeskSet</span><button type="button" data-a="switch" title="${sw}" aria-label="${sw}">${svg(desk ? 'dual' : 'desktop')}</button></div><div class="dset-row">${[1, 2, 3].map((n) => {
+    const on = !!all[n], up = on ? t('DeskSet {n} laden', { n }) : t('DeskSet {n} ist noch leer – mit ▼ speichern', { n }), down = t('Aktuelles Aussehen als DeskSet {n} speichern', { n });
+    return `<div class="dset${on ? ' full' : ''}${on && cur === n ? ' on' : ''}"><b>${n}</b><button type="button" data-n="${n}" data-a="load" title="${up}" aria-label="${up}"${on ? '' : ' disabled'}>${svg('triup')}</button><button type="button" data-n="${n}" data-a="save" title="${down}" aria-label="${down}">${svg('tridown')}</button></div>`;
+  }).join('')}</div>`;
+  const acts = { load: deskSetLoad, save: deskSetSave, switch: () => (desk ? DT.leave() : DT.enter()) };
+  root.querySelectorAll('button').forEach((b) => (b.onclick = () => { before(); acts[b.dataset.a](+b.dataset.n); }));
+}
+// Offene Fenster beschreiben: {k: ed|nt|wd|dk, min, …}; lost = es gibt Text, der noch in keiner Datei steht
+function deskSetWins() {
+  const wins = [];
+  let lost = false;
+  const z = (w) => +w.style.zIndex || 0;
+  if (ED.cur) {
+    const f = ED.list.map((x) => x._file());
+    lost = f.some((x) => x.dirty);
+    wins.push([z(ED.cur), { k: 'ed', min: ED.cur.hidden, cur: ED.list.indexOf(ED.cur), files: f.map((x) => ({ host: x.host, path: x.path || '' })) }]);
+  }
+  const nt = $('.nt-bg'), wd = $('.wd-bg'), dk = $('.dk-bg');
+  if (nt) { const s = nt._state(); lost = lost || s.dirty; wins.push([z(nt), { k: 'nt', min: nt.hidden, id: s.id }]); }
+  if (wd) { const s = wd._state(); lost = lost || s.dirty; wins.push([z(wd), { k: 'wd', min: wd.hidden, host: s.host, path: s.path }]); }
+  if (dk) wins.push([z(dk), { k: 'dk', min: dk.hidden, host: $('.dk-host', dk).value }]);
+  if (S.desk) {
+    for (const [, d] of wins) d.geo = DT.winGeo({ ed: ED.cur, nt, wd, dk }[d.k]);
+    for (const [w, d] of DT.winList()) wins.push([z(w), d]);
+  }
+  return { wins: wins.sort((a, b) => a[0] - b[0]).map((x) => x[1]), lost };
+}
+// Fenster wie gespeichert öffnen; was nicht dazugehört, wird geschlossen – mit ungespeichertem Text oder laufendem Skript nur minimiert.
+let dsetSeq = 0;
+async function deskSetOpen(wins) {
+  if (!wins) return;                                    // Set aus der Zeit vor den Fenstern
+  const seq = ++dsetSeq, desk = S.desk, ws = LS.get('dtWs', 1), get = (k) => wins.find((w) => w.k === k);
+  const min = (bg) => { if (bg && !bg.hidden) $('[data-a=min]', bg).click(); };
+  const ed = get('ed');
+  for (const x of [...ED.list]) { const f = x._file(); if (!x._busy() && !ed?.files.some((y) => y.path && y.host === f.host && y.path === f.path)) x._close(); }
+  if (!ed) min(ED.cur);
+  for (const k of ['nt', 'wd', 'dk']) { const bg = $(`.${k}-bg`); if (bg && !get(k)) { if (bg._state?.().dirty) min(bg); else bg._close(); } }
+  document.querySelectorAll('.ed-bg.aw, .nt-bg.aw, .wd-bg.aw, .dk-bg.aw').forEach((bg) => awPlace(bg));
+  const have = desk ? DT.winPrep(wins) : null;         // Terminals und Programme, die schon offen sind
+  const front = [];
+  for (const w of wins) {
+    if (w.k === 'ed') {
+      const files = w.files.filter((f) => hostById(f.host));
+      const got = await Promise.all(files.map(async (f) => {
+        if (!f.path || ED.list.some((x) => x._file().host === f.host && x._file().path === f.path)) return '';
+        try { return (await api('read?' + qs({ host: f.host, path: f.path }))).text; } catch (e) { toast(`${basename(f.path)}: ${e.message}`, 'err'); return null; }
+      }));
+      if (seq !== dsetSeq || S.desk !== desk) return;
+      const tabs = files.map((f, i) => {
+        if (got[i] === null) return null;
+        openEditor({ host: f.host }, { name: f.path ? basename(f.path) : t('Unbenannt') + '.txt', full: f.path, dir: '' }, got[i]);
+        return ED.cur;
+      });
+      const cur = tabs[files.indexOf(w.files[w.cur])];
+      if (cur && ED.list.includes(cur)) edShow(cur);
+      front.push([w, () => ED.cur]);
+    } else if (w.k === 'nt') {
+      const bg = $('.nt-bg');
+      if (!bg) await notesDialog({ id: w.id }); else if (!bg._state().dirty) bg._select(w.id);
+      front.push([w, () => $('.nt-bg')]);
+    } else if (w.k === 'wd') {
+      if (!$('.wd-bg')) await wordWin();
+      const bg = $('.wd-bg'), s = bg._state();
+      if (!s.dirty && (s.host !== w.host || s.path !== w.path) && (!w.path || hostById(w.host))) await bg._open(w.path ? { host: w.host, path: w.path } : null);
+      front.push([w, () => $('.wd-bg')]);
+    } else if (w.k === 'dk') {
+      dockerWin(hostById(w.host) ? w.host : undefined);
+      front.push([w, () => $('.dk-bg')]);
+    } else if (desk) {
+      try { const el = await DT.winOpen(w, have.get(w)); front.push([w, () => el]); } catch (e) { toast(e.message, 'err'); }
+    }
+    if (seq !== dsetSeq || S.desk !== desk) return;
+  }
+  for (const [w, f] of front) { const bg = f(); if (!bg || !bg.isConnected) continue; if (desk) DT.winPut(bg, w.geo); if (w.min) min(bg); else winRaise(bg); }
+  areaSync();
+  if (desk) DT.goTo(ws);
+}
+async function deskSetSave(n) {
+  const desk = S.desk, store = dsetKey();
+  if (LS.get(store, {})[n] && !(await confirm_('DeskSet ' + n, t('DeskSet {n} mit dem aktuellen Aussehen überschreiben?', { n }), t('Speichern')))) return;
+  const ls = {};
+  for (const k of desk ? DSET_DESK : DSET_KEYS) ls[k] = localStorage.getItem('sfc.' + k);
+  const { wins, lost } = deskSetWins();
+  const set = desk ? { ls, wins } : { ls, wins, dual: S.dual, term: !!TERM.el && !TERM.el.hidden, panes: S.panes.slice(0, 2).map((p) => ({ sort: { ...p.sort }, view: p.view, hidden: p.hidden })) };
+  // Eigene Symbole sind Bilder: der Speicher des Browsers (etwa 5 MB) kann voll sein
+  try { LS.set(store, { ...LS.get(store, {}), [n]: set }); } catch { toast(t('DeskSet {n} nicht gespeichert: Der Speicher des Browsers ist voll', { n }), 'err'); return; }
+  LS.set(dsetCur(), n);
+  deskSetDraw();
+  toast(t('Aussehen als DeskSet {n} gespeichert', { n }) + (lost ? ' – ' + t('nicht gespeicherter Text in den Fenstern gehört nicht dazu') : ''), 'ok');
+}
+function deskSetLoad(n) {
+  const set = LS.get(dsetKey(), {})[n];
+  if (!set) return;
+  const theme = THEME.pref;
+  deskSetLook(n, set);
+  if (THEME.pref !== theme) deskSetTheme();
+  deskSetOpen(set.wins);
+  toast(t('DeskSet {n} geladen', { n }), 'ok');
+}
+// Das Design (hell/dunkel) steht auch auf dem Server, sonst käme beim nächsten Start das alte
+const deskSetTheme = () => api('settings', { json: { theme: THEME.pref } }).catch((e) => toast(e.message, 'err'));
+// Nur das Aussehen, ohne Fenster und Server – beim Start schon vor der Anmeldung
+function deskSetLook(n, set, desk = S.desk) {
+  for (const k of desk ? DSET_DESK : DSET_KEYS) { if (!(k in set.ls)) continue; const v = set.ls[k]; if (v == null) localStorage.removeItem('sfc.' + k); else localStorage.setItem('sfc.' + k, v); }
+  LS.set(dsetCur(desk), n);
+  applyTheme(LS.get('theme', 'dark'));
+  if (desk) {
+    TERM.size = LS.get('tmSize', 15);
+    if (TERM.el) $('.tm-szv', TERM.el).textContent = TERM.size;
+    S.fontSize = LS.get('fs', 15); applyFont();
+    if (S.desk) DT.setLook(); else if (set.wins) LS.set('dtWins', []);      // Start: DT.enter() folgt, die Fenster kommen aus dem Set
+    return;
+  }
+  // Leisten, Spalten, Größen
+  applyTbLayout(); applyCols(); applyBars();
+  for (const k of Object.keys(COLW)) delete COLW[k];
+  Object.assign(COLW, LS.get('colW', {})); applyColW();
+  TERM.size = LS.get('tmSize', 15); TERM.mode = LS.get('tmMode2', 'dock');
+  if (TERM.el) $('.tm-szv', TERM.el).textContent = TERM.size;
+  S.fontSize = LS.get('fs', 15); applyFont();      // setzt auch die Schrift der Terminals
+  areaRemount();
+  // Datei-Fenster: Ansicht und Sortierung, Rechner und Ordner bleiben
+  set.panes.forEach((v, i) => { const p = S.panes[i]; p.sort = { ...v.sort }; p.view = v.view; p.hidden = v.hidden; p.persist(); });
+  S.dual = set.dual; LS.set('dual', S.dual);
+  layoutPanes();
+  if (TERM.sessions.length) termShow(set.term);
+  deskSetDraw();
+}
+
+// Die drei Leisten oben einzeln aus- und einblenden, je Browser gemerkt. Der Knopf steht links neben seiner Leiste und ist
+// so hoch wie sie; Knöpfe ausgeblendeter Leisten rutschen mit Beschriftung darunter (CSS order).
+const BARS = [
+  ['pbOff', 'pb-off', '#pbGrip', '#pvebar', 'Proxmox', 'Proxmox, Drop Save'],
+  ['rbOff', 'rb-off', '#rbGrip', '#rcbar', 'rclone', 'rclone'],
+  ['fbOff', 'fb-off', '#fbGrip', '#favbar', t('Favoriten'), t('Favoriten')],
+];
+function applyBars() {
+  for (const [key, cls, id, , name, tip] of BARS) {
+    const off = LS.get(key, false), g = $(id);
+    document.body.classList.toggle(cls, off);
+    g.classList.toggle('off', off);
+    g.title = tip + ': ' + (off ? t('einblenden') : t('ausblenden'));
+    g.setAttribute('aria-label', g.title);
+    g.setAttribute('aria-expanded', String(!off));
+    g.innerHTML = `<i>${off ? '›' : '‹'}</i><span>${name}</span>`;
+    g.onclick = () => { LS.set(key, !off); applyBars(); setTimeout(termFit, 30); };
+  }
+  miniPlace();
+  barGrips();
+}
+// Höhe der Knöpfe an die Leisten anpassen; ohne rclone gibt es dessen Leiste und Knopf nicht.
+function barGrips() {
+  for (const [, , id, bar] of BARS) {
+    const g = $(id), b = $(bar);
+    g.hidden = b.hidden;
+    g.style.height = g.classList.contains('off') ? '' : b.offsetHeight + 'px';
+  }
+}
+{
+  const ro = new ResizeObserver(barGrips), mo = new MutationObserver(barGrips);
+  for (const [, , , bar] of BARS) { ro.observe($(bar), { box: 'border-box' }); mo.observe($(bar), { attributes: true, attributeFilter: ['hidden'] }); }
 }
 
 // Ist ein Werkzeug für die Auswahl im Fenster p benutzbar?
@@ -1781,6 +1981,7 @@ function openEditor(p, e, text) {
     return true;
   };
   bg._close = close;
+  bg._busy = () => dirty || !!RUN.alive;
   // Fensterknopf „Schließen“: alle Tabs, bei ungespeicherten jeweils mit Rückfrage
   bg._closeAll = () => { for (const x of [...ED.list]) if (!x._close()) return; };
   const onZoom = () => { lastLines = -1; applySize(); };
@@ -2437,6 +2638,15 @@ function areaHasKeys(bg, ev) {
   if (isWin(bg)) return bg.contains(ev.target);
   return bg === areaTop() && !ev.target.closest?.('.aw, .fw');
 }
+const areaKind = (bg) => ['nt', 'wd', 'dk'].find((k) => bg.classList.contains(k + '-bg')) || 'ed';
+// Lage und Größe eines Fensters (.aw) wie zuletzt gemerkt, sonst mittig
+function awPlace(bg) {
+  const kind = areaKind(bg);
+  const g = LS.get('awGeo', {})[kind] || { w: Math.min((kind === 'dk' ? 1180 : 1000) * ZF(), innerWidth * (kind === 'dk' ? 0.94 : 0.8)), h: Math.min(680 * ZF(), innerHeight * 0.8) };
+  const w = Math.min(g.w, innerWidth - 8), h = Math.min(g.h, innerHeight - 8);
+  const x = g.x ?? (innerWidth - w) / 2, y = g.y ?? (innerHeight - h) / 2;
+  Object.assign(bg.style, { width: w + 'px', height: h + 'px', left: Math.max(0, Math.min(innerWidth - w, x)) + 'px', top: Math.max(0, Math.min(innerHeight - h, y)) + 'px' });
+}
 function areaMount(bg) {
   const win = areaAsWin();
   bg.classList.toggle('aw', win);
@@ -2447,12 +2657,9 @@ function areaMount(bg) {
     areaSync();
     return;
   }
-  const kind = bg.classList.contains('nt-bg') ? 'nt' : 'ed';
+  const kind = areaKind(bg);
   if (bg.parentNode !== floatRoot()) {
-    const g = LS.get('awGeo', {})[kind] || { w: Math.min(1000 * ZF(), innerWidth * 0.8), h: Math.min(680 * ZF(), innerHeight * 0.8) };
-    const w = Math.min(g.w, innerWidth - 8), h = Math.min(g.h, innerHeight - 8);
-    const x = g.x ?? (innerWidth - w) / 2, y = g.y ?? (innerHeight - h) / 2;
-    Object.assign(bg.style, { width: w + 'px', height: h + 'px', left: Math.max(0, Math.min(innerWidth - w, x)) + 'px', top: Math.max(0, Math.min(innerHeight - h, y)) + 'px' });
+    awPlace(bg);
     floatRoot().appendChild(bg);
     areaSync();
   }
@@ -2465,7 +2672,7 @@ function areaMount(bg) {
     if (!isWin(bg) || bg.hidden || bg.classList.contains('ed-off') || !bg.isConnected || bg.classList.contains('fs-on')) return;
     LS.set('awGeo', { ...LS.get('awGeo', {}), [kind]: { x: bg.offsetLeft, y: bg.offsetTop, w: bg.offsetWidth, h: bg.offsetHeight } });
   };
-  dragWin(bg, $('.ed-head, .nt-head', bg), 'button, input, select', () => isWin(bg) && !bg.classList.contains('fs-on'), keep);
+  dragWin(bg, $('.ed-head, .nt-head, .wd-head', bg), 'button, input, select', () => isWin(bg) && !bg.classList.contains('fs-on'), keep);
   let timer = 0;
   new ResizeObserver(() => {
     bg.classList.toggle('narrow', isWin(bg) && bg.offsetWidth < 960 * ZF());   // Werkzeuge in eine zweite Zeile
@@ -2473,7 +2680,7 @@ function areaMount(bg) {
   }).observe(bg);
 }
 // Nach dem Umschalten in der Config alle offenen Editor-/Notizfenster umsetzen (Text und Zustand bleiben).
-function areaRemount() { document.querySelectorAll('.ed-bg, .nt-bg').forEach(areaMount); areaSync(); }
+function areaRemount() { document.querySelectorAll('.ed-bg, .nt-bg, .wd-bg, .dk-bg').forEach(areaMount); areaSync(); }
 function areaSync() {
   const top = areaTop();
   $('#areaRoot').classList.toggle('idle', !top);
@@ -2626,6 +2833,8 @@ async function notesDialog(opts = {}) {
     cur = { id: '', title: '', ...NOTE_DEF, enc: false, text, mtime: 0 };
     dirty = !!text; show(); title.focus();
   };
+  bg._state = () => ({ id: cur ? cur.id : '', dirty });
+  bg._select = (id) => select(notes.find((n) => n.id === id));
   const askPw = () => modal({
     title: t('Passwort für die Notiz'),
     body: `<div class="msg info">${t('Ohne dieses Passwort lässt sich die Notiz nicht mehr öffnen – es wird nirgends gespeichert.')}</div>
@@ -2701,6 +2910,7 @@ async function notesDialog(opts = {}) {
   bgc.addEventListener('input', () => { cur.bg = bgc.value; applyLook(); setDirty(true); });
   $('.presets', bg).querySelectorAll('button').forEach((b) => (b.onclick = () => { if (!cur) return; cur.fg = b.dataset.fg; cur.bg = b.dataset.bg; applyLook(); setDirty(true); }));
   $('.nt-tools .fsz', bg).querySelectorAll('button').forEach((b) => (b.onclick = () => { if (!cur) return; cur.size = Math.max(8, Math.min(72, cur.size + 2 * b.dataset.d)); applyLook(); setDirty(true); }));
+  bg._close = close;
   const actions = { close, new: () => newNote(), save, del, fs: () => fsToggle(bg, null), spell: spToggle,
     min: () => miniAdd(bg, (cur && cur.title) || t('Notizen'), 'note', 't-yellow', () => { if (!ta.disabled) ta.focus(); }) };
   fsButtons();
@@ -2710,7 +2920,7 @@ async function notesDialog(opts = {}) {
 
   try { notes = (await api('notes')).notes; } catch (err) { toast(err.message, 'err'); }
   if (opts.text) newNote(opts.text);
-  else if (notes[0]) select(notes[0]);
+  else if (notes[0]) select(notes.find((n) => n.id === opts.id) || notes[0]);
   else show();
 }
 
@@ -2719,8 +2929,11 @@ async function notesDialog(opts = {}) {
 // Abschlussseite. Der Dienst selbst läuft weiter (sonst käme niemand mehr hinein).
 async function quitApp() {
   if (!(await confirm_(t('Beenden'), t('SSH File Copy beenden? Alle Terminals und SSH-Verbindungen werden geschlossen.') + (uploads.some((u) => u.state === 'running') ? ' <b>' + t('Laufendes Hochladen wird abgebrochen.') + '</b>' : '') + (serverJobs.some((j) => j.state === 'running') ? ' ' + t('Laufende Aufträge (Kopieren …) werden auf dem Server noch fertig ausgeführt.') : ''), 'QUIT', true))) return;
+  const wd = $('.wd-bg');
+  if (wd && !(await wd._leaveOk())) return;       // ungespeichertes WORD-Dokument
   try { TERM.sessions.forEach((x) => { try { x.ws && x.ws.close(); } catch { /* */ } }); } catch { /* */ }
   try { await api('quit', { json: {} }); } catch { /* Server weg – trotzdem beenden */ }
+  sessionStorage.removeItem('sfc.started');       // „Neu starten“ danach ist wieder ein erster Start
   // Alle Abfragen (Uhr, Ping, Proxmox, Speicherplatz …) anhalten – die Oberfläche ist weg
   const last = setTimeout(() => {}, 0);
   for (let i = 1; i <= last; i++) { clearTimeout(i); clearInterval(i); }
@@ -3002,16 +3215,16 @@ async function configDialog(selectId, startTab) {
           (sel && !hostById(sel) ? `<option value="${esc(sel)}" selected>${esc(sel)} (${t('fehlt')})</option>` : '');
         root.innerHTML = `<div class="cfg-form">
           <h3>${t('Favoriten (Leiste unter der rclone-Leiste)')}</h3>
-          <p class="hint">${t('Neue Favoriten: im Dateifenster Rechtsklick auf einen Ordner (oder auf eine freie Stelle) → „Als Favorit hinzufügen …“. Hier lassen sie sich umbenennen, kopieren, löschen und sortieren.')}</p>
+          <p class="hint">${t('Neue Favoriten: im Dateifenster Rechtsklick auf einen Ordner (oder auf eine freie Stelle) → „Als Favorit hinzufügen …“; Verbindungen und Syncs über den Stern in ReDesk bzw. SYNC. Hier lassen sie sich umbenennen, kopieren, löschen und sortieren.')}</p>
           <div class="fav-list">${favs.map((f, i) => `<div class="fav-row" data-i="${i}">
             <input class="fn" placeholder="${t('Name')}" value="${esc(f.name)}" title="${t('Name (Umbenennen)')}">
-            <select class="fh">${hostOpts(f.host)}</select>
-            <input class="fp" placeholder="/pfad/zum/ordner" value="${esc(f.path)}" spellcheck="false">
+            ${f.type ? `<span class="fav-kind${favCls(f)}">${f.type === 'sync' ? 'SYNC' : 'ReDesk'}</span>` : `<select class="fh">${hostOpts(f.host)}</select>
+            <input class="fp" placeholder="/pfad/zum/ordner" value="${esc(f.path)}" spellcheck="false">`}
             <button class="btn" data-a="u" title="${t('Nach oben')}">▲</button><button class="btn" data-a="d" title="${t('Nach unten')}">▼</button>
             <button class="btn fav-copy" data-a="c" title="${t('Kopieren')}">${svg('copy')}</button><button class="btn danger" data-a="x" title="${t('Löschen')}">✕</button></div>`).join('') || `<p class="hint">${t('Noch keine Favoriten.')}</p>`}</div>
           <div style="display:flex;gap:10px;margin-top:14px"><button class="btn" data-a="add">${t('+ Favorit hinzufügen')}</button><button class="btn primary" data-a="save">${t('Speichern')}</button></div>
           <div class="out"></div></div>`;
-        const collect = () => root.querySelectorAll('.fav-row').forEach((r) => { const f = favs[+r.dataset.i]; f.name = $('.fn', r).value; f.host = $('.fh', r).value; f.path = $('.fp', r).value.trim(); });
+        const collect = () => root.querySelectorAll('.fav-row').forEach((r) => { const f = favs[+r.dataset.i]; f.name = $('.fn', r).value; if (f.type) return; f.host = $('.fh', r).value; f.path = $('.fp', r).value.trim(); });
         root.querySelectorAll('.fav-row').forEach((r) => {
           const i = +r.dataset.i;
           r.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
@@ -3034,7 +3247,7 @@ async function configDialog(selectId, startTab) {
         };
         $('[data-a=save]', root).onclick = async () => {
           collect();
-          const bad = favs.find((f) => !f.name.trim() || !f.path);
+          const bad = favs.find((f) => !f.name.trim() || (!f.type && !f.path));
           if (bad) { $('.out', root).innerHTML = `<div class="msg err">${t('Jeder Favorit braucht einen Namen und einen Ordner.')}</div>`; return; }
           try {
             favs = (await favSave(favs)).map((f) => ({ ...f }));
@@ -3348,6 +3561,9 @@ async function configDialog(selectId, startTab) {
             <label><input type="radio" name="theme" value="auto" ${THEME.pref === 'auto' ? 'checked' : ''}> ${t('Automatisch (wie das Betriebssystem)')}</label>
           </div>
           <p class="hint">${t('Gilt sofort und für alle Browser, die diese Oberfläche öffnen.')}</p>
+          <h3 style="margin-top:26px">${t('Stil')}</h3>
+          <div class="cfg-style" style="margin-top:8px"></div>
+          <p class="hint">${t('Derselbe Stil wie im Erscheinungsbild des Desktops. Ein Stil bringt sein eigenes helles oder dunkles Design mit, „Standard“ folgt der Einstellung darüber.')} ${t('Gilt für diesen Browser.')}</p>
           <h3 style="margin-top:26px">${t('Werkzeugleiste (links)')}</h3>
           <div class="radio-row" style="margin-top:8px">
             <label><input type="radio" name="tbtext" value="1" ${LS.get('tbText', false) ? 'checked' : ''}> ${t('Mit Text')}</label>
@@ -3370,6 +3586,7 @@ async function configDialog(selectId, startTab) {
           catch (e) { toast(e.message, 'err'); }
         };
         $('[data-a=brand]', root).onclick = saveBrand;
+        DX.styleBox($('.cfg-style', root));
         api('spell/langs').then((d) => {
           const sel = $('[name=spell]', root);
           if (!sel) return;
@@ -3580,6 +3797,7 @@ function fmtUptime(s) {
 }
 // Proxmox-Leiste zeichnen: CPU-Last je Knoten und ein Knopf je VM/LXC.
 function renderPve() {
+  if (S.desk) DT.pveSync();
   const bar = $('#pveInner');
   const show = PVE.enabled && (PVE.guests.length || PVE.error || (PVE.cpu && PVE.nodes.length));
   if (!show) { bar.innerHTML = ''; return; }
@@ -3649,7 +3867,12 @@ async function pveAction(g) {
       <p>${run ? t('Herunterfahren (sauberes Shutdown über ACPI bzw. im Container)?') : t('Jetzt starten oder ein Backup erstellen?')}</p>`,
     buttons,
   });
-  if (!act) return;
+  if (act) pveDo(g, act);
+}
+// Eine Aktion ausführen (Dialog oben, Startmenü des Desktops)
+async function pveDo(g, act) {
+  const nm = `${g.type === 'lxc' ? t('Container') : 'VM'} ${g.vmid}${g.name ? ' – ' + g.name : ''}`;
+  if (pveBackupOn(g)) { toast(t('{n}: Backup läuft noch – bitte warten', { n: nm })); return; }
   if (act === 'backup') { pveBackup(g, nm); return; }
   if (act === 'stop' && !window.confirm(t('Wirklich hart ausschalten? Ungespeicherte Daten in der Maschine gehen verloren.'))) return;
   try {
@@ -3753,8 +3976,28 @@ async function favSave(list) {
   renderFav();
   return FAV.list;
 }
+// Favoriten sind Ordner {host, path} oder Einträge aus ReDesk/SYNC {type, ref}; diese haben eigene Farben (Klasse f-…).
+const favCls = (f) => (f.type ? ' f-' + f.type : '');
+const favIcon = (f) => ({ redesk: 'screen', sync: 'refresh' }[f.type] || 'star');
+const favTip = (f) => (f.type === 'redesk' ? `ReDesk: ${f.name}\n${t('Klick = verbinden · Rechtsklick = Menü')}` : f.type === 'sync' ? `SYNC: ${f.name}\n${t('Klick = Sync starten · Rechtsklick = Menü')}` : `${hostById(f.host)?.name || f.host}: ${f.path}`);
+// Kontextmenü-Einträge für ReDesk- und SYNC-Favoriten
+const favItems = (f) => (f.type === 'redesk'
+  ? [['screen', t('Verbinden'), () => redeskFav(f.ref)], ['more', t('ReDesk-Fenster öffnen'), () => redeskWin()]]
+  : [['play', t('Sync starten'), () => syncFav(f.ref)], ['info', t('Protokoll'), () => syncLog({ id: f.ref, name: f.name })], ['more', t('SYNC-Fenster öffnen'), () => syncWin()]]);
+const favHas = (type, ref) => FAV.list.some((f) => f.type === type && f.ref === ref);
+// Stern-Knopf in ReDesk und SYNC: zu den Favoriten hinzufügen bzw. wieder entfernen
+async function favToggle(type, ref, name) {
+  const on = !favHas(type, ref);
+  try {
+    await favSave(on ? [...FAV.list, { type, ref, name }] : FAV.list.filter((f) => !(f.type === type && f.ref === ref)));
+    toast(on ? t('Favorit „{n}“ hinzugefügt', { n: name }) : t('Favorit „{n}“ entfernt', { n: name }), 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+const favBtn = (type, ref) => `<button class="fw-ib fav-st ${favHas(type, ref) ? 'on' : ''}" title="${favHas(type, ref) ? t('Aus den Favoriten entfernen') : t('Zu den Favoriten hinzufügen')}">${svg('star')}</button>`;
 // Favorit im aktiven Fenster öffnen (anderer Rechner → Rechner wechseln).
 function favOpen(f, pane = AP()) {
+  if (f.type === 'redesk') { redeskFav(f.ref); return; }
+  if (f.type === 'sync') { syncFav(f.ref); return; }
   if (!hostById(f.host)) { toast(t('Rechner des Favoriten „{n}“ gibt es nicht (mehr)', { n: f.name }), 'err'); return; }
   if (pane.host === f.host) pane.open(f.path); else pane.setHost(f.host, f.path);
 }
@@ -3771,6 +4014,7 @@ function renderFav() {
   if (!bar) return;
   const act = AP();
   const chips = FAV.list.map((f, i) => {
+    if (f.type) return `<button class="fav-chip${favCls(f)}" data-i="${i}" title="${esc(favTip(f))}">${svg(favIcon(f))}<span>${esc(f.name)}</span></button>`;
     const h = hostById(f.host);
     const on = act && act.host === f.host && act.path === f.path;
     return `<button class="fav-chip${on ? ' on' : ''}${h ? '' : ' gone'}" data-i="${i}" title="${esc(`${f.name}\n${h ? h.name : f.host + ' – ' + t('Rechner fehlt')}: ${f.path}\n\n${t('Klick = öffnen · Rechtsklick = Menü · Dateien hierher ziehen = kopieren (Umschalt = verschieben)')}`)}">${svg('star')}<span>${esc(f.name)}</span></button>`;
@@ -3783,9 +4027,9 @@ function renderFav() {
     b.onclick = () => favOpen(f);
     b.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
-      const items = [['open', t('Öffnen'), () => favOpen(f)]];
-      if (otherPane()) items.push(['dual', t('Im anderen Fenster öffnen'), () => { setActive(otherPane().idx); favOpen(f); }]);
-      if (hostById(f.host) && !isRc(f.host)) items.push(['term', t('Terminal in diesem Ordner'), () => termNew(f.host, f.path)]);
+      const items = f.type ? favItems(f) : [['open', t('Öffnen'), () => favOpen(f)]];
+      if (!f.type && otherPane()) items.push(['dual', t('Im anderen Fenster öffnen'), () => { setActive(otherPane().idx); favOpen(f); }]);
+      if (!f.type && hostById(f.host) && !isRc(f.host)) items.push(['term', t('Terminal in diesem Ordner'), () => termNew(f.host, f.path)]);
       items.push('-');
       items.push(['rename', t('Umbenennen …'), async () => {
         const n = await prompt_(t('Favorit umbenennen'), t('Neuer Name'), f.name);
@@ -3793,11 +4037,12 @@ function renderFav() {
       }]);
       items.push(['more', t('Favoriten bearbeiten …'), () => configDialog(null, 'fav')]);
       items.push(['del', t('Entfernen'), async () => {
-        if (await confirm_(t('Favorit entfernen'), t('„{n}“ aus der Favoritenleiste entfernen? (Der Ordner selbst bleibt.)', { n: esc(f.name) }), t('Entfernen'), true))
+        if (await confirm_(t('Favorit entfernen'), (f.type ? t('„{n}“ aus der Favoritenleiste entfernen? (Der Eintrag selbst bleibt.)', { n: esc(f.name) }) : t('„{n}“ aus der Favoritenleiste entfernen? (Der Ordner selbst bleibt.)', { n: esc(f.name) })), t('Entfernen'), true))
           favSave(FAV.list.filter((x) => x !== f)).catch((e) => toast(e.message, 'err'));
       }, '', 'danger']);
       popMenu(ev, items);
     });
+    if (f.type) return;
     b.addEventListener('dragover', (e) => { if (dsAccepts(e)) { e.preventDefault(); e.stopPropagation(); b.classList.add('over'); } });
     b.addEventListener('dragleave', () => b.classList.remove('over'));
     b.addEventListener('drop', async (e) => {
@@ -4133,9 +4378,12 @@ const HELP_TOOLS = {
   info: ['Systeminfo eines Rechners in einem eigenen Fenster: Linux-Version, Kernel, Laufzeit, CPU und Auslastung, Temperaturen, RAM, Festplatten und Belegung, Netzwerk, Benutzer, laufende und fehlgeschlagene Dienste, Docker-Container, offene Ports. Programmnamen fremder Dienste bei den Ports sieht nur root.', 'System information of a host in its own window: Linux version, kernel, uptime, CPU and load, temperatures, RAM, disks and usage, network, users, running and failed services, Docker containers, open ports. Program names of other users’ services are only visible to root.'],
   net: ['Netzwerk aus Sicht des gewählten Rechners: alle Geräte in seinem privaten Netz mit IP, Namen (DNS/mDNS), MAC-Adresse, Hersteller, Antwortzeit und offenen Ports (die üblichen TCP-Ports; Web-Ports sind anklickbar), dazu Netzwerkkarten, Gateway, DNS-Server und die offenen Ports des Rechners selbst. Große Netze werden auf den /24-Bereich um den Rechner begrenzt.', 'The network as seen from the chosen host: all devices in its private network with IP, names (DNS/mDNS), MAC address, vendor, response time and open ports (the usual TCP ports; web ports are clickable), plus network cards, gateway, DNS servers and the host’s own open ports. Large networks are limited to the /24 range around the host.'],
   install: ['Fünf Textfelder für eigene Bash-Skripte, je mit RUN-Knopf. Der Inhalt wird beim Tippen und beim Schließen automatisch (verschlüsselt) auf dem Server gespeichert. RUN führt das Skript nach einer Rückfrage in dem Terminal aus, das gerade den Fokus hat – dort erscheinen Ausgabe und Rückfragen (z. B. sudo-Passwort). Ist kein Terminal offen, läuft es nach Rückfrage im Hintergrund über die SSH-Verbindung des aktiven Datei-Fensters; die Ausgabe zeigt der Knopf „Ausgabe“ in der Auftragsliste. Rückfragen des Skripts sind im Hintergrund nicht möglich.', 'Five text fields for your own bash scripts, each with a RUN button. The contents are saved automatically (encrypted) on the server while typing and on closing. RUN asks first and then executes the script in the terminal that currently has the focus – output and prompts (e.g. sudo password) appear there. If no terminal is open, it runs (after asking) in the background over the SSH connection of the active file pane; the “Output” button in the job list shows its output. Scripts cannot ask questions in the background.'],
-  sync: ['Gleicht zwei Ordner auf beliebigen eingerichteten Rechnern oder rclone-Speichern (☁) ab, in beide Richtungen oder nur in eine. „SYNC hinzufügen“ → zwei Ordner, Richtung und Name wählen; Lesen und Schreiben wird vorher geprüft. Es gewinnt immer die <b>neuere</b> Datei. Gelöschte Dateien kommen vorher in den <b>BACKUP-Ordner</b> (einer für alle Syncs, je Lauf ein Ordner mit Datum). Start: Knopf „Start-Sync“, <b>Crontab-Zeile</b> (Uhr des Servers) oder automatisch einige Sekunden, nachdem einer der Rechner eingeschaltet wurde. Ist ein Rechner aus, wird der Lauf ausgelassen und das in der Tabelle vermerkt. Der erste Lauf zeigt einen Plan und muss bestätigt werden, ebenso ungewöhnlich viele Löschungen oder ein leerer Ordner. <b>Alles Sync</b> führt alle Aufträge der Liste nacheinander aus, <b>Log</b> zeigt das Protokoll aller Syncs. Kennt ein rclone-Speicher kein Dateidatum, gelten beim ersten Lauf Dateien gleicher Größe als gleich. <b>COPY</b> ganz rechts legt eine Kopie des Auftrags mit allen Einstellungen an. Symlinks werden nicht abgeglichen. Der Abgleich läuft auf dem Server, der Browser darf geschlossen sein.', 'Synchronises two folders on any configured hosts or rclone storages (☁), in both directions or one way. “Add SYNC” → choose two folders, direction and name; read and write access is checked first. The <b>newer</b> file always wins. Deleted files are first moved to the <b>BACKUP folder</b> (one for all syncs, one dated folder per run). Start: “Start-Sync” button, <b>crontab line</b> (server clock) or automatically some seconds after one of the hosts was switched on. If a host is off the run is skipped and noted in the table. The first run shows a plan and must be confirmed, as must unusually many deletions or an empty folder. <b>Sync all</b> runs all jobs of the list one after another, <b>Log</b> shows the log of all syncs. If an rclone storage has no file dates, files of equal size count as equal on the first run. <b>COPY</b> on the far right creates a copy of the job with all settings. Symlinks are not synchronised. Syncing runs on the server, the browser may be closed.'],
-  redesk: ['Entfernte Desktops über <b>xfreerdp</b>, <b>rdesktop</b> (RDP) oder <b>VNC</b>. „Hinzufügen“ → Verbindung wählen, Rechner, Benutzer, Passwort, Farbtiefe, Ton, Zwischenablage usw. eintragen; ein fertiger Befehl wie „xfreerdp /v:… /u:…“ füllt die Felder von selbst aus. <b>COPY</b> legt eine Kopie des Eintrags an. Jede Verbindung läuft in einem eigenen Fenster; wird es größer oder kleiner gezogen, passt sich der entfernte Desktop an (rdesktop verbindet dafür bei manchen Rechnern kurz neu, VNC skaliert, wenn der Rechner seine Auflösung nicht ändern kann). In der Fensterleiste: Ton aus/an, Text senden, Strg+Alt+Entf, neu verbinden. Drucker brauchen einen CUPS-Druckserver. Die Programme laufen auf dem Server, auf dem eigenen PC wird nichts installiert. Schließen des Fensters trennt die Verbindung, Programme auf dem entfernten Rechner laufen weiter.', 'Remote desktops via <b>xfreerdp</b>, <b>rdesktop</b> (RDP) or <b>VNC</b>. “Add” → choose the connection and enter host, user, password, colour depth, sound, clipboard etc.; a ready-made command such as “xfreerdp /v:… /u:…” fills in the fields by itself. <b>COPY</b> creates a copy of the entry. Each connection runs in its own window; when you resize it the remote desktop adapts (rdesktop briefly reconnects for this with some hosts, VNC scales if the host cannot change its resolution). In the title bar: sound off/on, send text, Ctrl+Alt+Del, reconnect. Printers need a CUPS print server. The programs run on the server, nothing is installed on your own PC. Closing the window disconnects; programs on the remote host keep running.'],
-  desk: ['Virtueller Desktop: Arbeitsfläche über die ganze Seite, wie an einem Linux-PC – auf den Rechnern wird dafür nichts installiert. Doppelklick auf ein Symbol öffnet den Rechner, Favoriten oder Link; das Startmenü links unten enthält alle Programme und eine Suche. Dateifenster und Terminals lassen sich beliebig oft öffnen, Dateien von Fenster zu Fenster oder auf ein Rechner-Symbol ziehen (Umschalt = verschieben). Fenster: Kopfleiste ziehen, an allen Kanten in der Größe ändern, Doppelklick = maximieren, an den linken/rechten/oberen Rand ziehen = halbe Seite bzw. maximiert. Unten rechts: Verlauf der Zwischenablage (alle in SSH File Copy kopierten Texte; Stern = dauerhaft behalten), Bildschirmfoto (landet in der Zwischenablage; Rechtsklick: nur ein Fenster, verzögert), Arbeitsflächen (Mausrad wechselt, Rechtsklick ändert die Anzahl), Zoom für den ganzen Desktop, Vollbild, Uhr (Klick = Kalender), alle Fenster minimieren. Rechtsklick auf die Fläche: Hintergrund (auch eigenes Bild hochladen), Erscheinungsbild (Farbstil, Symbolthema, Symbolgröße) und mehr. Rechtsklick auf ein Symbol → „Symbol ändern“ gibt ihm ein anderes Bild. Doppelklick auf Bilder, PDFs, Videos und Musik öffnet sie in einem eigenen Fenster; Formate, die der Browser nicht kennt (MKV, AVI …), rechnet ffmpeg auf dem Server um, Untertitel (.srt/.vtt mit gleichem Namen) werden angezeigt. Der Browser läuft als Chromium auf dem Server und zeigt sein Bild im Fenster, ohne Ton; Seiten mit Ton über das Pfeil-Symbol im eigenen Browser öffnen. Womit die Oberfläche startet: Config → Allgemein. Zurück über Startmenü → „Klassische Ansicht“.', 'Virtual desktop: a full-page workspace like on a Linux PC – nothing is installed on the hosts. Double-click an icon to open the host, favourite or link; the start menu at the bottom left holds all programs and a search. Open as many file windows and terminals as you like, drag files from window to window or onto a host icon (Shift = move). Windows: drag the title bar, resize at every edge, double-click = maximise, drag to the left/right/top edge = half page or maximised. Bottom right: clipboard history (all texts copied in SSH File Copy; star = keep permanently), screenshot (goes to the clipboard; right-click: one window only, delayed), workspaces (mouse wheel switches, right-click changes the number), zoom for the whole desktop, full screen, clock (click = calendar), minimise all windows. Right-click the background for wallpaper (upload your own picture too), appearance (colour style, icon theme, icon size) and more. Right-click an icon → “Change icon” gives it another picture. Double-clicking pictures, PDFs, videos and music opens them in their own window; formats the browser does not know (MKV, AVI …) are converted by ffmpeg on the server, subtitles (.srt/.vtt with the same name) are shown. The browser is a Chromium on the server showing its picture in the window, without sound; use the arrow icon to open pages with sound in your own browser. What to start with: Config → General. Go back with start menu → “Classic view”.'],
+  sync: ['Gleicht zwei Ordner auf beliebigen eingerichteten Rechnern oder rclone-Speichern (☁) ab, in beide Richtungen oder nur in eine. „SYNC hinzufügen“ → zwei Ordner, Richtung und Name wählen; Lesen und Schreiben wird vorher geprüft. Es gewinnt immer die <b>neuere</b> Datei. Gelöschte Dateien kommen vorher in den <b>BACKUP-Ordner</b> (einer für alle Syncs, je Lauf ein Ordner mit Datum). Start: Knopf „Start-Sync“, <b>Crontab-Zeile</b> (Uhr des Servers) oder automatisch einige Sekunden, nachdem einer der Rechner eingeschaltet wurde. Ist ein Rechner aus, wird der Lauf ausgelassen und das in der Tabelle vermerkt. Der erste Lauf zeigt einen Plan und muss bestätigt werden, ebenso ungewöhnlich viele Löschungen oder ein leerer Ordner. <b>Alles Sync</b> führt alle Aufträge der Liste nacheinander aus, <b>Log</b> zeigt das Protokoll aller Syncs. Kennt ein rclone-Speicher kein Dateidatum, gelten beim ersten Lauf Dateien gleicher Größe als gleich. <b>COPY</b> ganz rechts legt eine Kopie des Auftrags mit allen Einstellungen an. Symlinks werden nicht abgeglichen. Der Abgleich läuft auf dem Server, der Browser darf geschlossen sein. Der Stern nimmt einen Sync in die Favoriten auf. Das Protokoll wird jeden Monat am vorletzten Tag geleert.', 'Synchronises two folders on any configured hosts or rclone storages (☁), in both directions or one way. “Add SYNC” → choose two folders, direction and name; read and write access is checked first. The <b>newer</b> file always wins. Deleted files are first moved to the <b>BACKUP folder</b> (one for all syncs, one dated folder per run). Start: “Start-Sync” button, <b>crontab line</b> (server clock) or automatically some seconds after one of the hosts was switched on. If a host is off the run is skipped and noted in the table. The first run shows a plan and must be confirmed, as must unusually many deletions or an empty folder. <b>Sync all</b> runs all jobs of the list one after another, <b>Log</b> shows the log of all syncs. If an rclone storage has no file dates, files of equal size count as equal on the first run. <b>COPY</b> on the far right creates a copy of the job with all settings. Symlinks are not synchronised. Syncing runs on the server, the browser may be closed. The star adds a sync to the favourites. The log is cleared every month on the second-last day.'],
+  redesk: ['Entfernte Desktops über <b>xfreerdp</b>, <b>rdesktop</b> (RDP) oder <b>VNC</b>. „Hinzufügen“ → Verbindung wählen, Rechner, Benutzer, Passwort, Farbtiefe, Ton, Zwischenablage usw. eintragen; ein fertiger Befehl wie „xfreerdp /v:… /u:…“ füllt die Felder von selbst aus. <b>COPY</b> legt eine Kopie des Eintrags an. Jede Verbindung läuft in einem eigenen Fenster; wird es größer oder kleiner gezogen, passt sich der entfernte Desktop an (rdesktop verbindet dafür bei manchen Rechnern kurz neu, VNC skaliert, wenn der Rechner seine Auflösung nicht ändern kann). In der Fensterleiste: Ton aus/an, Text senden, Strg+Alt+Entf, neu verbinden. Drucker brauchen einen CUPS-Druckserver. Die Programme laufen auf dem Server, auf dem eigenen PC wird nichts installiert. Schließen des Fensters trennt die Verbindung, Programme auf dem entfernten Rechner laufen weiter. <b>Borderless</b> (Haken oder Knopf in der Titelleiste) zeigt nur einen ganz schmalen Rahmen; die Titelleiste erscheint, wenn die Maus oben in der Mitte am kleinen Griff stehen bleibt. <b>Start in Fullscreen</b> öffnet die Verbindung über den ganzen Bildschirm. Der Stern nimmt sie in die Favoriten auf.', 'Remote desktops via <b>xfreerdp</b>, <b>rdesktop</b> (RDP) or <b>VNC</b>. “Add” → choose the connection and enter host, user, password, colour depth, sound, clipboard etc.; a ready-made command such as “xfreerdp /v:… /u:…” fills in the fields by itself. <b>COPY</b> creates a copy of the entry. Each connection runs in its own window; when you resize it the remote desktop adapts (rdesktop briefly reconnects for this with some hosts, VNC scales if the host cannot change its resolution). In the title bar: sound off/on, send text, Ctrl+Alt+Del, reconnect. Printers need a CUPS print server. The programs run on the server, nothing is installed on your own PC. Closing the window disconnects; programs on the remote host keep running. <b>Borderless</b> (tick or button in the title bar) shows only a very thin frame; the title bar appears when the mouse rests on the small handle at the top centre. <b>Start in fullscreen</b> opens the connection across the whole screen. The star adds it to the favourites.'],
+  docker: ['Zeigt die Docker-Container des gewählten Rechners mit Zustand, IP-Adresse, Ports, CPU-Last und Speicher. Je Container: <b>Start/Stop</b>, <b>Restart</b>, <b>Terminal</b> im Container, <b>Log</b> (läuft mit), <b>Update</b>, <b>Clone</b> und <b>Löschen</b>. „Image hochladen“ lädt eine mit „docker save“ erstellte Datei vom eigenen PC oder von einem Rechner, oder holt ein Image aus dem Netz; danach lässt sich der passende Container gleich damit aktualisieren – Name, Ports, Netze und Volumes bleiben, der alte Container bleibt auf Wunsch als „…-alt“ stehen, und startet der neue nicht, kommt der alte von selbst zurück. „Images / Aufräumen“ löscht nicht gebrauchte Images. Der Benutzer des Rechners muss Docker benutzen dürfen (root oder Gruppe docker).', 'Shows the Docker containers of the selected host with state, IP address, ports, CPU load and memory. Per container: <b>Start/Stop</b>, <b>Restart</b>, <b>terminal</b> inside the container, <b>log</b> (live), <b>Update</b>, <b>Clone</b> and <b>delete</b>. “Upload image” loads a file made with “docker save” from your own PC or from a host, or pulls an image from the network; the matching container can then be updated with it right away – name, ports, networks and volumes stay, the old container can be kept as “…-alt”, and if the new one does not start, the old one comes back by itself. “Images / clean up” deletes unused images. The host’s user must be allowed to use Docker (root or group docker).'],
+  word: ['Kleine Textverarbeitung auf weißen <b>DIN-A4-Blättern</b>: Überschriften, Schriftart, Größe, Farben, Ausrichtung, Listen, Seitenumbruch (Strg+Enter). <b>Tabellen</b> einfügen und mit Rechtsklick Zeilen und Spalten ändern (Tab = nächste Zelle, Spaltenbreite am Rand ziehen), <b>Symbole</b> über das Ω. Die Uhr zeigt die zuletzt geöffneten und gespeicherten Dokumente. <b>Bilder</b> aus einer Datei, als Bildschirmfoto der Oberfläche, mit <b>Strg+V</b> oder durch Hineinziehen; ein Bild anklicken und an der Ecke ziehen ändert die Größe. <b>Rechtschreibprüfung</b> wie im Editor (Rechtsklick aufs Wort = Vorschläge). Gespeichert wird eine .html-Datei auf einem Rechner, die auch jeder Browser anzeigt; <b>PDF</b> speichert oder lädt das Dokument als PDF, <b>Strg+P</b> druckt.', 'Small word processor on white <b>A4 sheets</b>: headings, font, size, colours, alignment, lists, page break (Ctrl+Enter). Insert <b>tables</b> and change rows and columns by right-click (Tab = next cell, drag a border to change the column width), <b>symbols</b> via the Ω. The clock shows the recently opened and saved documents. <b>Pictures</b> from a file, as a screenshot of the interface, with <b>Ctrl+V</b> or by dragging them in; click a picture and drag its corner to resize it. <b>Spell check</b> as in the editor (right-click a word = suggestions). Documents are saved as an .html file on a host, which any browser can show; <b>PDF</b> saves or downloads the document as PDF, <b>Ctrl+P</b> prints.'],
+  haos: ['Schaltet Geräte in <b>Home Assistant</b>: Licht, Schalter, Lüfter, Rollläden, Heizung, Medien, Szenen, Skripte …, geordnet nach Räumen. Beim ersten Öffnen die Adresse und ein <b>Langlebiges Zugriffstoken</b> eintragen (in Home Assistant unter Profil → Sicherheit erstellen); es liegt verschlüsselt auf dem Server. Der Stern heftet ein Gerät oben an.', 'Switches devices in <b>Home Assistant</b>: lights, switches, fans, covers, heating, media, scenes, scripts …, grouped by room. On first use enter the address and a <b>long-lived access token</b> (create it in Home Assistant under Profile → Security); it is stored encrypted on the server. The star pins a device to the top.'],
+  desk: ['Virtueller Desktop: Arbeitsfläche über die ganze Seite, wie an einem Linux-PC – auf den Rechnern wird dafür nichts installiert. Doppelklick auf ein Symbol öffnet den Rechner, Favoriten oder Link; das Startmenü links unten enthält alle Programme und eine Suche. Dateifenster und Terminals lassen sich beliebig oft öffnen, Dateien von Fenster zu Fenster oder auf ein Rechner-Symbol ziehen (Umschalt = verschieben). Fenster: Kopfleiste ziehen, an allen Kanten in der Größe ändern, Doppelklick = maximieren, an den linken/rechten/oberen Rand ziehen = halbe Seite bzw. maximiert. Unten rechts: Verlauf der Zwischenablage (alle in SSH File Copy kopierten Texte; Stern = dauerhaft behalten), Bildschirmfoto (landet in der Zwischenablage; Rechtsklick: nur ein Fenster, verzögert), Arbeitsflächen (Mausrad wechselt, Rechtsklick ändert die Anzahl), Zoom für den ganzen Desktop, Vollbild, Uhr (Klick = Kalender), alle Fenster minimieren. Rechtsklick auf die Fläche: Hintergrund (auch eigenes Bild hochladen), Erscheinungsbild (Farbstil – auf Wunsch auch für die klassische Ansicht –, Symbolthema, Symbolgröße) und mehr. Rechtsklick auf ein Symbol → „Symbol ändern“ gibt ihm ein anderes Bild. Doppelklick auf Bilder, PDFs, Videos und Musik öffnet sie in einem eigenen Fenster; Formate, die der Browser nicht kennt (MKV, AVI …), rechnet ffmpeg auf dem Server um, Untertitel (.srt/.vtt mit gleichem Namen) werden angezeigt. Der Browser läuft als Chromium auf dem Server und zeigt sein Bild im Fenster, ohne Ton; Seiten mit Ton über das Pfeil-Symbol im eigenen Browser öffnen. Womit die Oberfläche startet: Config → Allgemein. Zurück über Startmenü → „Klassische Ansicht“. Rechtsklick auf ein Symbol → „Symbol ausblenden“; unter „Ausgeblendete“ im Startmenü lässt es sich wieder einblenden. Ist Proxmox eingerichtet, stehen dort auch die VMs mit Starten, Herunterfahren, Neustart und Backup.', 'Virtual desktop: a full-page workspace like on a Linux PC – nothing is installed on the hosts. Double-click an icon to open the host, favourite or link; the start menu at the bottom left holds all programs and a search. Open as many file windows and terminals as you like, drag files from window to window or onto a host icon (Shift = move). Windows: drag the title bar, resize at every edge, double-click = maximise, drag to the left/right/top edge = half page or maximised. Bottom right: clipboard history (all texts copied in SSH File Copy; star = keep permanently), screenshot (goes to the clipboard; right-click: one window only, delayed), workspaces (mouse wheel switches, right-click changes the number), zoom for the whole desktop, full screen, clock (click = calendar), minimise all windows. Right-click the background for wallpaper (upload your own picture too), appearance (colour style, icon theme, icon size) and more. Right-click an icon → “Change icon” gives it another picture. Double-clicking pictures, PDFs, videos and music opens them in their own window; formats the browser does not know (MKV, AVI …) are converted by ffmpeg on the server, subtitles (.srt/.vtt with the same name) are shown. The browser is a Chromium on the server showing its picture in the window, without sound; use the arrow icon to open pages with sound in your own browser. What to start with: Config → General. Go back with start menu → “Classic view”. Right-click an icon → “Hide icon”; under “Hidden” in the start menu it can be shown again. If Proxmox is set up, the VMs are listed there too with start, shut down, reboot and backup.'],
   help: ['Diese Übersicht (F1).', 'This overview (F1).'],
   clip: ['TextClipboard: öffnet ein kleines Fenster mit Textfeld zum Tippen oder Einfügen. Beim Schließen (×, Esc, „Übernehmen“ oder Strg+Enter) wird der Text zur Zwischenablage des gewählten Rechners – vorbelegt ist die aktuelle SSH-Verbindung (sichtbares Terminal, sonst aktives Fenster). Läuft dort ein Linux-Desktop (X11 oder Wayland), lässt er sich dort mit Strg+V einfügen; nötig ist xclip oder xsel (X11) bzw. wl-clipboard (Wayland) und derselbe Benutzer wie am Desktop (oder root). „Ins Terminal“ (oder Strg+Umschalt+Enter) fügt den Text direkt in die SSH-Sitzung dieses Rechners ein, wie getippt und ohne Enter – dafür braucht es keinen Desktop; ist kein Terminal offen, wird eins geöffnet. In jedem Fall liegt der Text danach in der Zwischenablage des Browsers und des Terminals (Strg+V, Einfügen-Knopf, Rechtsklick). „Verwerfen“ schließt ohne Übernahme.', 'TextClipboard: opens a small window with a text field for typing or pasting. When it is closed (×, Esc, “Apply” or Ctrl+Enter) the text becomes the clipboard of the selected host – preset is the current SSH connection (visible terminal, otherwise active pane). If a Linux desktop (X11 or Wayland) is running there, paste it with Ctrl+V; this needs xclip or xsel (X11) or wl-clipboard (Wayland) and the same user as on the desktop (or root). “Into terminal” (or Ctrl+Shift+Enter) pastes the text straight into the SSH session of that host, as if typed and without Enter – no desktop needed; if no terminal is open, one is opened. In any case the text is afterwards in the clipboard of the browser and the terminal (Ctrl+V, paste button, right click). “Discard” closes without applying.'],
   calc: ['Taschenrechner: Basis DEC/HEX/BIN/OCT umschalten, das Ergebnis erscheint gleichzeitig in allen Basen, als Zeichen (CHR) und in DEC als Grad° Minuten′ Sekunden″; Klick auf eine Zeile kopiert sie. Ganzzahlen rechnen exakt (beliebig groß), Kommazahlen mit Punkt (nur DEC). Funktionen sin, cos, tan (auch asin/acos/atan getippt), log (Basis 10), ln, √, x², xʸ, π; DEG/RAD schaltet Grad/Bogenmaß um. % rechnet wie ein Tischrechner (200 + 10% = 220, 200 * 10% = 20), MOD ist der Rest der Division. Grad-Eingabe 12°30\'15" ergibt Dezimalgrad. Dazu AND/OR/XOR/NOT und Schieben; 0x…, 0b…, 0o…, 0d… und \'A\' gehen in jeder Basis. ASC wandelt die Zeichen im Feld „Text“ in Zahlencodes, CHR die Zahlen (mit Komma getrennt) in Zeichen.', 'Calculator: switch base DEC/HEX/BIN/OCT, the result is shown in all bases at once, as a character (CHR) and in DEC as degrees° minutes′ seconds″; click a line to copy it. Integers are exact (any size), decimals with a point (DEC only). Functions sin, cos, tan (asin/acos/atan typed), log (base 10), ln, √, x², xʸ, π; DEG/RAD switches degrees/radians. % works like a desk calculator (200 + 10% = 220, 200 * 10% = 20), MOD is the remainder. Degree input 12°30\'15" gives decimal degrees. Also AND/OR/XOR/NOT and shifts; 0x…, 0b…, 0o…, 0d… and \'A\' work in every base. ASC turns the characters in the “Text” field into codes, CHR turns numbers (comma separated) into characters.'],
@@ -4177,6 +4425,7 @@ const HELP_SECTIONS = [
   ['Favoriten-Leiste', 'Favourites bar', [
     ['Gemerkte Ordner beliebiger Rechner. Anlegen: Rechtsklick auf einen Ordner (oder auf eine freie Stelle im Fenster) → <b>„Als Favorit hinzufügen …“</b> und einen Namen vergeben.', 'Remembered folders of any host. Add one: right-click a folder (or an empty spot in the pane) → <b>“Add as favourite …”</b> and give it a name.'],
     ['Klick öffnet den Ordner im aktiven Fenster (auch auf einem anderen Rechner). Rechtsklick: im anderen Fenster öffnen, Terminal, umbenennen, entfernen. Dateien auf einen Favoriten ziehen = dorthin kopieren (Umschalt = verschieben).', 'A click opens the folder in the active pane (also on another host). Right-click: open in the other pane, terminal, rename, remove. Drag files onto a favourite = copy there (Shift = move).'],
+    ['Der <b>Stern</b> in den Listen von ReDesk und SYNC nimmt eine Verbindung oder einen Sync in die Favoriten auf: ReDesk erscheint <b>pink</b> (Klick verbindet), SYNC <b>hellblau</b> (Klick startet den Sync).', 'The <b>star</b> in the ReDesk and SYNC lists adds a connection or a sync to the favourites: ReDesk appears in <b>pink</b> (a click connects), SYNC in <b>light blue</b> (a click starts the sync).'],
     ['Bearbeiten unter Config → Favoriten: umbenennen, Rechner/Ordner ändern, kopieren, löschen, sortieren.', 'Edit them under Config → Favourites: rename, change host/folder, copy, delete, sort.'],
   ]],
   ['Editor', 'Editor', [
@@ -4252,6 +4501,9 @@ const HELP_FILES = [
   ['web/vendor/', 'xterm.js (Terminal im Browser, MIT-Lizenz) mit Erweiterungen fit, unicode11, web-links.', 'xterm.js (terminal in the browser, MIT licence) with the fit, unicode11 and web-links add-ons.'],
   ['tools/make_light_theme.py', 'Erzeugt theme-light.css (Farben in OKLab-Helligkeit umgekehrt); tools/light-extra.css enthält Handkorrekturen.', 'Generates theme-light.css (colours inverted in OKLab lightness); tools/light-extra.css holds manual tweaks.'],
   ['web/redesk.js, web/vendor/novnc/', 'ReDesk: Liste, Eingabe und Fenster der RDP- und VNC-Verbindungen; das Bild zeigt noVNC (MPL 2.0).', 'ReDesk: list, dialog and windows of the RDP and VNC connections; the picture is shown by noVNC (MPL 2.0).'],
+  ['web/docker.js', 'DOCKER: Containerliste, Log, Klonen, Aktualisieren, Images.', 'DOCKER: container list, log, clone, update, images.'],
+  ['web/word.js', 'WORD: Textverarbeitung mit A4-Seiten, eigener PDF-Ausgabe und Druck.', 'WORD: word processor with A4 pages, its own PDF output and printing.'],
+  ['web/haos.js', 'HAOS: Geräte in Home Assistant schalten.', 'HAOS: switch devices in Home Assistant.'],
   ['web/sync.js', 'SYNC-Fenster: Tabelle, Anlegen, Plan bestätigen, Protokoll.', 'SYNC window: table, create, confirm plan, log.'],
   ['deploy/install.sh', 'Installation/Update auf Debian/Ubuntu: Pakete, Dateien nach /usr/lib und /usr/share, nginx-Site (Port 7788) und systemd-Dienst.', 'Install/update on Debian/Ubuntu: packages, files to /usr/lib and /usr/share, nginx site (port 7788) and systemd service.'],
   ['deploy/sshfilecopy.service', 'systemd-Dienst: läuft als eigener, abgeschotteter Benutzer (DynamicUser), Daten in /var/lib/sshfilecopy.', 'systemd service: runs as its own isolated user (DynamicUser), data in /var/lib/sshfilecopy.'],
@@ -4998,7 +5250,7 @@ function termClose(s) {
 function termConnect(s) {
   const base = location.pathname.replace(/[^/]*$/, '');
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base}api/term?` +
-    qs({ host: s.host, path: s.path || '', cols: s.term.cols, rows: s.term.rows });
+    qs({ host: s.host, path: s.path || '', ...(s.docker ? { docker: s.docker } : {}), cols: s.term.cols, rows: s.term.rows });
   const ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
   s.ws = ws;
@@ -5016,8 +5268,8 @@ function termConnect(s) {
   };
 }
 
-// Neue Terminal-Sitzung zu einem Rechner (optional in einem Ordner).
-function termNew(hostId, path) {
+// Neue Terminal-Sitzung zu einem Rechner (optional in einem Ordner; docker = Kennung eines Containers dort).
+function termNew(hostId, path, { docker, title } = {}) {
   const h = hostById(hostId);
   if (!h) { toast(t('Kein Rechner ausgewählt'), 'err'); return; }
   if (h.rc) { toast(t('rclone-Speicher haben kein Terminal'), 'err'); return; }
@@ -5041,8 +5293,8 @@ function termNew(hostId, path) {
   try { const u = new Unicode11Addon.Unicode11Addon(); term.loadAddon(u); term.unicode.activeVersion = '11'; } catch { /* */ }
   try { term.loadAddon(new WebLinksAddon.WebLinksAddon()); } catch { /* */ }
   term.open(el);
-  const n = TERM.sessions.filter((x) => x.host === hostId).length;
-  const s = { host: hostId, path, term, fit, el, alive: false, title: h.name + (n ? ` (${n + 1})` : '') };
+  const n = docker ? 0 : TERM.sessions.filter((x) => x.host === hostId && !x.docker).length;
+  const s = { host: hostId, path, term, fit, el, docker, alive: false, title: title || h.name + (n ? ` (${n + 1})` : '') };
   TERM.sessions.push(s);
   if (win) DT.termLink(s, win);
 
@@ -5112,6 +5364,7 @@ function duWin(p = AP()) {
       <div class="du-main"><div class="du-list"></div><div class="du-chart"><svg viewBox="-210 -210 420 420"></svg><div class="du-tip" hidden></div></div></div>
       <div class="fw-msg du-msg"></div>`,
   });
+  w.el._du = { host, path: p.path };
   const el = w.el, list = $('.du-list', el), chart = $('.du-chart svg', el), tip = $('.du-tip', el), msg = $('.du-msg', el);
   let tree = null;     // {name, path, size, kids[], depthLeft}
   let view = null;     // angezeigter Knoten
@@ -5973,7 +6226,7 @@ async function init() {
   new MutationObserver(areaSync).observe($('#areaRoot'), { childList: true });
   const st = await api('auth/state').catch(() => ({ ok: true, setup: true }));
   if (st.lang && st.lang !== LANG) { LS.set('lang', st.lang); location.reload(); return; }
-  if (st.theme && st.theme !== THEME.pref) applyTheme(st.theme);
+  if (st.theme && st.theme !== THEME.pref && !dsetStart) applyTheme(st.theme);
   applyBrand(st.brand);
   S.appMode = !!st.app;   // als AppImage gestartet
   if (!st.setup) { await setupDialog(); return; }
@@ -5992,6 +6245,13 @@ async function init() {
     if ((LS.get('dtWins', null) || []).some((g) => isRc(g.host))) await rcReady;
     DT.enter();
   }
+  sessionStorage.setItem('sfc.started', '1');
+  if (dsetStart) {
+    const set = dsetStart;
+    dsetStart = null;
+    if (st.theme !== THEME.pref) deskSetTheme();
+    (set.wins?.some((w) => isRc(w.host)) ? rcReady : Promise.resolve()).then(() => deskSetOpen(set.wins));
+  }
   pollJobs();
   pvePoll();
   dsLoad();
@@ -6001,5 +6261,13 @@ async function init() {
 S.panes = [new Pane(0), new Pane(1)];
 buildToolbar();
 applyCols();
+applyBars();
+deskSetDraw();
+DX.applyStyle();
 layoutPanes();
+// Erster Start in diesem Tab: DeskSet 1 (Neuladen mit F5 behält das aktuelle Aussehen). Die Fenster öffnet init().
+let dsetStart = null;
+if (!(performance.getEntriesByType('navigation')[0]?.type === 'reload' && sessionStorage.getItem('sfc.started'))) dsetStart = LS.get(dsetKey(startDesk()), {})[1] || null;
+if (dsetStart) { LS.set('exMax', false); deskSetLook(1, dsetStart, startDesk()); }
+if (LS.get('exMax', false)) exMax(true);
 init();

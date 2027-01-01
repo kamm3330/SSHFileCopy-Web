@@ -37,6 +37,7 @@ const DX = (() => {
     clipboard: ['xfce4-clipman-plugin', 'edit-paste'], key: ['dialog-password', 'preferences-system-privacy', 'system-lock-screen'], info: ['utilities-system-monitor', 'dialog-information'],
     net: ['network-workgroup', 'preferences-system-network'], pie: ['baobab', 'drive-harddisk'], install: ['system-software-install'], lock: ['package-x-generic'], remote: ['folder-remote', 'network-server'],
     server: ['network-server'], screen: ['preferences-desktop-remote-desktop', 'org.remmina.Remmina', 'krdc', 'network-server'], star: ['user-bookmarks', 'folder'], more: ['preferences-system'], help: ['system-help', 'help-browser'], power: ['system-shutdown'], camera: ['applets-screenshooter', 'org.xfce.screenshooter', 'camera-photo'],
+    docker: ['docker', 'docker-desktop', 'package-x-generic'], word: ['libreoffice-writer', 'x-office-document', 'accessories-text-editor'], haos: ['home-assistant', 'user-home', 'go-home'],
     palette: ['preferences-desktop-theme', 'preferences-desktop'], slides: ['image-x-generic'], music: ['audio-x-generic'], grid: ['xfdesktop-menu', 'start-here'], play: ['multimedia-video-player', 'video-x-generic'],
   };
   const img = (u) => `<img src="${u}" alt="" draggable="false">`;
@@ -185,10 +186,29 @@ const DX = (() => {
   };
   const VARS = ['win', 'head', 'head2', 'fg', 'hfg', 'acc', 'panel', 'pfg', 'side', 'line'];
   function applyStyle() {
-    const s = onDesk() && STYLES[LS.get('dtStyle', '')], b = document.body;
+    const s = (onDesk() || LS.get('dtStyleClassic', false)) && STYLES[LS.get('dtStyle', '')], b = document.body;
     b.classList.toggle('dt-sty', !!s);
     VARS.forEach((v, n) => (s ? b.style.setProperty('--s-' + v, s[n + 2]) : b.style.removeProperty('--s-' + v)));
     document.documentElement.dataset.theme = s ? s[1] : themeResolved();
+    LS.set('styleBase', s ? s[1] : '');       // index.html setzt das beim nächsten Start vor dem ersten Zeichnen
+  }
+  // Auswahl der Farbstile mit Haken „auch in der klassischen Ansicht“ (Erscheinungsbild und Config → Allgemein)
+  function styleBox(root) {
+    root.innerHTML = `<label class="lk-cl"><input type="checkbox"> ${t('Stil auch in der klassischen Ansicht verwenden')}</label><div class="lk-styles"></div>`;
+    const ck = $('input', root), box = $('.lk-styles', root);
+    ck.checked = LS.get('dtStyleClassic', false);
+    ck.onchange = () => { LS.set('dtStyleClassic', ck.checked); applyStyle(); };
+    for (const [k, s] of [['', [t('Standard'), '', '#1f2228', '#272b33', '', '#e6e8eb', '#e6e8eb', '#79a7ff', '#15181e', '#e6e8eb', '#17191d', '#3a404b']], ...Object.entries(STYLES)]) {
+      const b = el(`<button type="button" style="--a:${s[2]};--b:${s[3]};--c:${s[5]};--d:${s[6]};--e:${s[7]};--f:${s[8]};--g:${s[10]};--h:${s[11]}"><i><u></u><s></s><em></em></i><span>${s[0]}</span></button>`);
+      b.classList.toggle('on', k === LS.get('dtStyle', ''));
+      b.onclick = () => {
+        LS.set('dtStyle', k);
+        if (k && !onDesk() && !ck.checked) { ck.checked = true; LS.set('dtStyleClassic', true); }     // dort gewählt = dort gewünscht
+        applyStyle();
+        box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      };
+      box.appendChild(b);
+    }
   }
   async function look(tab = 'style') {
     const old = document.querySelector('.fw-look');
@@ -196,7 +216,7 @@ const DX = (() => {
     const { el: w } = floatWin({
       title: t('Erscheinungsbild'), icon: 'palette', cls: 'fw-look', w: 560,
       body: `<div class="lk-tabs">${[['style', t('Stil')], ['icons', t('Symbole')], ['desk', t('Arbeitsfläche')]].map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</div>
-        <div class="lk-page" data-p="style"><div class="lk-styles"></div></div>
+        <div class="lk-page" data-p="style"></div>
         <div class="lk-page" data-p="icons"><div class="lk-icons"></div></div>
         <div class="lk-page" data-p="desk">
           <div class="fw-row"><label>${t('Symbolgröße')}</label><input type="range" class="lk-size" min="24" max="128" step="4"><span class="lk-sv"></span></div>
@@ -206,14 +226,7 @@ const DX = (() => {
     const show = (k) => { w.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === k)); w.querySelectorAll('.lk-page').forEach((p) => (p.hidden = p.dataset.p !== k)); };
     w.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => show(b.dataset.tab)));
     show(tab);
-    const box = $('.lk-styles', w);
-    for (const [k, s] of [['', [t('Standard'), '', '#1f2228', '#272b33', '', '#e6e8eb', '#e6e8eb', '#79a7ff', '#15181e', '#e6e8eb', '#17191d', '#3a404b']], ...Object.entries(STYLES)]) {
-      const b = el(`<button style="--a:${s[2]};--b:${s[3]};--c:${s[5]};--d:${s[6]};--e:${s[7]};--f:${s[8]};--g:${s[10]};--h:${s[11]}"><i><u></u><s></s><em></em></i><span>${s[0]}</span></button>`);
-      const mark = () => box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-      if (k === LS.get('dtStyle', '')) b.classList.add('on');
-      b.onclick = () => { LS.set('dtStyle', k); applyStyle(); mark(); };
-      box.appendChild(b);
-    }
+    styleBox($('[data-p=style]', w));
     const sz = $('.lk-size', w), sv = $('.lk-sv', w), ws = $('.lk-ws', w);
     sz.value = LS.get('dtIcoSize', 44); sv.textContent = sz.value + ' px';
     sz.oninput = () => { LS.set('dtIcoSize', +sz.value); sv.textContent = sz.value + ' px'; size(); DT.redraw(); };
@@ -445,6 +458,19 @@ const DX = (() => {
     if (!r.ok) throw new Error(d.error || t('Fehler {n}', { n: r.status }));
     return d.host;
   }
+  // Aufnahme als Canvas: ganze Oberfläche oder nur Fenster w; hide = Fenster, das nicht mit aufs Bild soll
+  async function grab(w, hide) {
+    const r = w?.getBoundingClientRect(), z = w?.style.zIndex;
+    let c;
+    if (hide) hide.style.opacity = 0;
+    if (w && hide) w.style.zIndex = 2147480000;           // verdeckte Teile des Fensters mit aufnehmen
+    try { c = await shoot(); } finally { if (hide) { hide.style.opacity = ''; if (w) w.style.zIndex = z; } }
+    if (!r) return c;
+    const k = c.width / innerWidth, x = Math.max(0, r.left), y = Math.max(0, r.top), d = document.createElement('canvas');
+    d.width = Math.round((Math.min(innerWidth, r.right) - x) * k); d.height = Math.round((Math.min(innerHeight, r.bottom) - y) * k);
+    d.getContext('2d').drawImage(c, -Math.round(x * k), -Math.round(y * k));
+    return d;
+  }
   let busy = false;
   async function shot(what = 'all', wait = 0) {
     if (busy) return;
@@ -452,14 +478,7 @@ const DX = (() => {
     popClose(); hideCtx();
     try {
       for (let n = wait; n > 0; n--) { status(t('Bildschirmfoto in {n} s', { n })); toast(t('Bildschirmfoto in {n} s', { n })); await new Promise((ok) => setTimeout(ok, 1000)); }
-      const w = what === 'win' ? DT.activeWin() : null, r = w?.getBoundingClientRect();
-      let c = await shoot();
-      if (r) {
-        const k = c.width / innerWidth, x = Math.max(0, r.left), y = Math.max(0, r.top), d = document.createElement('canvas');
-        d.width = Math.round((Math.min(innerWidth, r.right) - x) * k); d.height = Math.round((Math.min(innerHeight, r.bottom) - y) * k);
-        d.getContext('2d').drawImage(c, -Math.round(x * k), -Math.round(y * k));
-        c = d;
-      }
+      const c = await grab(what === 'win' ? DT.activeWin() : null);
       const blob = await png(c);
       document.body.appendChild(el('<div class="dx-flash"></div>'));
       setTimeout(() => document.querySelector('.dx-flash')?.remove(), 350);
@@ -488,5 +507,5 @@ const DX = (() => {
   }
   const shotMenu = (e) => popMenu(e, [['camera', t('Ganzer Desktop'), () => shot()], ['winmax', t('Nur das aktive Fenster'), () => shot('win')], ['history', t('In 5 Sekunden (z. B. für offene Menüs)'), () => shot('all', 5)]]);
 
-  return { ico, img, fileIcon, deskIcon, iconPick, look, enter, applyStyle, calendar, clipAdd, clipMenu, shot, shotMenu, popClose };
+  return { ico, img, fileIcon, deskIcon, iconPick, look, enter, applyStyle, calendar, clipAdd, clipMenu, shot, shotMenu, popClose, grab, styleBox };
 })();

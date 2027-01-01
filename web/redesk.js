@@ -12,7 +12,8 @@
 const RD_KINDS = { xfreerdp: 'xfreerdp (RDP)', rdesktop: 'rdesktop (RDP)', vnc: 'VNC' };
 const RD_PORTS = { xfreerdp: 3389, rdesktop: 3389, vnc: 5900 };
 const RD_KBDS = { de: 'Deutsch', ch: 'Deutsch (Schweiz)', us: 'English (US)', gb: 'English (UK)', fr: 'Français', it: 'Italiano', es: 'Español', pl: 'Polski', dk: 'Dansk', se: 'Svenska', no: 'Norsk' };
-const RD_NEW = { kind: 'xfreerdp', name: '', host: '', port: '', user: '', domain: '', bpp: 0, clipboard: true, compress: true, sound: 'local', printer: false, cups: '', rfx: '', kbd: 'de', cert: 'tofu', extra: '', max: false, fit: true, view: false, shared: true };
+const RD_SIZES = ['800x600', '1024x768', '1280x720', '1280x800', '1280x1024', '1366x768', '1440x900', '1600x900', '1680x1050', '1920x1080', '1920x1200', '2560x1440', '3840x2160'];
+const RD_NEW = { kind: 'xfreerdp', name: '', host: '', port: '', user: '', domain: '', bpp: 0, clipboard: true, compress: true, sound: 'local', printer: false, cups: '', rfx: '', kbd: 'de', cert: 'tofu', extra: '', max: false, borderless: false, win_w: 0, win_h: 0, fit: true, view: false, shared: true };
 
 // Befehlszeile (xfreerdp, rdesktop oder vncviewer) in die Felder des Dialogs übersetzen; null = nicht erkannt.
 function redeskParse(line) {
@@ -26,6 +27,7 @@ function redeskParse(line) {
   const quote = (x) => (/[\s"'\\]/.test(x) ? `'${x.replace(/'/g, `'\\''`)}'` : x);
   const addr = (x) => { const m = /^\[(.+)\](?::(\d+))?$/.exec(x) || /^([^:]+)(?::(\d+))?$/.exec(x) || [0, x]; r.host = m[1]; if (m[2]) r.port = +m[2]; };
   const userOf = (u) => { const i = u.indexOf('\\'); if (i > 0) { r.domain = u.slice(0, i); r.user = u.slice(i + 1); } else r.user = u; };
+  const size = (x) => { const m = /^(\d+)x(\d+)/.exec(x); if (m) { r.win_w = +m[1]; r.win_h = +m[2]; } };
   if (kind === 'xfreerdp') {
     for (const x of a) {
       const m = /^([/+-])([\w-]+)(?::([\s\S]*))?$/.exec(x), v = m && (m[3] ?? ''), off = m && (m[1] === '-' || v === 'off');
@@ -46,7 +48,10 @@ function redeskParse(line) {
         case 'rfx-mode': r.rfx = v; break;
         case 'cert-ignore': r.cert = 'ignore'; break;
         case 'cert': r.cert = /ignore/.test(v) ? 'ignore' : 'tofu'; break;
-        case 'cert-tofu': case 'dynamic-resolution': case 'size': case 'w': case 'h': case 't': case 'smart-sizing': case 'workarea': break;   // hier überflüssig
+        case 'cert-tofu': case 'dynamic-resolution': case 't': case 'smart-sizing': case 'workarea': break;   // hier überflüssig
+        case 'size': size(v); break;
+        case 'w': r.win_w = +v || 0; break;
+        case 'h': r.win_h = +v || 0; break;
         default: extra.push(quote(x));
       }
     }
@@ -60,7 +65,8 @@ function redeskParse(line) {
       else if (x === '-z') r.compress = true;
       else if (x === '-f') r.max = true;
       else if (x === '-k') { const k = v(); r.kbd = { 'en-us': 'us', 'en-gb': 'gb', 'de-ch': 'ch', da: 'dk', sv: 'se' }[k] || (RD_KBDS[k] ? k : 'de'); }
-      else if (/^-[gTXS]$/.test(x)) v();
+      else if (x === '-g') size(v());
+      else if (/^-[TXS]$/.test(x)) v();
       else if (x === '-D' || x === '-K' || x === '-C') continue;
       else if (x === '-r') { const d = v(); if (/^sound/.test(d)) r.sound = /off/.test(d) ? 'off' : /remote/.test(d) ? 'remote' : 'local'; else if (/^clipboard/.test(d)) r.clipboard = !/off/.test(d); else extra.push('-r', quote(d)); }
       else if (/^-[cLnsVxo]$/.test(x)) extra.push(x, quote(v()));
@@ -90,26 +96,28 @@ function redeskWin() {
     onClose: () => { clearTimeout(timer); },
   });
   const list = $('.rd-list', el);
-  const opts = (r) => [r.bpp ? r.bpp + ' Bit' : '', r.sound === 'local' ? t('Ton') : r.sound === 'remote' ? t('Ton am Rechner') : '', r.clipboard ? t('Zwischenablage') : '', r.printer ? t('Drucker') : '', r.rfx ? 'RFX ' + r.rfx : '', r.view ? t('nur ansehen') : '', r.max ? t('Vollbild') : ''].filter(Boolean).join(' · ');
+  const opts = (r) => [r.bpp ? r.bpp + ' Bit' : '', r.sound === 'local' ? t('Ton') : r.sound === 'remote' ? t('Ton am Rechner') : '', r.clipboard ? t('Zwischenablage') : '', r.printer ? t('Drucker') : '', r.rfx ? 'RFX ' + r.rfx : '', r.view ? t('nur ansehen') : '', r.win_w ? `${r.win_w} × ${r.win_h}` : '', r.borderless ? 'Borderless' : '', r.max ? t('Vollbild') : ''].filter(Boolean).join(' · ');
   function draw() {
-    const s1 = JSON.stringify(D);
+    const s1 = JSON.stringify([D, FAV.list.filter((f) => f.type)]);
     if (s1 === sig) return;
     sig = s1;
     list.innerHTML = D.items.length ? `<table class="si-tab"><tr><th></th><th>${t('Name')}</th><th>${t('Verbindung')}</th><th>${t('Rechner')}</th><th>${t('Benutzer')}</th><th>${t('Einstellungen')}</th><th></th></tr>${D.items.map((r) => `
       <tr data-id="${r.id}"><td><button class="btn primary rd-go">${t('Verbinden')}</button></td>
         <td><i class="sy-dot ${r.running ? 'on' : ''}" title="${r.running ? t('verbunden') : ''}"></i><b>${esc(r.name)}</b></td><td>${esc(r.kind === 'vnc' ? 'VNC' : r.kind)}</td>
         <td>${esc(r.host)}${r.port !== RD_PORTS[r.kind] ? ':' + r.port : ''}</td><td>${esc((r.domain ? r.domain + '\\' : '') + r.user)}</td><td><small>${esc(opts(r))}</small></td>
-        <td class="sy-act"><button class="fw-ib rd-edit" title="${t('Bearbeiten')}">${svg('edit')}</button><button class="fw-ib rd-del" title="${t('Entfernen')}">${svg('del')}</button><button class="btn rd-copy" title="${t('Verbindung kopieren: neuer Eintrag mit allen Einstellungen')}">COPY</button></td></tr>`).join('')}</table>`
+        <td class="sy-act">${favBtn('redesk', r.id)}<button class="fw-ib rd-edit" title="${t('Bearbeiten')}">${svg('edit')}</button><button class="fw-ib rd-del" title="${t('Entfernen')}">${svg('del')}</button><button class="btn rd-copy" title="${t('Verbindung kopieren: neuer Eintrag mit allen Einstellungen')}">COPY</button></td></tr>`).join('')}</table>`
       : `<div class="fw-msg">${t('Noch keine Verbindung angelegt. Mit „Hinzufügen“ xfreerdp, rdesktop oder VNC wählen und die Daten eingeben.')}</div>`;
     list.querySelectorAll('tr[data-id]').forEach((tr) => {
       const r = D.items.find((x) => x.id === tr.dataset.id);
       $('.rd-go', tr).onclick = () => redeskOpen(r);
       tr.ondblclick = (e) => { if (!e.target.closest('button')) redeskOpen(r); };
+      $('.fav-st', tr).onclick = async () => { await favToggle('redesk', r.id, r.name); draw(); };
       $('.rd-edit', tr).onclick = async () => { if (await redeskDialog(r, D.avail)) load(); };
       $('.rd-copy', tr).onclick = async () => { if (await redeskDialog(r, D.avail, copyName(r.name))) load(); };
       $('.rd-del', tr).onclick = async () => {
         if (!(await confirm_(t('Verbindung entfernen'), `<p>${t('„{n}“ aus der Liste entfernen?', { n: esc(r.name) })}</p>`, t('Entfernen'), true))) return;
         await api('redesk/' + r.id, { method: 'DELETE' }).catch((e) => toast(e.message, 'err'));
+        if (favHas('redesk', r.id)) favLoad();
         load();
       };
     });
@@ -153,7 +161,10 @@ async function redeskDialog(r, avail, copy) {
         <div class="field"><label>${t('Ton')}</label>${sel('sound', [['local', t('hier im Browser')], ['remote', t('am entfernten Rechner')], ['off', t('aus')]], v.sound)}</div>
         <div class="field"><label>${t('Tastatur')}</label>${sel('kbd', Object.entries(RD_KBDS), v.kbd)}</div>
         <div class="field xf"><label>RemoteFX</label>${sel('rfx', [['', t('Automatisch')], ['video', 'video'], ['image', 'image']], v.rfx)}</div></div>
-      <div class="rd-chk">${chk('clipboard', t('Zwischenablage'))}${chk('compress', t('Komprimierung'), 'rdp')}${chk('printer', t('Drucker'), 'xf')}${chk('fit', t('Auflösung des Rechners an das Fenster anpassen (sonst nur skalieren)'), 'vnc')}${chk('view', t('Nur ansehen'), 'vnc')}${chk('shared', t('Andere Betrachter zulassen'), 'vnc')}${chk('max', t('Im Vollbild starten'))}</div>
+      <div class="rd-chk">${chk('clipboard', t('Zwischenablage'))}${chk('compress', t('Komprimierung'), 'rdp')}${chk('printer', t('Drucker'), 'xf')}${chk('fit', t('Auflösung des Rechners an das Fenster anpassen (sonst nur skalieren)'), 'vnc')}${chk('view', t('Nur ansehen'), 'vnc')}${chk('shared', t('Andere Betrachter zulassen'), 'vnc')}${chk('borderless', t('Borderless (nur ein ganz schmaler Rahmen)'))}${chk('max', t('Start in Fullscreen'))}</div>
+      <div class="frow rd-size"><div class="field" style="flex:2"><label>${t('Fenstergröße')}</label><select class="rd-pre"><option value="">${t('Automatisch')}</option>${RD_SIZES.map((x) => `<option value="${x}">${x.replace('x', ' × ')}</option>`).join('')}<option value="own">${t('Eigene Größe')}</option></select></div>
+        <div class="field"><label>${t('Breite (Pixel)')}</label><input name="win_w" type="number" min="200" max="8192" value="${v.win_w || ''}"></div><div class="field"><label>${t('Höhe (Pixel)')}</label><input name="win_h" type="number" min="200" max="8192" value="${v.win_h || ''}"></div></div>
+      <span class="hint">${t('Größe des Bildes beim Öffnen. Ist die Fläche im Browser kleiner, wird das Fenster passend verkleinert; ziehen lässt es sich weiterhin.')}</span>
       <div class="field xf rd-cups"><label>${t('Druckserver (CUPS) – seine Drucker erscheinen am entfernten Rechner')}</label><input name="cups" spellcheck="false" value="${esc(v.cups)}" placeholder="192.168.0.20"></div>
       <div class="frow xf"><div class="field"><label>${t('Zertifikat des Rechners')}</label>${sel('cert', [['tofu', t('beim ersten Mal merken, bei Änderung warnen')], ['ignore', t('nicht prüfen')]], v.cert)}</div>
         ${r && !copy ? `<div class="field" style="flex:none;justify-content:flex-end"><button class="btn rd-forget" type="button">${t('Zertifikat vergessen')}</button></div>` : ''}</div>
@@ -179,6 +190,11 @@ async function redeskDialog(r, avail, copy) {
       };
       m.querySelectorAll('[name=kind]').forEach((x) => (x.onchange = () => { if (Object.values(RD_PORTS).includes(+f('port').value)) f('port').value = ''; show(); }));
       f('printer').onchange = show;
+      // Größe: Auswahl füllt die beiden Felder, eigene Werte stellen die Auswahl um
+      const pre = $('.rd-pre', m), sync = () => { const x = `${f('win_w').value}x${f('win_h').value}`; pre.value = x === 'x' ? '' : RD_SIZES.includes(x) ? x : 'own'; };
+      pre.onchange = () => { if (pre.value === 'own') f('win_w').focus(); else [f('win_w').value, f('win_h').value] = pre.value ? pre.value.split('x') : ['', '']; };
+      f('win_w').oninput = f('win_h').oninput = sync;
+      sync();
       if (f('port').value && +f('port').value === RD_PORTS[v.kind]) f('port').value = '';
       f('cmd').oninput = () => {
         const p = redeskParse(f('cmd').value);
@@ -187,9 +203,9 @@ async function redeskDialog(r, avail, copy) {
           if (k === 'kind') { $(`[name=kind][value=${x}]`, m).checked = true; continue; }
           const i = f(k);
           if (!i || (k === 'name' && i.value)) continue;
-          if (i.type === 'checkbox') i.checked = x; else if (i.tagName === 'SELECT' && ![...i.options].some((o) => o.value === String(x))) i.selectedIndex = 0; else i.value = x;
+          if (i.type === 'checkbox') i.checked = x; else if (i.tagName === 'SELECT' && ![...i.options].some((o) => o.value === String(x))) i.selectedIndex = 0; else i.value = x || (typeof x === 'number' ? '' : x);
         }
-        show();
+        show(); sync();
       };
       const fg = $('.rd-forget', m);
       if (fg) fg.onclick = async () => { try { const x = await api(`redesk/${r.id}/forget`, { json: {} }); toast(x.n ? t('Zertifikat vergessen – beim nächsten Verbinden wird es neu gemerkt') : t('Kein Zertifikat gespeichert'), 'ok'); } catch (e) { toast(e.message, 'err'); } };
@@ -224,6 +240,14 @@ function redeskAudio(sid) {
   return { mute(x) { gain.gain.value = x ? 0 : 1; ac.resume(); }, stop() { end = true; ws.close(); ac.close().catch(() => {}); } };
 }
 
+// Aus den Favoriten verbinden
+async function redeskFav(id) {
+  try {
+    const r = (await api('redesk')).items.find((x) => x.id === id);
+    if (r) redeskOpen(r); else toast(t('Diese Verbindung gibt es nicht mehr'), 'err');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
 let rdNoVnc = null;             // noVNC wird erst bei der ersten Verbindung geladen
 // Verbindung in einem eigenen Fenster öffnen; ist sie schon offen, das Fenster nach vorn holen.
 async function redeskOpen(r) {
@@ -233,15 +257,59 @@ async function redeskOpen(r) {
   let rfb = null, sid = '', audio = null, closed = false, mute = false, tries = 0, sent = null, sizeT = 0, run = 0, once = null;
   const { el: w } = floatWin({
     title: r.name, icon: 'screen', cls: 'fw-app fw-rd', w: 1040, esc: false,
-    head: `<span class="rd-tools">${btn('snd', 'vol', t('Ton aus/an'))}${btn('clip', 'clipboard', t('Text zum entfernten Rechner senden (Zwischenablage)'))}${btn('cad', 'keyboard', t('Strg+Alt+Entf senden'))}${btn('re', 'refresh', t('Neu verbinden'))}</span>`,
+    head: `<span class="rd-tools">${btn('snd', 'vol', t('Ton aus/an'))}${btn('clip', 'clipboard', t('Text zum entfernten Rechner senden (Zwischenablage)'))}${btn('cad', 'keyboard', t('Strg+Alt+Entf senden'))}${btn('re', 'refresh', t('Neu verbinden'))}${btn('bl', 'frame', t('Borderless an/aus'))}${btn('full', 'fullscreen', t('Fullscreen an/aus'))}</span>`,
     body: '<div class="rd-screen"></div><div class="rd-over"></div>',
-    onClose: () => { closed = true; ro.disconnect(); clearTimeout(sizeT); clearTimeout(fit2); drop(); },
+    onClose: () => { closed = true; ro.disconnect(); clearTimeout(sizeT); clearTimeout(fit2); clearTimeout(headT); document.removeEventListener('fullscreenchange', onFs); for (const n of ['pointermove', 'pointerdown']) document.removeEventListener(n, onPt, true); setFull(false); drop(); },
   });
   w._rd = r.id;
   DT.place(w, null, 1040, 720);
   DT.decorate(w);                                    // Größe an allen Kanten ziehbar, auch in der klassischen Ansicht
   const scr = $('.rd-screen', w), over = $('.rd-over', w), tool = (a) => $(`[data-a=${a}]`, w);
-  if (r.max) fsToggle(w, null, true);
+  // Borderless und Fullscreen: die Titelleiste liegt verborgen über dem Bild und kommt, wenn die Maus am Griff oben
+  // in der Mitte stehen bleibt (oder beim Antippen).
+  const grip = document.createElement('div');
+  grip.className = 'rd-grip'; grip.title = t('Titelleiste zeigen');
+  w.appendChild(grip);
+  let headT = 0, headTo = null;
+  const head = (on, ms) => {
+    if (headTo === on) return;                       // schon unterwegs
+    clearTimeout(headT); headTo = on;
+    headT = setTimeout(() => { headTo = null; w.classList.toggle('rd-show', on); }, ms);
+  };
+  const headStop = () => { clearTimeout(headT); headTo = null; };
+  grip.onpointerenter = () => head(true, 350);
+  grip.onpointerleave = () => { if (!w.classList.contains('rd-show')) headStop(); };
+  grip.onclick = () => { headStop(); head(true, 0); };
+  // Verlässt die Maus (oder ein Fingertipp) die eingeblendete Titelleiste, verschwindet sie wieder
+  const onPt = (e) => {
+    if (!w.classList.contains('rd-show') || document.body.classList.contains('win-drag')) return;
+    if (w.contains(e.target) && e.target.closest?.('.fw-head, .rd-grip')) headStop(); else head(false, 500);
+  };
+  for (const n of ['pointermove', 'pointerdown']) document.addEventListener(n, onPt, true);
+  const setBl = (on) => { w.classList.toggle('rd-bl', on); $('[data-a=bl]', w).classList.toggle('on', on); };
+  // Fullscreen = Browser-Vollbild, auf dem Desktop auch über der Taskleiste
+  function setFull(on) {
+    if (on === w.classList.contains('rd-full')) return;
+    w.classList.toggle('rd-full', on);
+    document.body.classList.toggle('rd-full-on', !!document.querySelector('.rd-full'));
+    $('[data-a=full]', w).innerHTML = svg(on ? 'fsexit' : 'fullscreen');
+    w.classList.remove('rd-show');
+    if (on) { fsToggle(w, null, true); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); } else {
+      if (w.classList.contains('fs-on')) fsToggle(w, null, false);
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    }
+  }
+  const onFs = () => { if (!document.fullscreenElement) setFull(false); };          // mit Esc/F11 verlassen
+  document.addEventListener('fullscreenchange', onFs);
+  w.addEventListener('fschange', () => { if (!w.classList.contains('fs-on')) setFull(false); });
+  $('[data-a=bl]', w).onclick = () => { setBl(!w.classList.contains('rd-bl')); w._focus(); };
+  $('[data-a=full]', w).onclick = () => { setFull(!w.classList.contains('rd-full')); w._focus(); };
+  setBl(!!r.borderless);
+  if (r.win_w && r.win_h) {                          // gewünschte Bildgröße + Rahmen und Titelleiste
+    const mw = innerWidth, mh = innerHeight - DT.panelH(), W = Math.min(mw, r.win_w + w.offsetWidth - scr.clientWidth), H = Math.min(mh, r.win_h + w.offsetHeight - scr.clientHeight);
+    Object.assign(w.style, { width: W + 'px', height: H + 'px', maxWidth: 'none', maxHeight: 'none', left: Math.max(0, Math.min(mw - W, w.offsetLeft)) + 'px', top: Math.max(0, Math.min(mh - H, w.offsetTop)) + 'px' });
+  }
+  if (r.max) setFull(true);
   w._focus = () => { if (rfb) rfb.focus(); else w.focus(); };
   tool('snd').hidden = true;
   const say = (html) => { over.innerHTML = html; over.hidden = !html; };

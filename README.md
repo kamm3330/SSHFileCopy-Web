@@ -32,6 +32,10 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
   Crontab-Zeile oder nach dem Einschalten eines Rechners; gelöschte Dateien kommen vorher in einen BACKUP-Ordner
 - **ReDesk**: entfernte Desktops über xfreerdp, rdesktop oder VNC im Browser, jeder in einem eigenen Fenster,
   dessen Größe der Desktop folgt; mit Ton, Zwischenablage und Druckserver
+- **DOCKER**: Container eines Rechners starten, stoppen, klonen, löschen; Log, Terminal, CPU-Last; nach Updates der Images suchen, Images hochladen
+  und Container damit aktualisieren
+- **WORD**: Textverarbeitung auf DIN-A4-Blättern mit Bildern, Rechtschreibprüfung, Drucken und PDF
+- **HAOS**: Geräte in Home Assistant über ein Zugriffstoken schalten
 - **Drop Save**: grünes Feld oben links – darauf gezogene Dateien/Ordner (aus einem Fenster
   oder vom eigenen PC) – oder per Kontextmenü „Drop Save“ – landen im Hintergrund in **einem**
   verschlüsselten 7z-Archiv (AES-256, auch die Dateinamen); Klick + Passwort zeigt den Inhalt, Einträge löschen, umbenennen,
@@ -48,6 +52,9 @@ Proxmox-Leiste zum Starten und Herunterfahren von VMs.
 - **Virtueller Desktop**: Arbeitsfläche im Browser mit Symbolen, Startmenü, Taskleiste, Symbolthemen und Farbstilen, Kalender, Zwischenablage-Verlauf, Bildschirmfoto, bis zu zwölf Arbeitsflächen und
   frei verschiebbaren Fenstern für Dateien, Terminals, Editor usw. – ohne Installation auf den Rechnern; mit Browser, Bildbetrachter, PDF-Anzeige und
   Mediaplayer (auf dem Server optional `chromium` und `ffmpeg`)
+- **DeskSet**: je drei Speicherplätze für das Aussehen der klassischen Ansicht und des virtuellen Desktops samt offenen Fenstern;
+  ▼ speichert, ▲ lädt, DeskSet 1 kommt beim Start von selbst
+- **Leisten ausblenden**: Proxmox, rclone, Favoriten, Seitenleiste und Werkzeugleiste einzeln; die Farbstile des Desktops gibt es auch in der klassischen Ansicht
 - **Alias**: in der Config festgelegte Alias gelten in jedem SSH-Terminal (nur für die Sitzung)
 - **Rechtschreibprüfung** in Editor und Notizen (hunspell/aspell, Sprache in der Config), **HTML-Vorschau**
   im Editor, Editor/Notizen **minimieren** (Alt+M), **Belegung** der Ordner als Ringdiagramm (wie Baobab),
@@ -96,7 +103,7 @@ liegen in `/var/lib/sshfilecopy`.
 ### Debian-Paket (.deb)
 
 ```bash
-sudo apt install ./sshfilecopy_1.11_all.deb
+sudo apt install ./sshfilecopy_1.19_all.deb
 ```
 
 Für Debian, Ubuntu und Raspberry Pi OS auf jeder Architektur. Der Dienst läuft ohne nginx direkt auf Port 7788, Adresse und Port
@@ -203,6 +210,10 @@ shut down VMs.
   after a host was switched on; deleted files are moved to a BACKUP folder first
 - **ReDesk**: remote desktops via xfreerdp, rdesktop or VNC in the browser, each in its own window that the
   desktop adapts to; with sound, clipboard and print server
+- **DOCKER**: start, stop, clone and delete the containers of a host; log, terminal, CPU load; check images for updates, upload images and
+  update containers with them
+- **WORD**: word processor on A4 sheets with pictures, spell check, printing and PDF
+- **HAOS**: switch devices in Home Assistant with an access token
 - **Drop Save**: green field at the top left – files/folders dropped on it (from a pane or
   from your own PC) – or sent via the “Drop Save” context menu entry – are added in the
   background to **one** encrypted 7z archive (AES-256, file names too); click + password shows the contents, entries can be deleted, renamed and moved, folders created
@@ -253,7 +264,7 @@ Then open **http://&lt;server-ip&gt;:7788/**. On first start you choose whether 
 interface **with login** (password) or **without login**. Add hosts under **Config**.
 Run `install.sh` again to update.
 
-**Debian package:** `sudo apt install ./sshfilecopy_1.11_all.deb` (Debian, Ubuntu, Raspberry Pi OS, any architecture). It runs as a
+**Debian package:** `sudo apt install ./sshfilecopy_1.19_all.deb` (Debian, Ubuntu, Raspberry Pi OS, any architecture). It runs as a
 service on port 7788 without nginx; address and port are set in `/etc/default/sshfilecopy`. `apt purge` also deletes the stored data.
 
 Docker: `docker build -t sshfilecopy .` and `docker compose -f docker/docker-compose.yml up -d`

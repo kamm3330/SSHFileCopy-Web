@@ -26,6 +26,10 @@ ENV SFC_DATA=/data \
     TZ=Europe/Berlin \
     PYTHONUNBUFFERED=1
 
+# Versionsnummer für „Nach Update suchen“ im DOCKER-Fenster
+ARG VERSION=
+LABEL org.opencontainers.image.version=$VERSION
+
 USER sfc
 VOLUME /data
 EXPOSE 7788

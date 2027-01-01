@@ -44,7 +44,7 @@ function syncWin() {
   }
   function draw() {
     if (!D || (list.contains(document.activeElement) && document.activeElement.classList.contains('sy-cron'))) return;   // beim Tippen nicht neu zeichnen
-    const s1 = JSON.stringify([D.syncs, D.backup, S.reach, S.hosts.map((h) => h.name)]);
+    const s1 = JSON.stringify([D.syncs, D.backup, S.reach, S.hosts.map((h) => h.name), FAV.list.filter((f) => f.type)]);
     if (s1 === sig) return;
     sig = s1;
     $('.sy-all', el).disabled = !D.syncs.some((s) => !s.job);
@@ -56,7 +56,7 @@ function syncWin() {
         <td><input class="sy-cron" value="${esc(s.cron || '')}" placeholder="–" spellcheck="false" title="${t('Minute Stunde Tag Monat Wochentag – Enter speichert')}"><small>${s.next ? t('nächster') + ': ' + syncWhen(s.next) : ''}</small></td>
         <td><label class="sy-on"><input type="checkbox" ${s.onstart ? 'checked' : ''}> ${s.onstart ? t('nach {n} s', { n: s.delay }) : t('aus')}</label></td>
         <td class="sy-st">${state(s)}</td>
-        <td class="sy-act"><button class="fw-ib sy-log" title="${t('Protokoll')}">${svg('info')}</button><button class="fw-ib sy-edit" title="${t('Bearbeiten')}">${svg('edit')}</button><button class="fw-ib sy-del" title="${t('Entfernen')}">${svg('del')}</button><button class="btn sy-copy" title="${t('SYNC kopieren: neuer Auftrag mit allen Einstellungen')}">COPY</button></td></tr>`).join('')}</table>`
+        <td class="sy-act">${favBtn('sync', s.id)}<button class="fw-ib sy-log" title="${t('Protokoll')}">${svg('info')}</button><button class="fw-ib sy-edit" title="${t('Bearbeiten')}">${svg('edit')}</button><button class="fw-ib sy-del" title="${t('Entfernen')}">${svg('del')}</button><button class="btn sy-copy" title="${t('SYNC kopieren: neuer Auftrag mit allen Einstellungen')}">COPY</button></td></tr>`).join('')}</table>`
       : `<div class="fw-msg sy-none">${t('Noch kein SYNC angelegt. Mit „SYNC hinzufügen“ zwei Ordner auf beliebigen Rechnern auswählen.')}</div>`;
     list.querySelectorAll('tr[data-id]').forEach((tr) => {
       const s = D.syncs.find((x) => x.id === tr.dataset.id);
@@ -66,12 +66,14 @@ function syncWin() {
       on('.sy-go', () => run(s));
       on('.sy-stop', () => api(`jobs/${s.job}/cancel`, { json: {} }).catch((e) => toast(e.message, 'err')));
       on('.sy-ask', () => plan(s));
+      on('.fav-st', async () => { await favToggle('sync', s.id, s.name); draw(); });
       on('.sy-log', () => syncLog(s));
       on('.sy-edit', async () => { if (await syncDialog(s)) load(); });
       on('.sy-copy', async () => { if (await syncDialog(s, copyName(s.name))) load(); });
       on('.sy-del', async () => {
         if (!(await confirm_(t('SYNC entfernen'), `<p>${t('„{n}“ aus der Liste entfernen?', { n: esc(s.name) })}</p><p class="hint">${t('Die Dateien auf beiden Rechnern bleiben erhalten.')}</p>`, t('Entfernen'), true))) return;
         await api('sync/' + s.id, { method: 'DELETE' }).catch((e) => toast(e.message, 'err'));
+        if (favHas('sync', s.id)) favLoad();
         load();
       });
       const c = $('.sy-cron', tr);
@@ -276,6 +278,27 @@ async function syncDialog(s, copy) {
       chk();
     },
   });
+}
+
+// Aus den Favoriten starten: läuft im Hintergrund, meldet das Ergebnis und zeigt nötige Pläne zur Bestätigung.
+async function syncFav(id) {
+  const get = async () => (await api('sync')).syncs.find((x) => x.id === id);
+  try {
+    let s = await get(), confirm;
+    if (!s) { toast(t('Diesen Sync gibt es nicht mehr'), 'err'); return; }
+    if (s.job) { toast(t('„{n}“ läuft schon', { n: s.name })); return; }
+    for (;;) {
+      if (s.pending) { confirm = await syncPlan(s); if (!confirm) return; }
+      await api(`sync/${id}/run`, { json: { confirm } });
+      confirm = undefined;
+      toast(t('SYNC „{n}“ gestartet', { n: s.name }));
+      pollJobs();
+      do { await new Promise((ok) => setTimeout(ok, 1200)); s = await get(); } while (s && s.job);
+      if (!s) return;
+      if (!s.pending) break;
+    }
+    if (s.last) toast(`SYNC „${s.name}“: ${s.last.ok ? '✓' : '✗'} ${s.last.msg || ''}`, s.last.ok ? 'ok' : 'err');
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 // Plan zeigen (erster Lauf oder ungewöhnlich viele Löschungen); liefert die Prüfsumme zum Bestätigen oder null.

@@ -25,8 +25,8 @@ const DT = (() => {
   const byZ = () => wins().sort((a, b) => b.style.zIndex - a.style.zIndex);
   const here = (w) => +(w.dataset.ws || D.ws) === D.ws;
   const activeWin = () => (D.blur ? null : byZ().find((w) => !w.hidden && here(w)) || null);
-  const title = (w) => (w.classList.contains('ed-bg') ? $('.ed-title .nm', w).textContent : w.classList.contains('nt-bg') ? t('Notizen') : $('.fw-title', w).textContent);
-  const icon = (w) => DX.ico(w.classList.contains('ed-bg') ? 'edit' : w.classList.contains('nt-bg') ? 'note' : w._icon || 'winmax');
+  const title = (w) => (w.classList.contains('ed-bg') ? $('.ed-title .nm', w).textContent : w.matches('.wd-bg, .dk-bg') ? $('.wd-title .nm', w).textContent : w.classList.contains('nt-bg') ? t('Notizen') : $('.fw-title', w).textContent);
+  const icon = (w) => DX.ico(w.classList.contains('ed-bg') ? 'edit' : w.classList.contains('wd-bg') ? 'word' : w.classList.contains('nt-bg') ? 'note' : w._icon || 'winmax');
 
   // ---------------------------------------------------------------- Programme
   const APPS = () => [
@@ -34,6 +34,7 @@ const DT = (() => {
     ['globe', 'Browser', () => DA.browser()],
     ['term', t('Terminal'), () => newTerm()],
     ['edit', t('Texteditor'), () => editorNew()],
+    ['word', 'WORD', () => wordWin()],
     ['note', t('Notizen'), () => notesDialog()],
     ['calc', t('Taschenrechner'), () => calcWin()],
     ['clipboard', 'TextClipboard', () => clipWin()],
@@ -43,6 +44,8 @@ const DT = (() => {
     ['pie', t('Belegung'), () => duWin()],
     ['refresh', 'SYNC', () => syncWin()],
     ['screen', 'ReDesk', () => redeskWin()],
+    ['docker', 'DOCKER', () => dockerWin()],
+    ['haos', 'HAOS', () => haosWin()],
     ['install', t('Install-Skripte'), () => installWin()],
     ['lock', 'Drop Save', () => $('#dropSave').click()],
     ['camera', t('Bildschirmfoto'), () => DX.shot()],
@@ -134,6 +137,14 @@ const DT = (() => {
     nav.innerHTML = '';
     for (const r of rows) {
       if (Array.isArray(r)) { nav.appendChild(el(`<h5>${r[1]}</h5>`)); continue; }
+      if (r.f && r.f.type) {
+        const b = el(`<button class="fav${favCls(r.f)}">${svg(favIcon(r.f))}<span></span></button>`);
+        $('span', b).textContent = r.f.name; b.title = favTip(r.f);
+        b.onclick = () => favOpen(r.f);
+        b.oncontextmenu = (e) => { e.preventDefault(); popMenu(e, favItems(r.f)); };
+        nav.appendChild(b);
+        continue;
+      }
       const on = r.h ? p.host === r.h.id : p.host === r.f.host && p.path === r.f.path;
       const b = el(`<button class="${r.f ? 'fav' : ''}${on ? ' on' : ''}${r.h && S.reach[r.h.id] === false ? ' off' : ''}">${r.f ? DX.ico('star') : r.h.rc ? DX.ico('remote') : DX.ico('desktop')}<span></span></button>`);
       $('span', b).textContent = r.h ? r.h.name : r.f.name;
@@ -224,6 +235,77 @@ const DT = (() => {
     $('.fw-body', w).appendChild($('#pveInner'));
   }
 
+  // ---------------------------------------------------------------- DeskSet (Speichern und Laden steuert app.js)
+  // Fensterarten, die ein DeskSet wieder öffnet: [Selektor, öffnen, Feld mit dem Rechner]. Dazu ff = Dateifenster, tm = Terminal,
+  // du = Belegung, br = Browser, rd = ReDesk-Verbindung; Editor, Notizen, WORD und DOCKER beschreibt app.js.
+  const KINDS = {
+    net: ['.fw-net', () => netWin(), '.si-host'], ha: ['.fw-haos', () => haosWin()], rl: ['.fw-redesk', () => redeskWin()], sy: ['.fw-sync', () => syncWin()], info: ['.fw-info', () => infoWin(), '.si-host'],
+    calc: ['.fw-calc', () => calcWin()], clip: ['.fw-clip', () => clipWin(), '.cb-host'], tc: ['.fw-tc', () => transcodeWin()], pve: ['.fw-pve', () => pveWin()],
+  };
+  const KEEP = ['tm', 'br', 'rd', 'clip', 'tc'];       // laufen oder enthalten Eingaben: nur minimieren, nie von selbst schließen
+  function winInfo(w) {
+    if (w._pane) return w._pane.host ? { k: 'ff', host: w._pane.host, path: w._pane.path, view: w._pane.view, hidden: w._pane.hidden, sort: { ...w._pane.sort } } : null;
+    if (w._term) return w._term.docker ? null : { k: 'tm', host: w._term.host, path: w._term.path || '' };
+    if (w._rd) return { k: 'rd', id: w._rd };
+    if (w._urls) return { k: 'br', urls: w._urls() };
+    if (w._du) return { k: 'du', ...w._du };
+    const k = Object.keys(KINDS).find((x) => w.matches(KINDS[x][0]));
+    return k ? { k, ...(KINDS[k][2] ? { host: $(KINDS[k][2], w).value } : {}) } : null;
+  }
+  const winGeo = (w) => ({ left: w.style.left, top: w.style.top, width: w.style.width, height: w.style.height, ws: +w.dataset.ws || D.ws, max: w.classList.contains('fs-on') });
+  const fwWins = () => allWins().filter((w) => w.classList.contains('fw'));
+  const winList = () => fwWins().map((w) => [w, winInfo(w)]).filter((x) => x[1]).map(([w, d]) => [w, { ...d, min: w.hidden, geo: winGeo(w) }]);
+  const winId = (d) => JSON.stringify([d.k, ['tm', 'du'].includes(d.k) && d.host, d.k === 'du' && d.path, d.id]);
+  // Vor dem Laden: passende Fenster behalten (Map: Eintrag → Fenster), die übrigen schließen oder minimieren
+  function winPrep(list) {
+    const have = new Map();
+    for (const w of fwWins()) {
+      const i = winInfo(w), d = i && i.k !== 'ff' && list.find((x) => !have.has(x) && winId(x) === winId(i));
+      if (d) have.set(d, w);
+      else if (w._pane || (i && !KEEP.includes(i.k)) || w.matches('.fw-wall, .fw-look, .fw-icons, .fw-tmc')) w._close();
+      else if (!w.hidden) $('.wb[data-a=min]', w).click();
+    }
+    return have;
+  }
+  async function winOpen(d, w) {
+    const sel = KINDS[d.k]?.[2];
+    if (!w) {
+      if (['ff', 'tm', 'du'].includes(d.k) && !hostById(d.host)) return null;
+      if (d.k === 'ff') {
+        w = filesWin(d.host, d.path);
+        Object.assign(w._pane, { view: d.view, hidden: d.hidden, sort: { ...d.sort } });
+        w._pane.render();
+        return w;
+      }
+      const old = new Set(floatRoot().children);
+      if (d.k === 'tm') termNew(d.host, d.path);
+      else if (d.k === 'du') duWin(d);
+      else if (d.k === 'rd') await redeskFav(d.id);
+      else if (d.k === 'br') await DA.browser(d.urls[0]);
+      else if (KINDS[d.k]) await KINDS[d.k][1]();
+      w = [...floatRoot().children].find((x) => !old.has(x) && x.classList.contains('fw')) || null;
+    }
+    if (w && d.k === 'br') { const on = w._urls(); d.urls.slice(on.length || !d.urls.length ? 0 : 1).filter((u) => !on.includes(u)).forEach((u) => w._newTab(u)); }
+    if (w && sel && hostById(d.host) && $(sel, w).value !== d.host) { $(sel, w).value = d.host; $(sel, w).dispatchEvent(new Event('change')); }
+    return w;
+  }
+  // Lage, Größe und Arbeitsfläche wie gespeichert
+  function winPut(w, g) {
+    if (!g) return;
+    if (w.classList.contains('fs-on')) fsToggle(w, null, false);
+    for (const k of ['left', 'top', 'width', 'height']) w.style[k] = g[k];
+    w._snap = null;
+    w.dataset.ws = Math.min(wsN(), g.ws);
+    if (g.max) fsToggle(w, null, true);
+  }
+  function goTo(n) { D.ws = Math.max(1, Math.min(wsN(), n)); D.shown = null; D.blur = false; LS.set('dtWs', D.ws); tasks(); keepIn(); save(); fitTerms(); const w = activeWin(); if (w?._focus) w._focus(); }
+  // Einstellungen aus dem localStorage neu anwenden (Hintergrund, Symbole, Arbeitsflächen)
+  function setLook() {
+    D.ws = Math.max(1, Math.min(wsN(), LS.get('dtWs', 1)));
+    allWins().forEach((w) => { if (+w.dataset.ws > wsN()) w.dataset.ws = wsN(); });
+    wsBuild(); wall(); zoomLabel(); DX.enter(); redraw();
+  }
+
   // ---------------------------------------------------------------- Symbole
   // Ablegen von Dateien (aus einem Fenster oder vom eigenen PC) auf einen Rechner/Favoriten
   function dropTarget(b, hid, dir) {
@@ -245,15 +327,19 @@ const DT = (() => {
       ...S.hosts.map((h) => ({ key: 'h' + h.id, icon: 'desktop', name: h.name, dot: S.reach[h.id] === false ? 'off' : S.reach[h.id] || S.hostState[h.id] === 'on' ? 'on' : '-', host: h.id, dir: '', tip: `${h.user}@${h.host}`, open: () => filesWin(h.id, null),
         menu: [['open', t('Öffnen'), () => filesWin(h.id, null)], ['term', t('Terminal'), () => newTerm(h.id)]] })),
       ...(RC.remotes || []).map((r) => hostById('rc:' + (r.name || r))).filter(Boolean).map((h) => ({ key: h.id, icon: 'folder', sym: 'remote', cls: 'rc', name: h.name, host: h.id, dir: '', open: () => filesWin(h.id, null), menu: [['open', t('Öffnen'), () => filesWin(h.id, null)]] })),
-      ...FAV.list.map((f) => ({ key: 'f' + f.host + f.path, icon: 'folder', cls: 'fav', name: f.name, host: f.host, dir: f.path, tip: `${hostById(f.host)?.name || f.host}: ${f.path}`, open: () => (hostById(f.host) ? filesWin(f.host, f.path) : favOpen(f)),
+      ...FAV.list.filter((f) => f.type).map((f) => ({ key: 'f' + f.type + f.ref, icon: favIcon(f), cls: 'fav' + favCls(f), name: f.name, tip: favTip(f), open: () => favOpen(f), menu: [...favItems(f), '-', ['more', t('Favoriten bearbeiten …'), () => configDialog(null, 'fav')]] })),
+      ...FAV.list.filter((f) => !f.type).map((f) => ({ key: 'f' + f.host + f.path, icon: 'folder', cls: 'fav', name: f.name, host: f.host, dir: f.path, tip: `${hostById(f.host)?.name || f.host}: ${f.path}`, open: () => (hostById(f.host) ? filesWin(f.host, f.path) : favOpen(f)),
         menu: [['open', t('Öffnen'), () => filesWin(f.host, f.path)], ...(isRc(f.host) || !hostById(f.host) ? [] : [['term', t('Terminal in diesem Ordner'), () => termNew(f.host, f.path)]]), '-', ['more', t('Favoriten bearbeiten …'), () => configDialog(null, 'fav')]] })),
       ...(DS.cfg?.enabled ? [{ key: 'ds', icon: 'lock', cls: 'drop', name: 'Drop Save', tip: $('#dropSave').title, open: () => $('#dropSave').click(), drop: true, menu: [['open', t('Öffnen'), () => $('#dropSave').click()]] }] : []),
       ...S.links.map((l) => ({ key: 'l' + l.url, icon: 'ext', cls: 'link', name: l.name, tip: l.url, open: () => openLink(l), menu: [['globe', t('Öffnen'), () => openLink(l)], ['ext', t('Im eigenen Browser öffnen (neuer Tab)'), () => linkTab(l)], ['more', t('Einstellungen'), () => configDialog(null, 'links')]] })),
     ];
   }
+  // Ausgeblendete Symbole (Schlüssel, je Browser gemerkt); das Startmenü führt sie unter „Ausgeblendete“ auf
+  const hiddenSet = () => new Set(LS.get('dtHidden', []));
+  function hide(key, on) { const h = hiddenSet(); if (on) h.add(key); else if (key) h.delete(key); else h.clear(); LS.set('dtHidden', [...h]); icons(true); }
   const cell = () => { const k = LS.get('dtIcoSize', 44); return { w: (Math.max(96, k + 36) + 8) * ZF(), h: (k + 50) * ZF(), m: 10 * ZF() }; };
   function icons(force) {
-    const list = iconList(), box = $('.dt-icons');
+    const hid = hiddenSet(), list = iconList().filter((i) => !hid.has(i.key)), box = $('.dt-icons');
     const sig = JSON.stringify([list.map((i) => [i.key, i.name, i.dot]), innerWidth, innerHeight, ZF()]);
     if (!force && sig === D.iconSig) return;
     D.iconSig = sig;
@@ -287,7 +373,7 @@ const DT = (() => {
           const all = Object.fromEntries(pos), other = list.find((k) => k.key !== i.key && all[k.key].join() === to.join());
           if (other) all[other.key] = all[i.key];     // belegter Platz: tauschen
           all[i.key] = to;
-          LS.set('dtIcons', all);
+          LS.set('dtIcons', { ...saved, ...all });     // Plätze ausgeblendeter Symbole bleiben
           icons(true);
         };
         addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
@@ -295,7 +381,7 @@ const DT = (() => {
       b.addEventListener('dblclick', () => i.open());
       b.addEventListener('click', () => { if (touch && !moved) i.open(); });
       b.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); i.open(); } });
-      b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); popMenu(e, [...i.menu, '-', ['palette', t('Symbol ändern …'), () => DX.iconPick(i)]]); });
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); popMenu(e, [...i.menu, '-', ['palette', t('Symbol ändern …'), () => DX.iconPick(i)], ['eye', t('Symbol ausblenden'), () => { hide(i.key, true); toast(t('„{n}“ ausgeblendet – im Startmenü unter „Ausgeblendete“ wieder einblenden', { n: i.name })); }]]); });
       if (i.host) dropTarget(b, i.host, i.dir);
       if (i.drop) {
         b.addEventListener('dragover', (e) => { if (dsAccepts(e)) { e.preventDefault(); b.classList.add('over'); } });
@@ -384,19 +470,43 @@ const DT = (() => {
   }
 
   // ---------------------------------------------------------------- Startmenü
+  // Proxmox-Maschinen: Klick = Dialog mit allen Möglichkeiten, dazu Knöpfe für das Übliche
+  function pveRow(g) {
+    const run = g.status === 'running', bk = pveBackupOn(g), busy = !!PVE.busy[g.vmid], nm = g.name || String(g.vmid);
+    const r = el(`<div class="dm-row dm-vm"><button><i class="pv-dot ${bk ? 'backup' : busy ? 'busy' : run ? 'run' : 'stop'}"></i><span></span><small></small></button></div>`);
+    const ask = (act, text) => async () => { if (await confirm_(nm, text, { reboot: t('Neu starten'), shutdown: t('Herunterfahren') }[act], true)) pveDo(g, act); };
+    const opts = run ? [['refresh', t('Neu starten'), ask('reboot', t('„{n}“ neu starten?', { n: esc(nm) }))], ['power', t('Herunterfahren'), ask('shutdown', t('„{n}“ herunterfahren?', { n: esc(nm) }))]]
+      : [['play', t('Starten'), () => pveDo(g, 'start')], ['save', t('Backup erstellen'), () => pveDo(g, 'backup')]];
+    $('span', r).textContent = nm;
+    $('small', r).textContent = bk ? t('Backup läuft') : run ? `${Math.round(g.cpu * 100)} % · ${fmtUptime(g.uptime)}` : t('aus');
+    $('button', r).title = `${g.type === 'lxc' ? 'LXC' : 'VM'} ${g.vmid} · Node ${g.node}`;
+    $('button', r).onclick = () => { menuClose(); pveAction(g); };
+    r.oncontextmenu = (e) => { e.preventDefault(); popMenu(e, [...opts, ...(run ? [['stop', t('Hart ausschalten'), () => pveDo(g, 'stop'), '', 'danger']] : [])]); };
+    if (!bk && !busy) for (const [ic, tip, fn] of opts) { const x = el(`<button title="${tip}">${svg(ic)}</button>`); x.onclick = () => { if (ic !== 'play') menuClose(); fn(); }; r.appendChild(x); }
+    return r;
+  }
+  function pveFill() {
+    const box = $('#dtMenu .dm-pve');
+    if (!box) return;
+    const q = $('#dtMenu input').value.trim().toLowerCase(), gs = PVE.enabled ? PVE.guests.filter((g) => !q || `${g.name} ${g.vmid} proxmox`.toLowerCase().includes(q)) : [];
+    box.innerHTML = '';
+    if (gs.length) box.append(el('<h5>Proxmox VM / LXC</h5>'), ...gs.map(pveRow));
+  }
+  const pveSync = () => { if (!$('#dtMenu').hidden && !$('#dtMenu .dm-pve .on')) pveFill(); };
   function menuClose() { $('#dtMenu').hidden = true; $('.dt-start').classList.remove('on'); }
   function menuOpen() {
     const m = $('#dtMenu');
     if (!m.hidden) { menuClose(); return; }
-    m.innerHTML = `<input type="text" spellcheck="false" autocomplete="off" placeholder="${t('Programm, Rechner oder Favorit suchen …')}"><div class="dm-cols"><div></div><div></div></div><div class="dm-foot"></div>`;
+    m.innerHTML = `<input type="text" spellcheck="false" autocomplete="off" placeholder="${t('Programm, Rechner oder Favorit suchen …')}"><div class="dm-dset"></div><div class="dm-cols"><div></div><div></div></div><div class="dm-foot"></div>`;
     const [left, right] = m.querySelectorAll('.dm-cols > div'), inp = $('input', m), foot = $('.dm-foot', m);
-    const row = (ic, label, fn, extra) => {
+    const row = (ic, label, fn, extra, cls) => {
       const r = el('<div class="dm-row"></div>');
       const b = el(`<button>${DX.ico(ic)}<span></span></button>`);
       $('span', b).textContent = label;
       b.onclick = () => { menuClose(); fn(); };
       r.appendChild(b);
       if (extra) { const x = el(`<button title="${t('Terminal')}">${svg('term')}</button>`); x.onclick = () => { menuClose(); extra(); }; r.appendChild(x); }
+      if (cls) r.className += cls;
       return r;
     };
     const fill = () => {
@@ -405,8 +515,21 @@ const DT = (() => {
       left.innerHTML = right.innerHTML = '';
       sec(left, t('Programme'), APPS());
       sec(right, t('Rechner'), S.hosts.map((h) => ['desktop', h.name, () => filesWin(h.id, null), () => newTerm(h.id)]));
-      sec(right, t('Favoriten'), FAV.list.map((f) => ['star', f.name, () => filesWin(f.host, f.path)]));
+      right.appendChild(el('<div class="dm-pve"></div>'));
+      pveFill();
+      sec(right, t('Favoriten'), FAV.list.map((f) => [favIcon(f), f.name, () => (f.type ? favOpen(f) : filesWin(f.host, f.path)), null, favCls(f)]));
       sec(right, t('Links'), S.links.map((l) => ['ext', l.name, () => openLink(l)]));
+      const hid = hiddenSet(), gone = iconList().filter((i) => hid.has(i.key) && hit(i.name));
+      if (gone.length) {
+        const h = el(`<h5 class="dm-hid">${t('Ausgeblendete')} <button>${t('Alle einblenden')}</button></h5>`);
+        $('button', h).onclick = () => { hide('', false); fill(); };
+        right.append(h, ...gone.map((i) => {
+          const r = row(i.sym || i.icon, i.name, i.open), x = el(`<button title="${t('Wieder auf dem Desktop zeigen')}">${svg('eye')}<span>${t('Einblenden')}</span></button>`);
+          x.onclick = () => { hide(i.key, false); fill(); };
+          r.appendChild(x);
+          return r;
+        }));
+      }
       if (!m.querySelector('.dm-row')) left.innerHTML = `<div class="dm-none">${t('Nichts gefunden')}</div>`;
       if (q) m.querySelector('.dm-row button')?.classList.add('on');
     };
@@ -415,6 +538,7 @@ const DT = (() => {
       b.onclick = () => { menuClose(); fn(); };
       foot.appendChild(b);
     }
+    deskSetDraw($('.dm-dset', m), true, menuClose);
     inp.oninput = fill;
     m.onkeydown = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); menuClose(); return; }
@@ -522,7 +646,7 @@ const DT = (() => {
       h.addEventListener('pointerdown', (e) => resize(e, w, d));
       w.appendChild(h);
     }
-    $('.fw-head, .ed-head, .nt-head', w).addEventListener('dblclick', (e) => { if (S.desk && !e.target.closest('button, input, select')) $('.wb[data-a=fs]', w).click(); });
+    $('.fw-head, .ed-head, .nt-head, .wd-head', w).addEventListener('dblclick', (e) => { if (S.desk && !e.target.closest('button, input, select')) $('.wb[data-a=fs]', w).click(); });
     w.addEventListener('fschange', () => { save(); soon(); });
   }
   function resize(e, w, d) {
@@ -604,13 +728,13 @@ const DT = (() => {
     d.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       popMenu(e, [
-        ['folder', t('Neues Dateifenster'), () => filesWin()], ['globe', 'Browser', () => DA.browser()], ['term', t('Terminal auf …'), () => termMenu(e)], ['edit', t('Texteditor'), () => editorNew()], ['note', t('Notizen'), () => notesDialog()], '-',
+        ['folder', t('Neues Dateifenster'), () => filesWin()], ['globe', 'Browser', () => DA.browser()], ['term', t('Terminal auf …'), () => termMenu(e)], ['edit', t('Texteditor'), () => editorNew()], ['word', 'WORD', () => wordWin()], ['note', t('Notizen'), () => notesDialog()], '-',
         ['slides', t('Hintergrund ändern …'), wallWin], ['palette', t('Erscheinungsbild (Stil, Symbole, Größe) …'), () => DX.look()], ['camera', t('Bildschirmfoto'), () => DX.shot()], ['grid', t('Symbole neu anordnen'), () => { LS.set('dtIcons', {}); icons(true); }], ['more', t('Einstellungen'), () => configDialog()], '-',
         ['dual', t('Klassische Ansicht'), leave],
       ]);
     });
     const p = el(`<div id="dtPanel"><button class="dt-start" title="${t('Startmenü')}"><b class="ti">${svg('grid')}</b><span></span></button><div class="sep"></div>
-      <button data-q="files" title="${t('Neues Dateifenster')}"></button><button data-q="web" title="Browser"></button><button data-q="term" title="${t('Terminal')}"></button><button data-q="edit" title="${t('Texteditor')} (Alt+E)"></button><button data-q="note" title="${t('Notizen')} (Alt+N)"></button><div class="sep"></div>
+      <button data-q="files" title="${t('Neues Dateifenster')}"></button><button data-q="web" title="Browser"></button><button data-q="term" title="${t('Terminal')}"></button><button data-q="edit" title="${t('Texteditor')} (Alt+E)"></button><button data-q="word" title="WORD"></button><button data-q="note" title="${t('Notizen')} (Alt+N)"></button><button data-q="haos" title="HAOS – Home Assistant"></button><div class="sep"></div>
       <div class="dt-tasks"></div><div class="dt-tray" style="display:contents"></div>
       <button data-q="clip" title="${t('Zwischenablage: Verlauf')}"></button><button data-q="shot" title="${t('Bildschirmfoto in die Zwischenablage (Rechtsklick: mehr)')}"></button>
       <div class="dt-ws"></div>
@@ -624,6 +748,8 @@ const DT = (() => {
     $('[data-q=term]', p).oncontextmenu = (e) => { e.preventDefault(); termMenu(e); };
     $('[data-q=edit]', p).onclick = () => editorNew();
     $('[data-q=note]', p).onclick = () => notesDialog();
+    $('[data-q=word]', p).onclick = () => wordWin();
+    $('[data-q=haos]', p).onclick = () => haosWin();
     $('[data-q=clip]', p).onclick = (e) => DX.clipMenu(e.currentTarget);
     $('[data-q=shot]', p).onclick = () => DX.shot();
     $('[data-q=shot]', p).oncontextmenu = (e) => { e.preventDefault(); DX.shotMenu(e); };
@@ -639,7 +765,7 @@ const DT = (() => {
     $('.dt-fs', p).onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); };
     $('.dt-show', p).onclick = showDesk;
     p.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('pointerdown', (e) => { if (S.desk && !e.target.closest('#dtMenu, .dt-start')) menuClose(); }, true);
+    document.addEventListener('pointerdown', (e) => { if (S.desk && !e.target.closest('#dtMenu, .dt-start, #ctxmenu')) menuClose(); }, true);
     document.addEventListener('fullscreenchange', () => { $('.dt-fs').innerHTML = svg(document.fullscreenElement ? 'fsexit' : 'fullscreen'); });
     document.addEventListener('keydown', (e) => { if (S.desk && e.key === 'F1' && !e.target.closest('.fw-files, .fw-term') && !$('#modalRoot').children.length) { e.preventDefault(); helpDialog(); } });
     new MutationObserver((ms) => {
@@ -701,7 +827,7 @@ const DT = (() => {
     const p = $('#dtPanel');
     if (!p) return;
     $('.dt-start .ti', p).innerHTML = DX.ico('grid');
-    for (const [q, n] of [['files', 'files'], ['web', 'globe'], ['term', 'term'], ['edit', 'edit'], ['note', 'note'], ['clip', 'clipboard'], ['shot', 'camera']]) $(`[data-q=${q}]`, p).innerHTML = DX.ico(n);
+    for (const [q, n] of [['files', 'files'], ['web', 'globe'], ['term', 'term'], ['edit', 'edit'], ['word', 'word'], ['note', 'note'], ['haos', 'haos'], ['clip', 'clipboard'], ['shot', 'camera']]) $(`[data-q=${q}]`, p).innerHTML = DX.ico(n);
   }
   // Nach Wechsel von Symbolthema, eigenem Symbol oder Symbolgröße
   function redraw() { D.icons = (D.icons || 0) + 1; icons(true); panelIcons(); paneSync(); tasks(); }
@@ -709,5 +835,5 @@ const DT = (() => {
   // Beim Laden sofort den Hintergrund zeigen, damit die klassische Ansicht nicht kurz aufblitzt
   if (startDesk()) { document.body.appendChild(el('<div id="desk"></div>')); document.body.classList.add('desk-on'); DX.applyStyle(); wall(); }
 
-  return { enter, leave, refresh, paneSync, otherPane, host, front, scaled, panelH, dragMove, dragEnd, termWin, termLink, termTitles, fitTerms, newTerm, filesWin, place, setWall, wallWin, redraw, wsCount, activeWin, decorate };
+  return { enter, leave, refresh, paneSync, otherPane, host, front, scaled, panelH, dragMove, dragEnd, termWin, termLink, termTitles, fitTerms, newTerm, filesWin, place, setWall, wallWin, redraw, wsCount, activeWin, decorate, pveSync, winGeo, winList, winPrep, winOpen, winPut, goTo, setLook };
 })();

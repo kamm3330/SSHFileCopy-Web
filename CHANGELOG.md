@@ -1,5 +1,26 @@
 # Änderungen / Changelog
 
+## 1.19 – 2027-01-01
+- Klassische Ansicht: Die Leisten für Proxmox (mit Drop Save), rclone und Favoriten lassen sich einzeln mit dem Knopf „‹“ links daneben ausblenden und mit „›“ wieder einblenden. Datei-Explorer, Terminal, Editor und Notizen nutzen den frei gewordenen Platz
+- DeskSet (Seitenleiste, über den Links): drei Speicherplätze für das Aussehen der klassischen Ansicht – ▼ speichert, ▲ lädt (Leisten, Stil, Schriftgröße, Spalten, Ansicht der Dateien, Terminal). Offene Fenster von Editor, Notizen, WORD und DOCKER samt Dateien, Lage und Größe gehören dazu und werden wieder geöffnet. DeskSet 1 wird beim Start automatisch geladen. Das Symbol neben „DeskSet“ wechselt zum virtuellen Desktop
+- DeskSet für den virtuellen Desktop (Startmenü): eigene drei Plätze mit Hintergrund, Symbolen und ihren Plätzen, Stil, Zoom, Arbeitsflächen und allen Fenstern (Dateien, Terminals, Editor, WORD, Browser, ReDesk …) samt Lage und Größe
+- Alle ausgeblendeten Bereiche werden für den nächsten Start gemerkt (je Browser): die drei Leisten, Seitenleiste, Werkzeugleiste und der maximierte Datei-Explorer
+- Farbstile des Desktops (Greybird, Adwaita, Arc, Nord …) auch in der klassischen Ansicht: Haken im Erscheinungsbild oder unter Config → Allgemein → Stil
+
+## 1.18 – 2026-12-28
+- WORD überarbeitet: Schrift, Größe, Farbe, Listen, Absätze, Einfügen und Rückgängig rechnet WORD jetzt selbst, statt die eingebauten Befehle des Browsers zu benutzen. Damit wird die Schriftgröße auch in Firefox richtig angezeigt, gespeichert und wieder geöffnet. Aufzählungszeichen, Zeilenhöhe und leere Zeilen haben die Größe des Textes; enthält eine Auswahl verschiedene Größen, bleibt das Feld leer
+- DOCKER: „Nach Update suchen“ vergleicht die Images aller Container mit ihrer Quelle im Netz. Ein Klick auf „Update verfügbar“ lädt das neue Image und aktualisiert den Container
+- Desktop: Symbole von SYNC-Favoriten ohne farbigen Hintergrund
+
+## 1.17 – 2026-12-28
+- DOCKER (Werkzeugleiste und Startmenü): Container eines Rechners mit Zustand, IP-Adresse, Ports, CPU-Last und Speicher; Start, Stop, Restart, Log, Terminal im Container, Clone, Löschen. Images hochladen (vom eigenen PC, von einem Rechner oder aus dem Netz) und Container damit aktualisieren – Einstellungen und Volumes bleiben, startet der neue Container nicht, kommt der alte zurück. Nicht gebrauchte Images löschen
+- WORD (Werkzeugleiste, Startmenü und Taskleiste): Textverarbeitung auf weißen DIN-A4-Blättern mit Bildern (Datei, Bildschirmfoto, Strg+V), Tabellen, Symbolen, Liste der zuletzt geöffneten Dokumente, Rechtschreibprüfung, Drucken und PDF
+- HAOS (Werkzeugleiste, Startmenü und Taskleiste): Geräte in Home Assistant über ein Zugriffstoken ein- und ausschalten
+- Favoriten: ReDesk-Verbindungen (pink) und Syncs (hellblau) lassen sich über den Stern in ihren Listen hinzufügen
+- ReDesk: Borderless (nur ein schmaler Rahmen), Fenstergröße je Verbindung, „Start in Fullscreen“ über den ganzen Bildschirm, schmalere Titelleiste
+- Desktop: Proxmox-VMs mit Starten, Herunterfahren, Neustart und Backup im Startmenü; Symbole lassen sich ausblenden und im Startmenü unter „Ausgeblendete“ wieder einblenden
+- SYNC: Das Protokoll wird jeden Monat am vorletzten Tag geleert
+
 ## 1.16 – 2026-12-28
 - ReDesk (Werkzeugleiste und Startmenü des Desktops): entfernte Desktops über xfreerdp, rdesktop oder VNC verwalten und im Browser bedienen. Jede Verbindung hat ein eigenes Fenster, der entfernte Desktop passt sich dessen Größe an; Ton, Zwischenablage, Strg+Alt+Entf, Druckserver (CUPS). Fertige Befehle („xfreerdp /v:… /u:…“) lassen sich einfügen, COPY kopiert einen Eintrag. Passwörter liegen verschlüsselt auf dem Server
 - Das Docker-Image enthält dafür FreeRDP, rdesktop, TigerVNC und PulseAudio und ist deshalb deutlich größer

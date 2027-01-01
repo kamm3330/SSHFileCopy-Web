@@ -59,6 +59,19 @@ body.desk-on #dtPanel { position: fixed; left: 0; right: 0; bottom: 0; height: v
 body.desk-on #dtMenu:not([hidden]) { position: fixed; left: calc(4 * var(--u)); bottom: calc(var(--ph) + 4 * var(--u)); z-index: 64; width: min(calc(620 * var(--u)), 98vw); height: min(calc(560 * var(--u)), calc(100vh - var(--ph) - 12px)); display: flex; flex-direction: column; background: #1a1d23fa; border: 1px solid #3a404b; border-radius: calc(10 * var(--u)); box-shadow: 0 calc(14 * var(--u)) calc(40 * var(--u)) #000b; color: #e6e8eb; overflow: hidden; }
 #dtMenu input { margin: calc(12 * var(--u)); padding: calc(9 * var(--u)) calc(12 * var(--u)); background: #101216; color: #e6e8eb; border: 1px solid #3a404b; border-radius: calc(7 * var(--u)); outline: none; font-size: calc(14 * var(--u)); }
 #dtMenu input:focus { border-color: #79a7ff; }
+/* DeskSet im Startmenü: schmale Zeile über den Listen */
+.dm-dset { flex: none; display: flex; align-items: center; gap: calc(10 * var(--u)); margin: 0 calc(12 * var(--u)) calc(8 * var(--u)); color: #e6e8eb; }
+.dm-dset .side-head { padding: 0; color: #8b929c; }
+.dm-dset .dset-head { gap: calc(6 * var(--u)); }
+.dm-dset .dset-row { flex: 1; border-width: 1px; border-radius: calc(7 * var(--u)); overflow: hidden; }
+#dtMenu .dset button { display: grid; place-items: center; padding: 0; border-radius: 0; border-left: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+#dtMenu .dset-head button { display: grid; padding: 0; }
+#dtMenu .dset button svg { width: calc(13.5 * var(--u)); height: calc(13.5 * var(--u)); fill: currentColor; }
+#dtMenu .dset button[data-a=load]:not(:disabled) svg { fill: #79a7ff; }
+body.dt-sty .dm-dset, body.dt-sty .dm-dset .side-head { color: var(--s-pfg); }
+body.dt-sty #dtMenu .dset button[data-a=load]:not(:disabled) svg { fill: var(--s-acc); }
+body.dt-sty #dtMenu .dset button[data-a=save] svg { fill: currentColor; }
+
 .dm-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .dm-cols > div { overflow-y: auto; padding: 0 calc(8 * var(--u)) calc(8 * var(--u)); }
 .dm-cols > div + div { border-left: 1px solid #2b2f36; }
@@ -79,8 +92,10 @@ body.desk-on #floatRoot > .fw, body.desk-on #floatRoot > .aw { resize: none; max
 body.desk-on #floatRoot > .ws-off { visibility: hidden !important; pointer-events: none !important; }
 body.desk-on #floatRoot > .ws-off * { visibility: hidden !important; pointer-events: none !important; }
 body.desk-on #floatRoot > .fs-on { height: calc(100% - var(--ph)) !important; }
+body.desk-on.rd-full-on { --ph: 0px; }
+body.desk-on.rd-full-on #dtPanel { display: none; }          /* ReDesk im Fullscreen: ohne Taskleiste */
 body.desk-on #floatRoot > .dt-act { border-color: #5b7fbf; box-shadow: 0 calc(16 * var(--u)) calc(50 * var(--u)) #000d; }
-body.desk-on #floatRoot > :not(.dt-act) .fw-title, body.desk-on #floatRoot > :not(.dt-act) .ed-title, body.desk-on #floatRoot > :not(.dt-act) .nt-head h2 { opacity: .6; }
+body.desk-on #floatRoot > :not(.dt-act) .fw-title, body.desk-on #floatRoot > :not(.dt-act) .ed-title, body.desk-on #floatRoot > :not(.dt-act) .wd-title, body.desk-on #floatRoot > :not(.dt-act) .nt-head h2 { opacity: .6; }
 .rz { display: none; position: absolute; z-index: 20; touch-action: none; }
 body.desk-on .rz { display: block; }
 body.desk-on .fs-on > .rz { display: none; }
@@ -271,9 +286,9 @@ body.dt-sty #dtMenu .quit svg { fill: #ff6b6b; }
 body.dt-sty .dm-cols > div + div, body.dt-sty .dm-foot { border-color: color-mix(in srgb, var(--s-pfg) 15%, transparent); }
 body.dt-sty .dm-foot { background: color-mix(in srgb, #000000 14%, var(--s-panel)); }
 body.dt-sty #floatRoot > .fw { background: var(--s-win) !important; color: var(--s-fg); border-color: var(--s-line) !important; }
-body.dt-sty #floatRoot > :is(.fw, .aw) :is(.fw-head, .ed-head, .nt-head) { background: var(--s-head2) !important; border-bottom-color: var(--s-line) !important; }
-body.dt-sty #floatRoot > .dt-act :is(.fw-head, .ed-head, .nt-head) { background: var(--s-head) !important; }
-body.dt-sty #floatRoot :is(.fw-title, .ed-title, .ed-title .nm, .nt-head h2), body.dt-sty #floatRoot :is(.fw-head, .ed-head, .nt-head) .wb:not(:hover) { color: var(--s-hfg) !important; }
+body.dt-sty #floatRoot > :is(.fw, .aw) :is(.fw-head, .ed-head, .nt-head, .wd-head) { background: var(--s-head2) !important; border-bottom-color: var(--s-line) !important; }
+body.dt-sty #floatRoot > .dt-act :is(.fw-head, .ed-head, .nt-head, .wd-head) { background: var(--s-head) !important; }
+body.dt-sty #floatRoot :is(.fw-title, .ed-title, .ed-title .nm, .wd-title, .nt-head h2), body.dt-sty #floatRoot :is(.fw-head, .ed-head, .nt-head, .wd-head) .wb:not(:hover) { color: var(--s-hfg) !important; }
 body.dt-sty #floatRoot .fw-head > svg { fill: var(--s-acc) !important; }
 body.dt-sty #floatRoot > .dt-act { border-color: var(--s-acc) !important; }
 body.dt-sty #floatRoot .df-side { background: var(--s-side) !important; border-color: var(--s-line) !important; }
@@ -289,3 +304,68 @@ body.dt-sty .lk-tabs { border-color: var(--s-line); }
 body.dt-sty .dt-icon.sel, body.dt-sty .dt-icon.over { background: color-mix(in srgb, var(--s-acc) 45%, transparent); border-color: var(--s-acc); }
 body.dt-sty #floatRoot :is(.ed-tabs, .ed-foot) { background: var(--s-head2) !important; border-color: var(--s-line) !important; }
 body.dt-sty #floatRoot :is(.ed-tab:not(.on), .ed-add, .ed-foot) { color: var(--s-fg) !important; }
+
+/* ---- Farbstile in der klassischen Ansicht (Haken „auch in der klassischen Ansicht“): Seitenleiste und Statusleiste wie die
+   Taskleiste, die Leisten oben wie Fensterköpfe. Alles Übrige folgt den Variablen oben und dem Grunddesign. */
+.lk-cl { display: flex; align-items: center; gap: calc(8 * var(--u)); cursor: pointer; font-size: calc(14 * var(--u)); }
+.lk-cl input { width: auto; margin: 0; accent-color: var(--accent); }
+.cfg-style .lk-styles { margin-top: calc(12 * var(--u)); }
+body.dt-sty:not(.desk-on) { --side: var(--s-panel); --p-soft: color-mix(in srgb, var(--s-pfg) 65%, var(--s-panel)); --p-line: color-mix(in srgb, var(--s-pfg) 20%, var(--s-panel)); }
+body.dt-sty:not(.desk-on) #sidebar { background: var(--s-panel); border-color: var(--p-line); }
+body.dt-sty:not(.desk-on) #sidebar :is(.brand, #clockTime, .side-head, .side-empty) { color: var(--p-soft); }
+body.dt-sty:not(.desk-on) #sidebar :is(#brandName, .side-item) { color: var(--s-pfg); }
+body.dt-sty:not(.desk-on) #sidebar .side-item.offline { color: var(--p-soft); }
+body.dt-sty:not(.desk-on) #sidebar .side-item .ext { fill: var(--p-soft); }
+body.dt-sty:not(.desk-on) #sidebar .side-item:hover { background: color-mix(in srgb, var(--s-pfg) 10%, var(--s-panel)); }
+body.dt-sty:not(.desk-on) #sidebar .side-item.active { background: color-mix(in srgb, var(--s-acc) 30%, var(--s-panel)); }
+body.dt-sty:not(.desk-on) #sidebar .side-sep { background: var(--p-line); }
+body.dt-sty:not(.desk-on) #sidebar :is(#linklist, #minibar) { border-color: var(--p-line); }
+body.dt-sty:not(.desk-on) #deskset { color: var(--s-pfg); border-color: var(--p-line); }
+body.dt-sty:not(.desk-on) #deskset .side-head { color: var(--p-soft); }
+body.dt-sty:not(.desk-on) #deskset .dset-head button svg { fill: var(--s-acc); }
+body.dt-sty:not(.desk-on) #statusbar { background: var(--s-panel); color: var(--s-pfg); border-color: var(--p-line); }
+body.dt-sty:not(.desk-on) #status.flash-ok { color: color-mix(in srgb, #22b35e 55%, var(--s-pfg)); }
+body.dt-sty:not(.desk-on) #status.flash-err { color: color-mix(in srgb, #e5484d 55%, var(--s-pfg)); }
+body.dt-sty:not(.desk-on) .colgrip { background: var(--s-head2); color: var(--muted); }
+body.dt-sty:not(.desk-on) .colgrip:hover { background: color-mix(in srgb, var(--s-acc) 30%, var(--s-head2)); color: var(--s-fg); }
+body.dt-sty:not(.desk-on) #pvebar { background: var(--s-head); }
+body.dt-sty:not(.desk-on) :is(#rcbar, #favbar) { background: var(--s-head2); border-color: var(--s-line); }
+body.dt-sty:not(.desk-on) :is(.pv-chip:not(.backup), .rc-chip, .fav-chip:not(.f-redesk, .f-sync)) { background: var(--s-side); border-color: var(--s-line); color: var(--s-fg); }
+body.dt-sty:not(.desk-on) :is(.pv-chip:not(.backup), .rc-chip, .fav-chip:not(.f-redesk, .f-sync)):is(:hover, .over) { background: color-mix(in srgb, var(--s-acc) 18%, var(--s-side)); border-color: var(--s-acc); }
+body.dt-sty:not(.desk-on) :is(.rc-chip, .fav-chip:not(.f-redesk, .f-sync)).on { background: color-mix(in srgb, var(--s-acc) 32%, var(--s-side)); border-color: var(--s-acc); box-shadow: none; }
+body.dt-sty:not(.desk-on) :is(.rc-chip em, .rc-empty, .fav-empty, .pv-node, .pv-node em) { color: var(--muted); }
+body.dt-sty:not(.desk-on) #toolbar .ibtn:hover:not(:disabled), body.dt-sty:not(.desk-on) .nbtn:hover:not(:disabled) { background: color-mix(in srgb, var(--s-acc) 20%, var(--s-win)); }
+body.dt-sty:not(.desk-on) .pane-host { background: color-mix(in srgb, var(--s-acc) 20%, var(--s-win)); color: var(--s-fg); }
+body.dt-sty:not(.desk-on) .pane-host .ip { background: var(--s-side); border-color: var(--s-line); color: var(--s-fg); }
+body.dt-sty:not(.desk-on) #panes.dual .pane.active { border-color: var(--s-acc); }
+body.dt-sty:not(.desk-on) :is(.pathbox, .filterbox) { background: var(--s-side); border-color: var(--s-line); color: var(--s-fg); }
+body.dt-sty:not(.desk-on) .cols { color: var(--s-fg); }
+body.dt-sty:not(.desk-on) #areaRoot :is(.ed-head, .nt-head, .wd-head, .ed-tabs, .ed-foot), body.dt-sty:not(.desk-on) .tm-head { background: var(--s-head); border-color: var(--s-line); }
+body.dt-sty:not(.desk-on) .modal { background: var(--s-win); border-color: var(--s-line); }
+body.dt-sty:not(.desk-on) .modal h2 { color: var(--s-hfg); }
+
+body.dt-sty:not(.desk-on) .row:not(.sel):nth-child(n) { background: var(--s-side); }
+body.dt-sty:not(.desk-on) .row:not(.sel):nth-child(n):hover { background: color-mix(in srgb, var(--s-acc) 16%, var(--s-side)); }
+body.dt-sty:not(.desk-on) .radio-row label, body.dt-sty:not(.desk-on) .modal :is(input:not([type=range], [type=color], [type=checkbox], [type=radio]), select, textarea) { background: var(--s-side); border-color: var(--s-line); color: var(--s-fg); }
+body.dt-sty:not(.desk-on) .radio-row label:has(:checked), body.dt-sty:not(.desk-on) .cfg-list .it.sel { background: color-mix(in srgb, var(--s-acc) 28%, var(--s-side)); border-color: var(--s-acc); }
+body.dt-sty:not(.desk-on) .cfg-form h3 { color: var(--s-hfg); }
+body.dt-sty:not(.desk-on) .btn:not(.primary, .danger, .bk, .in-run) { background: var(--s-head); border-color: var(--s-line); color: var(--s-hfg); }
+body.dt-sty:not(.desk-on) .btn:not(.primary, .danger, .bk, .in-run):hover:not(:disabled) { background: color-mix(in srgb, var(--s-acc) 24%, var(--s-head)); }
+body.dt-sty:not(.desk-on) #ctxmenu { background: var(--s-win); border-color: var(--s-line); }
+body.dt-sty:not(.desk-on) #ctxmenu button:hover { background: color-mix(in srgb, var(--s-acc) 22%, var(--s-win)); }
+
+/* Favoriten aus ReDesk (pink) und SYNC (hellblau) – vor den Farbstilen haben sie Vorrang */
+.dt-icon.f-redesk, .df-side button.f-redesk, #dtMenu .dm-row.f-redesk { background: hotpink !important; }
+.df-side button.f-sync, #dtMenu .dm-row.f-sync { background: lightskyblue !important; }
+.dt-icon.f-sync svg { fill: lightskyblue; }       /* auf der Fläche wie alle anderen Symbole ohne Hintergrund */
+.dt-icon.f-redesk span, .df-side button:is(.f-redesk, .f-sync), .df-side button:is(.f-redesk, .f-sync) span, #dtMenu .dm-row:is(.f-redesk, .f-sync) button { color: black !important; text-shadow: none !important; }
+.dt-icon.f-redesk svg, .df-side button:is(.f-redesk, .f-sync) svg, #dtMenu .dm-row:is(.f-redesk, .f-sync) svg { fill: black !important; }
+.dt-icon.f-redesk .ic { filter: none; }
+.dm-row:is(.f-redesk, .f-sync) { border-radius: calc(6 * var(--u)); margin: calc(3 * var(--u)) 0; }
+
+/* Startmenü: Proxmox und Ausgeblendete */
+.dm-vm small { margin-left: auto; padding-left: calc(6 * var(--u)); font-size: calc(11.5 * var(--u)); opacity: .7; white-space: nowrap; flex: none; }
+.dm-vm .pv-dot { flex: none; }
+#dtMenu .dm-hid { display: flex; align-items: center; }
+#dtMenu .dm-hid button { margin-left: auto; padding: 0 calc(6 * var(--u)); font-size: calc(11.5 * var(--u)); color: #9cc3ff; }
+.dm-row > button:not(:first-child) { flex: none; }
